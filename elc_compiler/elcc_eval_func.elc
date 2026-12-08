@@ -1,0 +1,42 @@
+#module
+
+// params become local variables, then the body is checked
+func Eval::func(Eval* self, Decl* decl)
+{
+    int i = 0;
+
+    self.current = decl;
+    self.args_len = 0;
+    self.vars_len = 0;
+
+    while (i < decl.fields_len)
+    {
+        Maybe<Type> type = Eval::resolve(self, decl.fields.data[i].type);
+
+        if (type.kind == MaybeKind::Some)
+        {
+            Eval::type_ok(self, type.value, decl.line);
+        }
+
+        Eval::push_var(self, type, decl.fields.data[i].name, decl.fields.data[i].line);
+        i = i + 1;
+    }
+
+    Eval::snapshot(self, decl.line);
+
+    if (decl.type.data != 0)
+    {
+        Maybe<Type> ret = Eval::resolve(self, decl.type.data[0]);
+
+        if (ret.kind == MaybeKind::Some)
+        {
+            Eval::type_ok(self, ret.value, decl.line);
+        }
+    }
+
+    // inline { raw C } bodies are not checked
+    if (decl.body.data.kind == ExprKind::Block)
+    {
+        Eval::block(self, decl.body.data);
+    }
+}

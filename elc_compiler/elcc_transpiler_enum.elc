@@ -1,0 +1,23 @@
+#module
+
+func Transpiler::enum_decl(Transpiler* self, Decl* decl)
+{
+    Buf*    out = &self.types;
+    int     i = 0;
+
+    Buf::add(out, "typedef enum\n{\n");
+
+    while (i < decl.names_len)
+    {
+        Buf::add(out, "    ");
+        Buf::add_str(out, decl.name);
+        Buf::add(out, "_");
+        Buf::add_str(out, decl.names.data[i]);
+        Buf::add(out, ",\n");
+        i = i + 1;
+    }
+
+    Buf::add(out, "} ");
+    Buf::add_str(out, decl.name);
+    Buf::add(out, ";\n\n");
+}

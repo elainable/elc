@@ -1,0 +1,61 @@
+#module
+
+static func Eval::args(Eval* self, Expr* expr, Decl* func)
+{
+    int i = 0;
+
+    while (i < expr.args_len)
+    {
+        Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
+
+        if (func != 0 && i < func.fields_len)
+        {
+            Field       param = func.fields.data[i];
+            Maybe<Type> want = Type::erase(param.type, func.generics, func.generics_len);
+
+            Eval::check(self, expr.line, want, got);
+        }
+
+        i = i + 1;
+    }
+}
+
+static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Expr* callee = expr.lhs.data;
+
+    if (callee.kind != ExprKind::Path)
+    {
+        Eval::expr(self, callee);
+        Eval::args(self, expr, 0);
+
+        return Maybe::none::<Type>();
+    }
+
+    String  name = callee.path.data[callee.path_len - 1];
+    int     index = Eval::find_func(self, callee.path, callee.path_len);
+
+    if (index < 0)
+    {
+        Eval::error(self, expr.line, "unknown func", name);
+        Eval::args(self, expr, 0);
+
+        return Maybe::none::<Type>();
+    }
+
+    Decl* func = &self.decls.data[index];
+
+    if (func.fields_len != expr.args_len)
+    {
+        Eval::error(self, expr.line, "wrong number of args to", name);
+    }
+
+    Eval::args(self, expr, func);
+
+    if (func.type.data == 0)
+    {
+        return Maybe::some::<Type>(Type::named("void"));
+    }
+
+    return Type::erase(func.type.data[0], func.generics, func.generics_len);
+}

@@ -1,0 +1,49 @@
+#module
+
+// returns the yielded type for yield, else void
+func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
+{
+    if (stat.kind == StatKind::Expr || stat.kind == StatKind::Yield)
+    {
+        return Eval::expr(self, stat.expr.data);
+    }
+
+    if (stat.kind == StatKind::Decl)
+    {
+        Eval::var(self, stat.decl.data);
+    }
+    else if (stat.kind == StatKind::If || stat.kind == StatKind::While)
+    {
+        Eval::expr(self, stat.expr.data);
+        Eval::block(self, stat.body.data);
+
+        if (stat.other.data != 0)
+        {
+            Eval::stat(self, stat.other.data);
+        }
+    }
+    else if (stat.kind == StatKind::Return)
+    {
+        Eval::ret(self, stat);
+    }
+
+    return Maybe::some::<Type>(Type::named("void"));
+}
+
+static func Eval::ret(Eval* self, Stat* stat)
+{
+    Maybe<Type> want = Maybe::some::<Type>(Type::named("void"));
+    Maybe<Type> got = Maybe::some::<Type>(Type::named("void"));
+
+    if (self.current.type.data != 0)
+    {
+        want = Eval::resolve(self, self.current.type.data[0]);
+    }
+
+    if (stat.expr.data != 0)
+    {
+        got = Eval::expr(self, stat.expr.data);
+    }
+
+    Eval::check(self, stat.line, want, got);
+}

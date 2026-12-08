@@ -1,0 +1,23 @@
+#module
+
+// a generic func is written once for each set of type args
+func Transpiler::request(Transpiler* self, Decl* decl, Ptr<Type> args, int args_len)
+{
+    Buf name = Buf {};
+
+    Transpiler::func_name(&name, decl, args, args_len);
+
+    if (Transpiler::is_done(self, Buf::text(name)))
+    {
+        return;
+    }
+
+    Inst inst = Inst {
+        .decl = decl,
+        .args = args,
+        .args_len = args_len,
+    };
+
+    Mem::Push::<String>(&self.done, &self.done_len, Buf::text(name));
+    Mem::Push::<Inst>(&self.insts, &self.insts_len, inst);
+}

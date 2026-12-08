@@ -1,0 +1,56 @@
+#header "elcc_parser.h"
+#include elcl::{Ptr, String, Mem}
+#include "./elcc_ast.elc"
+#include "./elcc_diag.elc"
+#include "./elcc_lexer.elc"
+#include "./elcc_parser_stream.elc"
+#include "./elcc_parser_type.elc"
+#include "./elcc_parser_expr.elc"
+#include "./elcc_parser_primary.elc"
+#include "./elcc_parser_struct_lit.elc"
+#include "./elcc_parser_stat.elc"
+#include "./elcc_parser_block.elc"
+#include "./elcc_parser_if.elc"
+#include "./elcc_parser_var.elc"
+#include "./elcc_parser_decl.elc"
+#include "./elcc_parser_attr.elc"
+#include "./elcc_parser_directive.elc"
+#include "./elcc_parser_func.elc"
+
+struct Parser
+{
+    Lexer       lexer;
+    Token       token;
+    Ptr<Diag>   diags;
+    int         diags_len;
+}
+
+func Parser::new(char* src) -> Parser
+{
+    Parser parser = Parser {
+        .lexer = Lexer::new(src),
+    };
+
+    parser.token = Lexer::next(&parser.lexer);
+
+    return parser;
+}
+
+// parse a whole file; errors go to self.diags
+func Parser::file(Parser* self, Ptr<Decl>* decls, int* len)
+{
+    while (self.token.kind != TokenKind::End)
+    {
+        Mem::Push::<Decl>(decls, len, Parser::decl(self));
+    }
+
+    if (self.lexer.error != 0 && self.diags_len == 0)
+    {
+        Diag diag = Diag {
+            .line = self.lexer.error_line,
+            .msg = self.lexer.error,
+        };
+
+        Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+    }
+}

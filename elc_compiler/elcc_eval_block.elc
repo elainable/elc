@@ -1,0 +1,32 @@
+#module
+
+// { ... yield x } has the type of x, local variables end with the block
+func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    int         vars_len = self.vars_len;
+    Maybe<Type> result = Maybe::some::<Type>(Type::named("void"));
+    int         i = 0;
+
+    while (i < expr.stats_len)
+    {
+        Eval::snapshot(self, expr.stats.data[i].line);
+
+        Maybe<Type> type = Eval::stat(self, &expr.stats.data[i]);
+
+        if (expr.stats.data[i].kind == StatKind::Decl)
+        {
+            Eval::snapshot(self, expr.stats.data[i].line);
+        }
+
+        if (expr.stats.data[i].kind == StatKind::Yield)
+        {
+            result = type;
+        }
+
+        i = i + 1;
+    }
+
+    self.vars_len = vars_len;
+
+    return result;
+}

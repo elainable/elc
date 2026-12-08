@@ -1,0 +1,39 @@
+#module
+
+// the whole line is marked
+static func Publish::diag(Buf* out, Diag diag)
+{
+    Buf::add(out, "{\"range\":{\"start\":{\"line\":");
+    Buf::add_int(out, diag.line - 1);
+    Buf::add(out, ",\"character\":0},\"end\":{\"line\":");
+    Buf::add_int(out, diag.line - 1);
+    Buf::add(out, ",\"character\":1000}},\"severity\":1,\"source\":\"elc\",\"message\":");
+    Buf::add_json(out, Diag::message(diag));
+    Buf::add(out, "}");
+}
+
+// send all diags of a file; uri is the raw JSON string
+func Publish::diags(String uri, Ptr<Diag> diags, int diags_len)
+{
+    Buf out = Buf {};
+    int i = 0;
+
+    Buf::add(&out, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",");
+    Buf::add(&out, "\"params\":{\"uri\":");
+    Buf::add_str(&out, uri);
+    Buf::add(&out, ",\"diagnostics\":[");
+
+    while (i < diags_len)
+    {
+        if (i > 0)
+        {
+            Buf::add(&out, ",");
+        }
+
+        Publish::diag(&out, diags.data[i]);
+        i = i + 1;
+    }
+
+    Buf::add(&out, "]}}");
+    Io::send(&out);
+}

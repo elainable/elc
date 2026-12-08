@@ -1,0 +1,80 @@
+#module
+#include "./elcc_transpiler_block.elc"
+#include "./elcc_transpiler_var.elc"
+#include "./elcc_transpiler_if.elc"
+
+func Transpiler::stat(Transpiler* self, Stat* stat)
+{
+    Transpiler::newline(self);
+
+    if (stat.kind == StatKind::Expr)
+    {
+        Transpiler::expr_stat(self, stat.expr.data);
+    }
+    else if (stat.kind == StatKind::Decl)
+    {
+        Transpiler::var(self, stat.decl.data);
+    }
+    else if (stat.kind == StatKind::If)
+    {
+        Transpiler::if_stat(self, stat);
+    }
+    else if (stat.kind == StatKind::While)
+    {
+        Buf::add(self.out, "while (");
+        Transpiler::expr(self, stat.expr.data);
+        Buf::add(self.out, ")");
+        Transpiler::newline(self);
+        Transpiler::block(self, stat.body.data);
+    }
+    else if (stat.kind == StatKind::Return)
+    {
+        Transpiler::ret(self, stat);
+    }
+    else if (stat.kind == StatKind::Yield)
+    {
+        // the last expression is the value of ({ ... })
+        Transpiler::expr(self, stat.expr.data);
+        Buf::add(self.out, ";");
+    }
+    else if (stat.kind == StatKind::Break)
+    {
+        Buf::add(self.out, "break;");
+    }
+    else if (stat.kind == StatKind::Continue)
+    {
+        Buf::add(self.out, "continue;");
+    }
+}
+
+static func Transpiler::expr_stat(Transpiler* self, Expr* expr)
+{
+    if (expr.kind == ExprKind::Block)
+    {
+        Transpiler::block(self, expr);
+    }
+    else if (expr.kind == ExprKind::Inline)
+    {
+        Buf::add(self.out, "{");
+        Transpiler::raw(self, expr.text);
+        Buf::add(self.out, "}");
+    }
+    else
+    {
+        Transpiler::expr(self, expr);
+        Buf::add(self.out, ";");
+    }
+}
+
+static func Transpiler::ret(Transpiler* self, Stat* stat)
+{
+    Buf::add(self.out, "return");
+
+    if (stat.expr.data != 0)
+    {
+        Buf::add(self.out, " ");
+        Transpiler::expr(self, stat.expr.data);
+    }
+
+    Buf::add(self.out, ";");
+}

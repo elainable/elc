@@ -1,0 +1,43 @@
+#module
+
+// an open file
+struct Doc
+{
+    String      uri;
+    char*       path;
+    char*       text;
+    Maybe<Unit> unit;
+}
+
+// all open files
+struct Server
+{
+    Ptr<Doc>    docs;
+    int         docs_len;
+}
+
+// the doc for a uri, made when it is new
+func Server::doc(Server* self, String uri) -> Doc*
+{
+    int i = 0;
+
+    while (i < self.docs_len)
+    {
+        if (String::eq(self.docs.data[i].uri, uri))
+        {
+            return &self.docs.data[i];
+        }
+
+        i = i + 1;
+    }
+
+    Doc doc = Doc {
+        .uri = uri,
+        .path = Path::from_uri(Json::text(uri)),
+        .unit = Maybe::none::<Unit>(),
+    };
+
+    Mem::Push::<Doc>(&self.docs, &self.docs_len, doc);
+
+    return &self.docs.data[self.docs_len - 1];
+}

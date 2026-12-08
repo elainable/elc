@@ -1,0 +1,68 @@
+#module
+#include "./elcs_define_find.elc"
+
+// {"uri":"file://...","range":...} at the start of a line (from 1)
+func Define::location(Buf* out, char* path, int line)
+{
+    Buf uri = Buf {};
+
+    Buf::add(&uri, "file://");
+    Buf::add(&uri, Path::real(path));
+
+    Buf::add(out, "{\"uri\":");
+    Buf::add_json(out, Buf::text(uri));
+    Buf::add(out, ",\"range\":{\"start\":{\"line\":");
+    Buf::add_int(out, line - 1);
+    Buf::add(out, ",\"character\":0},\"end\":{\"line\":");
+    Buf::add_int(out, line - 1);
+    Buf::add(out, ",\"character\":0}}}");
+}
+
+// write where the name at the cursor is declared; 0 when not found
+static func Define::find(Doc* doc, int line, int column, Buf* out) -> int
+{
+    String  text = Text::line(doc.text, line);
+    int     start = Text::word_start(text, column);
+    String  before = Text::head(text, start);
+
+    String name = String {
+        .data = text.data + start,
+        .len = Text::word_end(text, column) - start,
+    };
+
+    if (doc.unit.kind == MaybeKind::None || name.len == 0)
+    {
+        return 0;
+    }
+
+    Eval eval = Look::eval(doc, line);
+
+    if (Text::ends(before, "."))
+    {
+        before.len = before.len - 1;
+
+        return Define::member(&eval, Text::chain(before), name, out);
+    }
+
+    if (Text::ends(before, "::"))
+    {
+        before.len = before.len - 2;
+
+        return Define::scoped(&eval, Text::chain(before), name, out);
+    }
+
+    return Define::word(&eval, doc, name, out);
+}
+
+// where the name at line and column (from 0) is declared, as JSON or null
+func Define::run(Doc* doc, int line, int column) -> Buf
+{
+    Buf out = Buf {};
+
+    if (!Define::find(doc, line, column, &out))
+    {
+        Buf::add(&out, "null");
+    }
+
+    return out;
+}

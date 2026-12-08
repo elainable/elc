@@ -1,0 +1,79 @@
+#module
+
+// parse a file, add its decls, then load its includes
+func Unit::load(Unit* self, char* path, char* text, int is_main)
+{
+    Parser      parser = Parser::new(text);
+    Ptr<Decl>   decls = Ptr<Decl> {};
+    int         decls_len = 0;
+    int         i = 0;
+
+    Mem::Push::<char*>(&self.seen, &self.seen_len, Path::real(path));
+    Parser::file(&parser, &decls, &decls_len);
+
+    while (i < decls_len)
+    {
+        decls.data[i].file = path;
+        i = i + 1;
+    }
+
+    i = 0;
+
+    if (is_main)
+    {
+        self.diags = parser.diags;
+        self.diags_len = parser.diags_len;
+    }
+    else if (parser.diags_len > 0)
+    {
+        // a broken include is skipped
+        return;
+    }
+
+    while (i < decls_len)
+    {
+        Mem::Push::<Decl>(&self.decls, &self.decls_len, decls.data[i]);
+        i = i + 1;
+    }
+
+    if (is_main)
+    {
+        self.main_len = self.decls_len;
+    }
+
+    i = 0;
+
+    while (i < decls_len)
+    {
+        if (decls.data[i].kind == DeclKind::Include)
+        {
+            Unit::include(self, path, &decls.data[i]);
+        }
+
+        i = i + 1;
+    }
+}
+
+// load a file once; missing files are skipped
+func Unit::open(Unit* self, char* path)
+{
+    char*   real = Path::real(path);
+    int     i = 0;
+
+    while (i < self.seen_len)
+    {
+        if (Path::same(self.seen.data[i], real))
+        {
+            return;
+        }
+
+        i = i + 1;
+    }
+
+    char* text = File::read(path);
+
+    if (text != 0)
+    {
+        Unit::load(self, path, text, 0);
+    }
+}

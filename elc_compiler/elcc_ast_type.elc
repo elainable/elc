@@ -1,0 +1,9 @@
+#module
+
+struct Type
+{
+    String      name;
+    Ptr<Type>   args;
+    int         args_len;
+    int         is_ptr;
+}

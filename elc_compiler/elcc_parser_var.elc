@@ -1,0 +1,55 @@
+#module
+
+// `Type name` starts a local variable
+static func Parser::is_var(Parser self) -> int
+{
+    int depth = 0;
+
+    if (self.token.kind != TokenKind::Ident)
+    {
+        return 0;
+    }
+
+    Parser::advance(&self);
+
+    while (Parser::is(&self, "<") || Parser::is(&self, ">")
+        || Parser::is(&self, ",") || Parser::is(&self, "*")
+        || (depth > 0 && self.token.kind == TokenKind::Ident))
+    {
+        if (Parser::is(&self, "<"))
+        {
+            depth = depth + 1;
+        }
+
+        if (Parser::is(&self, ">"))
+        {
+            depth = depth - 1;
+        }
+
+        Parser::advance(&self);
+    }
+
+    return depth == 0 && self.token.kind == TokenKind::Ident;
+}
+
+static func Parser::var(Parser* self, Stat stat) -> Stat
+{
+    Type    type = Parser::type(self);
+    Decl    var = Decl {
+        .kind = DeclKind::Var,
+        .line = stat.line,
+        .type = Mem::Box::<Type>(type),
+    };
+
+    var.name = Parser::ident(self);
+
+    if (Parser::eat(self, "="))
+    {
+        var.body = Mem::Box::<Expr>(Parser::expr(self));
+    }
+
+    stat.kind = StatKind::Decl;
+    stat.decl = Mem::Box::<Decl>(var);
+
+    return stat;
+}

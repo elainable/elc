@@ -1,0 +1,29 @@
+#header "elcl_mem.h"
+#include elcl::{Ptr}
+
+func Mem::Alloc<T>(int count) -> Ptr<T>
+{
+    return Ptr<T> {
+        .data = inline {
+            malloc(sizeof(T) * count);
+        },
+    };
+}
+
+func Mem::Free<T>(Ptr<T> ptr)
+inline {
+    free(ptr.data);
+}
+
+func Mem::Box<T>(T value) -> Ptr<T>
+{
+    Ptr<T> ptr = Mem::Alloc::<T>(1);
+    ptr.data[0] = value;
+    return ptr;
+}
+
+func Mem::Push<T>(Ptr<T>* list, int* len, T value)
+inline {
+    list->data = realloc(list->data, sizeof(T) * (*len + 1));
+    list->data[(*len)++] = value;
+}

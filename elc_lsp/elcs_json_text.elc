@@ -1,0 +1,66 @@
+#module
+
+// decode a raw JSON string "a\nb" into new text
+func Json::text(String raw) -> char*
+inline {
+    char    *out = malloc(raw.len + 1);
+    int     n = 0;
+
+    for (int i = 1; i < raw.len - 1; i++)
+    {
+        char c = raw.data[i];
+
+        if (c != '\\')
+        {
+            out[n++] = c;
+            continue;
+        }
+
+        c = raw.data[++i];
+
+        switch (c)
+        {
+        case 'n':
+            out[n++] = '\n';
+            break;
+        case 't':
+            out[n++] = '\t';
+            break;
+        case 'r':
+            out[n++] = '\r';
+            break;
+        case 'u':
+        {
+            unsigned code = 0;
+
+            sscanf(raw.data + i + 1, "%4x", &code);
+            i += 4;
+
+            if (code < 0x80)
+            {
+                out[n++] = code;
+            }
+            else if (code < 0x800)
+            {
+                out[n++] = 0xc0 | (code >> 6);
+                out[n++] = 0x80 | (code & 0x3f);
+            }
+            else
+            {
+                out[n++] = 0xe0 | (code >> 12);
+                out[n++] = 0x80 | ((code >> 6) & 0x3f);
+                out[n++] = 0x80 | (code & 0x3f);
+            }
+
+            break;
+        }
+        default:
+            out[n++] = c;
+            break;
+        }
+    }
+
+    out[n] = 0;
+
+    return out;
+}

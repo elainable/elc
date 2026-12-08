@@ -1,0 +1,32 @@
+#module
+
+// file:///a/b%20c.elc -> /a/b c.elc
+func Path::from_uri(char* uri) -> char*
+inline {
+    char    *out = malloc(strlen(uri) + 1);
+    int     n = 0;
+
+    if (strncmp(uri, "file://", 7) == 0)
+    {
+        uri += 7;
+    }
+
+    for (int i = 0; uri[i]; i++)
+    {
+        unsigned code = 0;
+
+        if (uri[i] == '%' && sscanf(uri + i + 1, "%2x", &code) == 1)
+        {
+            out[n++] = code;
+            i += 2;
+        }
+        else
+        {
+            out[n++] = uri[i];
+        }
+    }
+
+    out[n] = 0;
+
+    return out;
+}

@@ -1,0 +1,51 @@
+#module
+#include "./elcc_transpiler_type.elc"
+
+// Ptr<char*> -> Ptr_charp
+func Type::mangle(Type self, Buf* out)
+{
+    int i = 0;
+
+    Buf::add_str(out, self.name);
+
+    while (i < self.args_len)
+    {
+        Buf::add(out, "_");
+        Type::mangle(self.args.data[i], out);
+        i = i + 1;
+    }
+
+    i = 0;
+
+    while (i < self.is_ptr)
+    {
+        Buf::add(out, "p");
+        i = i + 1;
+    }
+}
+
+// Vector3::add -> Vector3_add, Mem::Push<Decl> -> Mem_Push_Decl
+func Transpiler::func_name(Buf* out, Decl* decl, Ptr<Type> args, int args_len)
+{
+    int i = 0;
+
+    while (i < decl.path_len)
+    {
+        if (i > 0)
+        {
+            Buf::add(out, "_");
+        }
+
+        Buf::add_str(out, decl.path.data[i]);
+        i = i + 1;
+    }
+
+    i = 0;
+
+    while (i < args_len)
+    {
+        Buf::add(out, "_");
+        Type::mangle(args.data[i], out);
+        i = i + 1;
+    }
+}

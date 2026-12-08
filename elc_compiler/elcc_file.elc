@@ -1,0 +1,39 @@
+#module
+
+// whole file, or 0 if it can't be read
+func File::read(char* path) -> char*
+inline {
+    FILE *f = fopen(path, "rb");
+
+    if (!f)
+    {
+        return 0;
+    }
+
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    rewind(f);
+
+    char *text = calloc(size + 1, 1);
+
+    fread(text, 1, size, f);
+    fclose(f);
+
+    return text;
+}
+
+// write text to a file, returns 0 when it fails
+func File::write(char* path, String text) -> int
+inline {
+    FILE *f = fopen(path, "wb");
+
+    if (!f)
+    {
+        return 0;
+    }
+
+    fwrite(text.data, 1, text.len, f);
+    fclose(f);
+
+    return 1;
+}

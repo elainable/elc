@@ -1,0 +1,39 @@
+#module
+
+func Eval::error(Eval* self, int line, char* msg, String name)
+{
+    Diag diag = Diag {
+        .line = line,
+        .msg = msg,
+        .name = name,
+    };
+
+    Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+}
+
+func Eval::mismatch(Eval* self, int line, Type want, Type got)
+{
+    Diag diag = Diag {
+        .line = line,
+        .msg = "type mismatch",
+        .name = want.name,
+        .join = "and",
+        .other = got.name,
+    };
+
+    Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+}
+
+// report only when both types are known and differ
+func Eval::check(Eval* self, int line, Maybe<Type> want, Maybe<Type> got)
+{
+    if (want.kind == MaybeKind::None || got.kind == MaybeKind::None)
+    {
+        return;
+    }
+
+    if (!Type::same(want.value, got.value))
+    {
+        Eval::mismatch(self, line, want.value, got.value);
+    }
+}

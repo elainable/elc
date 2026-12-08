@@ -1,0 +1,95 @@
+#module
+
+func Text::is_word(char c) -> int
+inline {
+    return isalnum((unsigned char)c) || c == '_';
+}
+
+// drop the word being typed: "self.na" -> "self."
+func Text::drop_word(String self) -> String
+{
+    while (self.len > 0 && Text::is_word(self.data[self.len - 1]))
+    {
+        self.len = self.len - 1;
+    }
+
+    return self;
+}
+
+func Text::ends(String self, char* tail) -> int
+{
+    String end = String::from(tail);
+
+    if (self.len < end.len)
+    {
+        return 0;
+    }
+
+    String last = String {
+        .data = self.data + self.len - end.len,
+        .len = end.len,
+    };
+
+    return String::eq(last, end);
+}
+
+// where the word around column starts
+func Text::word_start(String self, int column) -> int
+{
+    if (column > self.len)
+    {
+        column = self.len;
+    }
+
+    while (column > 0 && Text::is_word(self.data[column - 1]))
+    {
+        column = column - 1;
+    }
+
+    return column;
+}
+
+// where the word around column ends
+func Text::word_end(String self, int column) -> int
+{
+    if (column > self.len)
+    {
+        column = self.len;
+    }
+
+    while (column < self.len && Text::is_word(self.data[column]))
+    {
+        column = column + 1;
+    }
+
+    return column;
+}
+
+func Text::starts(String self, char* head) -> int
+{
+    String start = String::from(head);
+
+    if (self.len < start.len)
+    {
+        return 0;
+    }
+
+    return String::eq(Text::head(self, start.len), start);
+}
+
+func Text::has(String self, char c) -> int
+{
+    int i = 0;
+
+    while (i < self.len)
+    {
+        if (self.data[i] == c)
+        {
+            return 1;
+        }
+
+        i = i + 1;
+    }
+
+    return 0;
+}

@@ -1,0 +1,7 @@
+#header "elcl_ptr.h"
+
+struct Ptr<T>
+{
+    T* data;
+}
+

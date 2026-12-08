@@ -1,0 +1,57 @@
+#module
+
+static func precedence(String op) -> int
+{
+    if (String::is(op, "||"))
+    {
+        return 1;
+    }
+
+    if (String::is(op, "&&"))
+    {
+        return 2;
+    }
+
+    if (String::is(op, "==") || String::is(op, "!="))
+    {
+        return 3;
+    }
+
+    if (String::is(op, "<") || String::is(op, ">") || String::is(op, "<=") || String::is(op, ">="))
+    {
+        return 4;
+    }
+
+    if (String::is(op, "+") || String::is(op, "-"))
+    {
+        return 5;
+    }
+
+    if (String::is(op, "*") || String::is(op, "/") || String::is(op, "%"))
+    {
+        return 6;
+    }
+
+    return 0;
+}
+
+static func Parser::binary(Parser* self, int min) -> Expr
+{
+    Expr lhs = Parser::unary(self);
+
+    while (self.token.kind == TokenKind::Symbol && precedence(self.token.text) >= min)
+    {
+        Token   op = Parser::advance(self);
+        Expr    rhs = Parser::binary(self, precedence(op.text) + 1);
+
+        lhs = Expr {
+            .kind = ExprKind::Binary,
+            .line = op.line,
+            .text = op.text,
+            .lhs = Mem::Box::<Expr>(lhs),
+            .rhs = Mem::Box::<Expr>(rhs),
+        };
+    }
+
+    return lhs;
+}

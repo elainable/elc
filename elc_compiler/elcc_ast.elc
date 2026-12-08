@@ -1,0 +1,7 @@
+#header "elcc_ast.h"
+#include elcl::{Ptr, String}
+
+#include "./elcc_ast_type.elc"
+#include "./elcc_ast_decl.elc"
+#include "./elcc_ast_expr.elc"
+#include "./elcc_ast_stat.elc"

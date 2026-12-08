@@ -1,0 +1,18 @@
+#module
+
+func Parser::block(Parser* self) -> Expr
+{
+    Expr expr = Expr {
+        .kind = ExprKind::Block,
+        .line = self.token.line,
+    };
+
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        Mem::Push::<Stat>(&expr.stats, &expr.stats_len, Parser::stat(self));
+    }
+
+    return expr;
+}

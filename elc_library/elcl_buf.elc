@@ -1,0 +1,64 @@
+#header "elcl_buf.h"
+#include elcl::{String}
+#include "./elcl_buf_json.elc"
+
+// a growing text buffer; data always ends with 0
+struct Buf
+{
+    char*   data;
+    int     len;
+    int     cap;
+}
+
+// make room for n more bytes and the ending 0
+static func Buf::grow(Buf* self, int n)
+inline {
+    if (self->len + n + 1 > self->cap)
+    {
+        self->cap = (self->len + n + 1) * 2;
+        self->data = realloc(self->data, self->cap);
+    }
+}
+
+func Buf::add_char(Buf* self, char c)
+{
+    Buf::grow(self, 1);
+    self.data[self.len] = c;
+    self.len = self.len + 1;
+    self.data[self.len] = 0;
+}
+
+func Buf::add_str(Buf* self, String text)
+{
+    int i = 0;
+
+    while (i < text.len)
+    {
+        Buf::add_char(self, text.data[i]);
+        i = i + 1;
+    }
+}
+
+func Buf::add(Buf* self, char* text)
+{
+    Buf::add_str(self, String::from(text));
+}
+
+func Buf::add_int(Buf* self, int value)
+{
+    char* text = inline {
+        static char digits[32];
+        snprintf(digits, sizeof(digits), "%d", value);
+        digits;
+    };
+
+    Buf::add(self, text);
+}
+
+func Buf::text(Buf self) -> String
+{
+    return String {
+        .data = self.data,
+        .len = self.len,
+    };
+}

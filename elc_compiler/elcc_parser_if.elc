@@ -1,0 +1,59 @@
+#module
+
+// `(cond) { body }` for if and while
+static func Parser::cond(Parser* self, Stat* stat)
+{
+    Parser::expect(self, "(");
+    stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+    Parser::expect(self, ")");
+    stat.body = Mem::Box::<Expr>(Parser::block(self));
+}
+
+static func Parser::if_stat(Parser* self, Stat stat) -> Stat
+{
+    stat.kind = StatKind::If;
+    Parser::cond(self, &stat);
+
+    if (!Parser::eat(self, "else"))
+    {
+        return stat;
+    }
+
+    if (Parser::is(self, "if"))
+    {
+        stat.other = Mem::Box::<Stat>(Parser::stat(self));
+    }
+    else
+    {
+        Stat other = Stat {
+            .kind = StatKind::Expr,
+            .line = self.token.line,
+        };
+
+        other.expr = Mem::Box::<Expr>(Parser::block(self));
+        stat.other = Mem::Box::<Stat>(other);
+    }
+
+    return stat;
+}
+
+// only `for (;;)`: a while loop with no end
+static func Parser::forever(Parser* self, Stat stat) -> Stat
+{
+    Expr one = Expr {
+        .kind = ExprKind::IntLit,
+        .line = stat.line,
+        .text = String::from("1"),
+    };
+
+    Parser::expect(self, "(");
+    Parser::expect(self, ";");
+    Parser::expect(self, ";");
+    Parser::expect(self, ")");
+
+    stat.kind = StatKind::While;
+    stat.expr = Mem::Box::<Expr>(one);
+    stat.body = Mem::Box::<Expr>(Parser::block(self));
+
+    return stat;
+}

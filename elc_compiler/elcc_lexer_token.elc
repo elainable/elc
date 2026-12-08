@@ -1,0 +1,19 @@
+#module
+
+enum TokenKind
+{
+    End,        // end of file
+    Ident,      // name or keyword: foo, func, return
+    IntLit,     // 42
+    FloatLit,   // 1.5
+    CharLit,    // 'a'
+    StringLit,  // "abc"
+    Symbol,     // { ; + :: -> ==
+}
+
+struct Token
+{
+    TokenKind   kind;
+    String      text;   // slice of the source, not a copy
+    int         line;   // line number for errors
+}

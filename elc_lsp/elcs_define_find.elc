@@ -1,0 +1,116 @@
+#module
+
+// a.b: the field b in the struct of a
+func Define::member(Eval* eval, String chain, String name, Buf* out) -> int
+{
+    Decl*   decl = Look::struct_of(eval, chain);
+    int     i = 0;
+
+    while (decl != 0 && i < decl.fields_len)
+    {
+        if (String::eq(decl.fields.data[i].name, name))
+        {
+            Define::location(out, decl.file, decl.fields.data[i].line);
+
+            return 1;
+        }
+
+        i = i + 1;
+    }
+
+    return 0;
+}
+
+// X::name: the func X::name, or the enum X for a member
+func Define::scoped(Eval* eval, String scope, String name, Buf* out) -> int
+{
+    Ptr<String> path = Ptr<String> {};
+    int         path_len = 0;
+
+    Mem::Push::<String>(&path, &path_len, scope);
+    Mem::Push::<String>(&path, &path_len, name);
+
+    int index = Eval::find_func(eval, path, path_len);
+
+    if (index < 0 && Eval::is_enum_member(eval, scope, name))
+    {
+        index = Eval::find(eval, DeclKind::Enum, scope);
+    }
+
+    if (index < 0)
+    {
+        return 0;
+    }
+
+    Define::location(out, eval.decls.data[index].file, eval.decls.data[index].line);
+
+    return 1;
+}
+
+// a plain name: a variable, a struct or enum, a func, or a name like Mem
+func Define::word(Eval* eval, Doc* doc, String name, Buf* out) -> int
+{
+    int i = Look::var(eval, name);
+
+    if (i >= 0)
+    {
+        Define::location(out, doc.path, eval.seen.data[i].line);
+
+        return 1;
+    }
+
+    // a struct or enum first, then a func, then a name like Mem
+    i = Define::find_type(eval, name);
+
+    if (i < 0)
+    {
+        i = Define::find_space(eval, name);
+    }
+
+    if (i < 0)
+    {
+        return 0;
+    }
+
+    Define::location(out, eval.decls.data[i].file, eval.decls.data[i].line);
+
+    return 1;
+}
+
+static func Define::find_type(Eval* eval, String name) -> int
+{
+    int index = Eval::find(eval, DeclKind::Struct, name);
+
+    if (index < 0)
+    {
+        index = Eval::find(eval, DeclKind::Enum, name);
+    }
+
+    return index;
+}
+
+// the func `name`, else the first func named `name::...`
+static func Define::find_space(Eval* eval, String name) -> int
+{
+    Ptr<String> path = Ptr<String> {};
+    int         path_len = 0;
+    int         i = 0;
+
+    Mem::Push::<String>(&path, &path_len, name);
+
+    int index = Eval::find_func(eval, path, path_len);
+
+    while (index < 0 && i < eval.decls_len)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind == DeclKind::Func && String::eq(decl.path.data[0], name))
+        {
+            index = i;
+        }
+
+        i = i + 1;
+    }
+
+    return index;
+}

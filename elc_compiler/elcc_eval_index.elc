@@ -1,0 +1,29 @@
+#module
+
+// a[i]
+static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> type = Eval::expr(self, expr.lhs.data);
+    Maybe<Type> at = Eval::expr(self, expr.rhs.data);
+
+    if (at.kind == MaybeKind::Some && !Type::is_number(at.value))
+    {
+        Eval::error(self, expr.line, "index is not a number", at.value.name);
+    }
+
+    if (type.kind == MaybeKind::None)
+    {
+        return type;
+    }
+
+    if (type.value.is_ptr == 0)
+    {
+        Eval::error(self, expr.line, "cannot index", type.value.name);
+
+        return Maybe::none::<Type>();
+    }
+
+    type.value.is_ptr = type.value.is_ptr - 1;
+
+    return type;
+}

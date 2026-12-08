@@ -1,0 +1,40 @@
+#module
+
+// int, T*, Ptr<T>
+func Parser::type(Parser* self) -> Type
+{
+    Type type = Type {
+        .name = Parser::ident(self),
+    };
+
+    if (Parser::eat(self, "<"))
+    {
+        while (Parser::until(self, ">"))
+        {
+            Mem::Push::<Type>(&type.args, &type.args_len, Parser::type(self));
+            Parser::eat(self, ",");
+        }
+    }
+
+    while (Parser::eat(self, "*"))
+    {
+        type.is_ptr = type.is_ptr + 1;
+    }
+
+    return type;
+}
+
+// <T, U>
+func Parser::names(Parser* self, Ptr<String>* list, int* len)
+{
+    if (!Parser::eat(self, "<"))
+    {
+        return;
+    }
+
+    while (Parser::until(self, ">"))
+    {
+        Mem::Push::<String>(list, len, Parser::ident(self));
+        Parser::eat(self, ",");
+    }
+}

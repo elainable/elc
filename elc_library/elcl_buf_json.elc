@@ -1,0 +1,40 @@
+#module
+
+// "text" with JSON escapes
+func Buf::add_json(Buf* self, String text)
+{
+    int i = 0;
+
+    Buf::add_char(self, '"');
+
+    while (i < text.len)
+    {
+        char c = text.data[i];
+
+        if (c == '"' || c == '\\')
+        {
+            Buf::add_char(self, '\\');
+            Buf::add_char(self, c);
+        }
+        else if (c == '\n')
+        {
+            Buf::add(self, "\\n");
+        }
+        else if (c == '\t')
+        {
+            Buf::add(self, "\\t");
+        }
+        else if (c >= 0 && c < 32)
+        {
+            Buf::add_char(self, ' ');
+        }
+        else
+        {
+            Buf::add_char(self, c);
+        }
+
+        i = i + 1;
+    }
+
+    Buf::add_char(self, '"');
+}

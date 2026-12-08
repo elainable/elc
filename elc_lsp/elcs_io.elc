@@ -1,0 +1,44 @@
+#module
+
+// read one message body from stdin, or 0 at the end
+func Io::read() -> char*
+inline {
+    char    line[256];
+    int     len = -1;
+
+    while (fgets(line, sizeof(line), stdin))
+    {
+        if (strncmp(line, "Content-Length:", 15) == 0)
+        {
+            len = atoi(line + 15);
+        }
+
+        if (strcmp(line, "\r\n") == 0 || strcmp(line, "\n") == 0)
+        {
+            break;
+        }
+    }
+
+    if (len < 0)
+    {
+        return 0;
+    }
+
+    char *body = calloc(len + 1, 1);
+
+    if (fread(body, 1, len, stdin) != (size_t)len)
+    {
+        free(body);
+        return 0;
+    }
+
+    return body;
+}
+
+// write one message to stdout
+func Io::send(Buf* body)
+inline {
+    printf("Content-Length: %d\r\n\r\n", body->len);
+    fwrite(body->data, 1, body->len, stdout);
+    fflush(stdout);
+}

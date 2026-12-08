@@ -1,0 +1,73 @@
+#module
+
+func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    // 0 is also null, so it matches any type
+    if (expr.kind == ExprKind::IntLit && String::is(expr.text, "0"))
+    {
+        return Maybe::none::<Type>();
+    }
+
+    if (expr.kind == ExprKind::IntLit || expr.kind == ExprKind::BoolLit)
+    {
+        return Maybe::some::<Type>(Type::named("int"));
+    }
+
+    if (expr.kind == ExprKind::FloatLit)
+    {
+        return Maybe::some::<Type>(Type::named("double"));
+    }
+
+    if (expr.kind == ExprKind::CharLit)
+    {
+        return Maybe::some::<Type>(Type::named("char"));
+    }
+
+    if (expr.kind == ExprKind::Path)
+    {
+        return Eval::path(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Unary)
+    {
+        return Eval::unary(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Binary)
+    {
+        return Eval::binary(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Assign)
+    {
+        return Eval::assign(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Call)
+    {
+        return Eval::call(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Index)
+    {
+        return Eval::index(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Member)
+    {
+        return Eval::member(self, expr);
+    }
+
+    if (expr.kind == ExprKind::StructLit)
+    {
+        return Eval::struct_lit(self, expr);
+    }
+
+    if (expr.kind == ExprKind::Block)
+    {
+        return Eval::block(self, expr);
+    }
+
+    // StringLit, Inline: the type is not known
+    return Maybe::none::<Type>();
+}

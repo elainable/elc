@@ -1,0 +1,27 @@
+#header "elcl_string.h"
+
+struct String
+{
+    char*   data;
+    int     len;
+}
+
+func String::from(char* text) -> String
+{
+    return String {
+        .data = text,
+        .len = inline {
+            strlen(text);
+        },
+    };
+}
+
+func String::is(String self, char* text) -> int
+inline {
+    return strlen(text) == (size_t)self.len && memcmp(self.data, text, self.len) == 0;
+}
+
+func String::eq(String self, String other) -> int
+inline {
+    return self.len == other.len && memcmp(self.data, other.data, self.len) == 0;
+}

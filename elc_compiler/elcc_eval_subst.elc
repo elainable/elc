@@ -1,0 +1,63 @@
+#module
+
+// replace generic names with args: Ptr<T> with T = int -> Ptr<int>
+// none when a generic name has no arg
+func Type::subst(Type self, Ptr<String> names, int names_len, Ptr<Type> args, int args_len)
+    -> Maybe<Type>
+{
+    Type    out = Type {
+        .name = self.name,
+        .is_ptr = self.is_ptr,
+    };
+    int     i = 0;
+
+    while (i < names_len)
+    {
+        if (String::eq(self.name, names.data[i]))
+        {
+            if (i >= args_len)
+            {
+                return Maybe::none::<Type>();
+            }
+
+            out = args.data[i];
+            out.is_ptr = out.is_ptr + self.is_ptr;
+
+            return Maybe::some::<Type>(out);
+        }
+
+        i = i + 1;
+    }
+
+    i = 0;
+
+    while (i < self.args_len)
+    {
+        Maybe<Type> arg = Type::subst(self.args.data[i], names, names_len, args, args_len);
+
+        if (arg.kind == MaybeKind::None)
+        {
+            return arg;
+        }
+
+        Mem::Push::<Type>(&out.args, &out.args_len, arg.value);
+        i = i + 1;
+    }
+
+    return Maybe::some::<Type>(out);
+}
+
+// none when the type uses a generic name: T, Ptr<T>
+func Type::erase(Type self, Ptr<String> names, int names_len) -> Maybe<Type>
+{
+    return Type::subst(self, names, names_len, Ptr<Type> {}, 0);
+}
+
+// fill in the generics of the current func from self.args;
+// none when they are not known (while checking, T is not known)
+func Eval::resolve(Eval* self, Type type) -> Maybe<Type>
+{
+    Decl* func = self.current;
+
+    return Type::subst(type, func.generics, func.generics_len, self.args, self.args_len);
+}

@@ -1,0 +1,72 @@
+#module
+
+// raw text up to the matching `}` (the `{` is already read)
+func Lexer::raw(Lexer* self) -> String
+{
+    int start = self.pos;
+    int depth = 1;
+
+    while (depth > 0)
+    {
+        char c = self.src[self.pos];
+
+        if (c == 0)
+        {
+            Lexer::fail(self, "unclosed inline block");
+
+            return String::from("");
+        }
+
+        // skip C "strings" and 'c'haracters, they may hold braces
+        if (c == '"' || c == '\'')
+        {
+            Lexer::skip_quoted(self);
+            continue;
+        }
+
+        if (c == '{')
+        {
+            depth = depth + 1;
+        }
+
+        if (c == '}')
+        {
+            depth = depth - 1;
+        }
+
+        if (c == '\n')
+        {
+            self.line = self.line + 1;
+        }
+
+        self.pos = self.pos + 1;
+    }
+
+    return String {
+        .data = self.src + start,
+        .len = self.pos - 1 - start,
+    };
+}
+
+// skip a C string or character literal; pos is on the opening quote
+static func Lexer::skip_quoted(Lexer* self)
+{
+    char quote = self.src[self.pos];
+
+    self.pos = self.pos + 1;
+
+    while (self.src[self.pos] != quote && self.src[self.pos] != 0)
+    {
+        if (self.src[self.pos] == '\\')
+        {
+            self.pos = self.pos + 1;
+        }
+
+        self.pos = self.pos + 1;
+    }
+
+    if (self.src[self.pos] == quote)
+    {
+        self.pos = self.pos + 1;
+    }
+}

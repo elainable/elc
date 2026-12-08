@@ -1,0 +1,17 @@
+#module
+
+static func Transpiler::var(Transpiler* self, Decl* decl)
+{
+    Transpiler::type(self, decl.type.data[0]);
+    Buf::add(self.out, " ");
+    Buf::add_str(self.out, decl.name);
+
+    if (decl.body.data != 0)
+    {
+        Buf::add(self.out, " = ");
+        Transpiler::expr(self, decl.body.data);
+    }
+
+    Buf::add(self.out, ";");
+    Eval::var(&self.eval, decl);
+}

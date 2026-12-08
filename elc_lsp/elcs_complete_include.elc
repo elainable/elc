@@ -1,0 +1,81 @@
+#module
+
+// #include "./ -> the .elc files next to this one, each after prefix
+func Complete::files(Doc* doc, char* prefix, Buf* out)
+{
+    char*   dir = Path::dir(doc.path);
+    char*   self_name = Path::base(doc.path);
+    int     i = 0;
+
+    for (;;)
+    {
+        char* entry = Path::entry(dir, i);
+
+        if (entry == 0)
+        {
+            return;
+        }
+
+        char*   name = Path::base(entry);
+        Buf     label = Buf {};
+
+        Buf::add(&label, prefix);
+        Buf::add(&label, name);
+
+        if (!Path::same(name, self_name))
+        {
+            Complete::item(out, Buf::text(label), 17);
+        }
+
+        i = i + 1;
+    }
+}
+
+// elcl_ptr.elc -> Ptr; sub-modules like elcl_buf_json.elc give 0
+func Complete::lib_name(char* file) -> char*
+inline {
+    size_t len = strlen(file);
+
+    if (strncmp(file, "elcl_", 5) != 0 || len < 10 || strcmp(file + len - 4, ".elc") != 0)
+    {
+        return 0;
+    }
+
+    char *name = strndup(file + 5, len - 9);
+
+    if (strchr(name, '_'))
+    {
+        free(name);
+        return 0;
+    }
+
+    name[0] = toupper((unsigned char)name[0]);
+
+    return name;
+}
+
+// #include elcl::{ -> Ptr, String, ...
+func Complete::libs(Doc* doc, Buf* out)
+{
+    char*   lib = Unit::lib(doc.path);
+    int     i = 0;
+
+    for (;;)
+    {
+        char* entry = Path::entry(lib, i);
+
+        if (entry == 0)
+        {
+            return;
+        }
+
+        char* name = Complete::lib_name(Path::base(entry));
+
+        if (name != 0)
+        {
+            Complete::item(out, String::from(name), 9);
+        }
+
+        i = i + 1;
+    }
+}

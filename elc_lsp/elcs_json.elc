@@ -1,0 +1,22 @@
+#module
+#include "./elcs_json_find.elc"
+#include "./elcs_json_text.elc"
+
+// the raw JSON value of a key: "text", 12, {...}
+func Json::get(char* json, char* key) -> Maybe<String>
+{
+    int     len = 0;
+    char*   value = Json::find(json, key, &len);
+
+    if (value == 0)
+    {
+        return Maybe::none::<String>();
+    }
+
+    String raw = String {
+        .data = value,
+        .len = len,
+    };
+
+    return Maybe::some::<String>(raw);
+}

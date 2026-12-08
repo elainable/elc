@@ -1,0 +1,68 @@
+#module
+#include "./elcc_parser_path.elc"
+#include "./elcc_parser_inline.elc"
+
+static func Parser::primary(Parser* self) -> Expr
+{
+    Token   token = self.token;
+    Expr    expr = Expr {
+        .line = token.line,
+        .text = token.text,
+    };
+
+    if (Parser::eat(self, "("))
+    {
+        expr = Parser::expr(self);
+        Parser::expect(self, ")");
+
+        return expr;
+    }
+
+    if (Parser::is(self, "{"))
+    {
+        return Parser::block(self);
+    }
+
+    if (Parser::eat(self, "inline"))
+    {
+        return Parser::inline_c(self);
+    }
+
+    if (token.kind == TokenKind::Ident && Parser::is_struct_lit(*self))
+    {
+        return Parser::struct_lit(self);
+    }
+
+    if (Parser::is(self, "true") || Parser::is(self, "false"))
+    {
+        expr.kind = ExprKind::BoolLit;
+    }
+    else if (token.kind == TokenKind::Ident)
+    {
+        return Parser::path(self);
+    }
+    else if (token.kind == TokenKind::IntLit)
+    {
+        expr.kind = ExprKind::IntLit;
+    }
+    else if (token.kind == TokenKind::FloatLit)
+    {
+        expr.kind = ExprKind::FloatLit;
+    }
+    else if (token.kind == TokenKind::CharLit)
+    {
+        expr.kind = ExprKind::CharLit;
+    }
+    else if (token.kind == TokenKind::StringLit)
+    {
+        expr.kind = ExprKind::StringLit;
+    }
+    else
+    {
+        Parser::fail(self, "an expression");
+    }
+
+    Parser::advance(self);
+
+    return expr;
+}

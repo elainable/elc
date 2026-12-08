@@ -1,0 +1,71 @@
+#header "elcc_eval.h"
+#include elcl::{Ptr, String, Mem, Maybe}
+#include "./elcc_ast.elc"
+#include "./elcc_diag.elc"
+#include "./elcc_eval_error.elc"
+#include "./elcc_eval_type.elc"
+#include "./elcc_eval_subst.elc"
+#include "./elcc_eval_type_ok.elc"
+#include "./elcc_eval_find.elc"
+#include "./elcc_eval_var.elc"
+#include "./elcc_eval_expr.elc"
+#include "./elcc_eval_op.elc"
+#include "./elcc_eval_path.elc"
+#include "./elcc_eval_call.elc"
+#include "./elcc_eval_field.elc"
+#include "./elcc_eval_index.elc"
+#include "./elcc_eval_block.elc"
+#include "./elcc_eval_stat.elc"
+#include "./elcc_eval_struct.elc"
+#include "./elcc_eval_func.elc"
+
+struct Eval
+{
+    Ptr<Decl>   decls;
+    int         decls_len;
+    Ptr<Var>    vars;
+    int         vars_len;
+    Decl*       current;
+    Ptr<Type>   args;
+    int         args_len;
+    int         check_len;
+    Ptr<Diag>   diags;
+    int         diags_len;
+    int         stop_line;
+    Ptr<Var>    seen;
+    int         seen_len;
+}
+
+// all decls are used for lookup; only the first check_len are checked
+func Eval::new(Ptr<Decl> decls, int decls_len, int check_len) -> Eval
+{
+    return Eval {
+        .decls = decls,
+        .decls_len = decls_len,
+        .check_len = check_len,
+    };
+}
+
+// check structs and funcs, returns the number of errors
+func Eval::run(Eval* self) -> int
+{
+    int i = 0;
+
+    while (i < self.check_len)
+    {
+        Decl* decl = &self.decls.data[i];
+
+        if (decl.kind == DeclKind::Struct)
+        {
+            Eval::struct_decl(self, decl);
+        }
+        else if (decl.kind == DeclKind::Func)
+        {
+            Eval::func(self, decl);
+        }
+
+        i = i + 1;
+    }
+
+    return self.diags_len;
+}

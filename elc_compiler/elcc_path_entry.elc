@@ -1,0 +1,29 @@
+#module
+
+// the index-th .elc file in dir, or 0
+func Path::entry(char* dir, int index) -> char*
+inline {
+    DIR             *d = opendir(dir);
+    struct dirent   *entry;
+    char            *found = 0;
+
+    if (!d)
+    {
+        return 0;
+    }
+
+    while (!found && (entry = readdir(d)))
+    {
+        size_t len = strlen(entry->d_name);
+
+        if (len > 4 && strcmp(entry->d_name + len - 4, ".elc") == 0 && index-- == 0)
+        {
+            found = malloc(strlen(dir) + len + 2);
+            sprintf(found, "%s/%s", dir, entry->d_name);
+        }
+    }
+
+    closedir(d);
+
+    return found;
+}

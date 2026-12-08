@@ -1,0 +1,47 @@
+#module
+
+// a.b, or a->b when a is a pointer
+func Transpiler::member(Transpiler* self, Expr* expr)
+{
+    Maybe<Type> owner = Eval::expr(&self.eval, expr.lhs.data);
+
+    Transpiler::expr(self, expr.lhs.data);
+
+    if (owner.kind == MaybeKind::Some && owner.value.is_ptr > 0)
+    {
+        Buf::add(self.out, "->");
+    }
+    else
+    {
+        Buf::add(self.out, ".");
+    }
+
+    Buf::add_str(self.out, expr.text);
+}
+
+// Vector3 { .x = 1 } -> (Vector3){ .x = 1 }
+func Transpiler::struct_lit(Transpiler* self, Expr* expr)
+{
+    int i = 0;
+
+    Buf::add(self.out, "(");
+    Transpiler::type(self, expr.types.data[0]);
+    Buf::add(self.out, "){ ");
+
+    if (expr.fields_len == 0)
+    {
+        Buf::add(self.out, "0 ");
+    }
+
+    while (i < expr.fields_len)
+    {
+        Buf::add(self.out, ".");
+        Buf::add_str(self.out, expr.fields.data[i].name);
+        Buf::add(self.out, " = ");
+        Transpiler::expr(self, expr.fields.data[i].value.data);
+        Buf::add(self.out, ", ");
+        i = i + 1;
+    }
+
+    Buf::add(self.out, "}");
+}

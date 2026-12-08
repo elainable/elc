@@ -1,0 +1,75 @@
+#module
+
+// a local variable or param; type is none for generic T
+struct Var
+{
+    Maybe<Type> type;
+    String      name;
+    int         line;
+}
+
+func Eval::push_var(Eval* self, Maybe<Type> type, String name, int line)
+{
+    Var var = Var {
+        .type = type,
+        .name = name,
+        .line = line,
+    };
+
+    Mem::Push::<Var>(&self.vars, &self.vars_len, var);
+}
+
+// index of the nearest local variable, or -1
+func Eval::find_var(Eval* self, String name) -> int
+{
+    int i = self.vars_len - 1;
+
+    while (i >= 0)
+    {
+        if (String::eq(self.vars.data[i].name, name))
+        {
+            return i;
+        }
+
+        i = i - 1;
+    }
+
+    return -1;
+}
+
+static func Eval::var(Eval* self, Decl* decl)
+{
+    Maybe<Type> type = Eval::resolve(self, decl.type.data[0]);
+
+    if (type.kind == MaybeKind::Some)
+    {
+        Eval::type_ok(self, type.value, decl.line);
+    }
+
+    if (decl.body.data != 0)
+    {
+        Eval::check(self, decl.line, type, Eval::expr(self, decl.body.data));
+    }
+
+    Eval::push_var(self, type, decl.name, decl.line);
+}
+
+// keep the variables in scope up to stop_line, for completion
+func Eval::snapshot(Eval* self, int line)
+{
+    int i = 0;
+
+    if (self.stop_line == 0 || line > self.stop_line)
+    {
+        return;
+    }
+
+    self.seen = Ptr<Var> {};
+    self.seen_len = 0;
+
+    while (i < self.vars_len)
+    {
+        Mem::Push::<Var>(&self.seen, &self.seen_len, self.vars.data[i]);
+        i = i + 1;
+    }
+}

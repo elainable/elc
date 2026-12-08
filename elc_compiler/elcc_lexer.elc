@@ -1,0 +1,44 @@
+#module
+#include "./elcc_lexer_token.elc"
+#include "./elcc_lexer_char.elc"
+#include "./elcc_lexer_skip.elc"
+#include "./elcc_lexer_raw.elc"
+#include "./elcc_lexer_next.elc"
+
+struct Lexer
+{
+    char*   src;
+    int     pos;
+    int     line;
+    char*   error;
+    int     error_line;
+}
+
+func Lexer::new(char* src) -> Lexer
+{
+    return Lexer {
+        .src = src,
+        .pos = 0,
+        .line = 1,
+        .error = 0,
+        .error_line = 0,
+    };
+}
+
+// jump to the end of the source
+func Lexer::stop(Lexer* self)
+inline {
+    self->pos += strlen(self->src + self->pos);
+}
+
+// remember the first error, then stop
+func Lexer::fail(Lexer* self, char* msg)
+{
+    if (self.error == 0)
+    {
+        self.error = msg;
+        self.error_line = self.line;
+    }
+
+    Lexer::stop(self);
+}

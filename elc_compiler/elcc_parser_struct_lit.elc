@@ -1,0 +1,67 @@
+#module
+
+// `Name {` or `Name<T> {` followed by `.field` or `}`
+static func Parser::is_struct_lit(Parser self) -> int
+{
+    int depth = 0;
+
+    if (self.token.kind != TokenKind::Ident)
+    {
+        return 0;
+    }
+
+    Parser::advance(&self);
+
+    // `,` `*` and names only inside <...>
+    while (Parser::is(&self, "<") || Parser::is(&self, ">")
+        || (depth > 0 && (self.token.kind == TokenKind::Ident
+        || Parser::is(&self, ",") || Parser::is(&self, "*"))))
+    {
+        if (Parser::is(&self, "<"))
+        {
+            depth = depth + 1;
+        }
+
+        if (Parser::is(&self, ">"))
+        {
+            depth = depth - 1;
+        }
+
+        Parser::advance(&self);
+    }
+
+    if (depth != 0 || !Parser::eat(&self, "{"))
+    {
+        return 0;
+    }
+
+    return Parser::is(&self, ".") || Parser::is(&self, "}");
+}
+
+// Vector3 { .x = 1, }
+static func Parser::struct_lit(Parser* self) -> Expr
+{
+    Expr expr = Expr {
+        .kind = ExprKind::StructLit,
+        .line = self.token.line,
+    };
+
+    Mem::Push::<Type>(&expr.types, &expr.types_len, Parser::type(self));
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        Parser::expect(self, ".");
+
+        FieldInit field = FieldInit {
+            .name = Parser::ident(self),
+        };
+
+        Parser::expect(self, "=");
+        field.value = Mem::Box::<Expr>(Parser::expr(self));
+        Mem::Push::<FieldInit>(&expr.fields, &expr.fields_len, field);
+        Parser::eat(self, ",");
+    }
+
+    return expr;
+}

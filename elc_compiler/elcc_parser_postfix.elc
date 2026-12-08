@@ -1,0 +1,60 @@
+#module
+
+static func Parser::unary(Parser* self) -> Expr
+{
+    if (!Parser::is(self, "-") && !Parser::is(self, "!")
+        && !Parser::is(self, "*") && !Parser::is(self, "&"))
+    {
+        return Parser::postfix(self);
+    }
+
+    Token op = Parser::advance(self);
+
+    return Expr {
+        .kind = ExprKind::Unary,
+        .line = op.line,
+        .text = op.text,
+        .lhs = Mem::Box::<Expr>(Parser::unary(self)),
+    };
+}
+
+static func Parser::postfix(Parser* self) -> Expr
+{
+    Expr expr = Parser::primary(self);
+
+    for (;;)
+    {
+        Expr next = Expr {
+            .line = self.token.line,
+            .lhs = Mem::Box::<Expr>(expr),
+        };
+
+        if (Parser::eat(self, "("))
+        {
+            next.kind = ExprKind::Call;
+
+            while (Parser::until(self, ")"))
+            {
+                Mem::Push::<Expr>(&next.args, &next.args_len, Parser::expr(self));
+                Parser::eat(self, ",");
+            }
+        }
+        else if (Parser::eat(self, "["))
+        {
+            next.kind = ExprKind::Index;
+            next.rhs = Mem::Box::<Expr>(Parser::expr(self));
+            Parser::expect(self, "]");
+        }
+        else if (Parser::eat(self, "."))
+        {
+            next.kind = ExprKind::Member;
+            next.text = Parser::ident(self);
+        }
+        else
+        {
+            return expr;
+        }
+
+        expr = next;
+    }
+}

@@ -1,0 +1,44 @@
+#module
+#include "./elcc_transpiler_signature.elc"
+#include "./elcc_transpiler_request.elc"
+
+// write a func; args fill in its generics
+func Transpiler::func(Transpiler* self, Decl* decl, Ptr<Type> args, int args_len)
+{
+    Eval*   eval = &self.eval;
+    int     i = 0;
+
+    eval.current = decl;
+    eval.args = args;
+    eval.args_len = args_len;
+    eval.vars_len = 0;
+
+    self.out = &self.protos;
+    Transpiler::signature(self, decl);
+    Buf::add(self.out, ";\n");
+
+    self.out = &self.bodies;
+    Transpiler::signature(self, decl);
+    Buf::add(self.out, "\n");
+
+    while (i < decl.fields_len)
+    {
+        Maybe<Type> type = Eval::resolve(eval, decl.fields.data[i].type);
+
+        Eval::push_var(eval, type, decl.fields.data[i].name, decl.fields.data[i].line);
+        i = i + 1;
+    }
+
+    if (decl.body.data.kind == ExprKind::Inline)
+    {
+        Buf::add(self.out, "{");
+        Transpiler::raw(self, decl.body.data.text);
+        Buf::add(self.out, "}");
+    }
+    else
+    {
+        Transpiler::block(self, decl.body.data);
+    }
+
+    Buf::add(self.out, "\n\n");
+}

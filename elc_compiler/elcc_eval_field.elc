@@ -1,0 +1,79 @@
+#module
+
+// type of a struct field, with generics filled in from the owner type
+func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Type>
+{
+    int index = Eval::find(self, DeclKind::Struct, owner.name);
+    int i = 0;
+
+    if (index < 0)
+    {
+        Eval::error(self, line, "not a struct", owner.name);
+
+        return Maybe::none::<Type>();
+    }
+
+    Decl* decl = &self.decls.data[index];
+
+    while (i < decl.fields_len)
+    {
+        Field field = decl.fields.data[i];
+
+        if (String::eq(field.name, name))
+        {
+            return Type::subst(
+                field.type,
+                decl.generics, decl.generics_len,
+                owner.args, owner.args_len
+            );
+        }
+
+        i = i + 1;
+    }
+
+    Eval::error(self, line, "no field", name);
+
+    return Maybe::none::<Type>();
+}
+
+// a.b (also through pointers)
+static func Eval::member(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> owner = Eval::expr(self, expr.lhs.data);
+
+    if (owner.kind == MaybeKind::None)
+    {
+        return owner;
+    }
+
+    return Eval::field_type(self, owner.value, expr.text, expr.line);
+}
+
+// Vector3 { .x = 1, }
+static func Eval::struct_lit(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
+    int         i = 0;
+
+    if (type.kind == MaybeKind::Some)
+    {
+        Eval::type_ok(self, type.value, expr.line);
+    }
+
+    while (i < expr.fields_len)
+    {
+        FieldInit   init = expr.fields.data[i];
+        Maybe<Type> got = Eval::expr(self, init.value.data);
+
+        if (type.kind == MaybeKind::Some)
+        {
+            Maybe<Type> want = Eval::field_type(self, type.value, init.name, expr.line);
+
+            Eval::check(self, expr.line, want, got);
+        }
+
+        i = i + 1;
+    }
+
+    return type;
+}

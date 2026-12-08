@@ -1,0 +1,21 @@
+#module
+
+func Path::contains(char* text, char* part) -> int
+inline {
+    return strstr(text, part) != 0;
+}
+
+// Ptr -> ptr
+func Path::lower(String name) -> char*
+inline {
+    char *out = malloc(name.len + 1);
+
+    for (int i = 0; i < name.len; i++)
+    {
+        out[i] = tolower((unsigned char)name.data[i]);
+    }
+
+    out[name.len] = 0;
+
+    return out;
+}

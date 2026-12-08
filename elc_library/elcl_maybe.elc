@@ -1,0 +1,29 @@
+#header "elcl_maybe.h"
+
+enum MaybeKind
+{
+    Some,
+    None,
+}
+
+// a value that may be missing; value is only set for Some
+struct Maybe<T>
+{
+    MaybeKind   kind;
+    T           value;
+}
+
+func Maybe::some<T>(T value) -> Maybe<T>
+{
+    return Maybe<T> {
+        .kind = MaybeKind::Some,
+        .value = value,
+    };
+}
+
+func Maybe::none<T>() -> Maybe<T>
+{
+    return Maybe<T> {
+        .kind = MaybeKind::None,
+    };
+}

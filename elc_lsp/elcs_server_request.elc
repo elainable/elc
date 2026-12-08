@@ -1,0 +1,77 @@
+#module
+
+// didOpen and didChange carry the full text
+static func Server::changed(Server* self, char* body)
+{
+    Maybe<String>   uri = Json::get(body, "uri");
+    Maybe<String>   text = Json::get(body, "text");
+
+    if (uri.kind == MaybeKind::None || text.kind == MaybeKind::None)
+    {
+        return;
+    }
+
+    Doc*    doc = Server::doc(self, uri.value);
+    Unit    unit = Unit::check(doc.path, Json::text(text.value));
+
+    doc.text = Json::text(text.value);
+
+    // completion keeps using the last version that parsed
+    if (unit.parsed)
+    {
+        doc.unit = Maybe::some::<Unit>(unit);
+    }
+
+    Publish::diags(uri.value, unit.diags, unit.diags_len);
+}
+
+// the doc and cursor of a request, or 0 when something is missing
+static func Server::at(Server* self, char* body, int* line, int* column) -> Doc*
+{
+    Maybe<String>   uri = Json::get(body, "uri");
+    Maybe<String>   at_line = Json::get(body, "line");
+    Maybe<String>   at_column = Json::get(body, "character");
+
+    if (uri.kind == MaybeKind::None || at_line.kind == MaybeKind::None
+        || at_column.kind == MaybeKind::None)
+    {
+        return 0;
+    }
+
+    line[0] = Text::int(at_line.value);
+    column[0] = Text::int(at_column.value);
+
+    return Server::doc(self, uri.value);
+}
+
+static func Server::complete(Server* self, char* body, String id)
+{
+    int     line = 0;
+    int     column = 0;
+    Doc*    doc = Server::at(self, body, &line, &column);
+
+    if (doc == 0)
+    {
+        Server::respond(id, "[]");
+
+        return;
+    }
+
+    Server::respond(id, Complete::run(doc, line, column).data);
+}
+
+static func Server::define(Server* self, char* body, String id)
+{
+    int     line = 0;
+    int     column = 0;
+    Doc*    doc = Server::at(self, body, &line, &column);
+
+    if (doc == 0)
+    {
+        Server::respond(id, "null");
+
+        return;
+    }
+
+    Server::respond(id, Define::run(doc, line, column).data);
+}

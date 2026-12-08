@@ -1,0 +1,29 @@
+#module
+
+static func Transpiler::if_stat(Transpiler* self, Stat* stat)
+{
+    Buf::add(self.out, "if (");
+    Transpiler::expr(self, stat.expr.data);
+    Buf::add(self.out, ")");
+    Transpiler::newline(self);
+    Transpiler::block(self, stat.body.data);
+
+    if (stat.other.data == 0)
+    {
+        return;
+    }
+
+    Transpiler::newline(self);
+    Buf::add(self.out, "else");
+
+    if (stat.other.data.kind == StatKind::If)
+    {
+        Buf::add(self.out, " ");
+        Transpiler::if_stat(self, stat.other.data);
+    }
+    else
+    {
+        Transpiler::newline(self);
+        Transpiler::block(self, stat.other.data.expr.data);
+    }
+}

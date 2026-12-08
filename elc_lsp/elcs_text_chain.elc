@@ -1,0 +1,48 @@
+#module
+
+// the a.b.c or a::b before the end: "x = self.eval" -> "self.eval"
+func Text::chain(String self) -> String
+{
+    int start = self.len;
+
+    while (start > 0 && (Text::is_word(self.data[start - 1]) || self.data[start - 1] == '.'))
+    {
+        start = start - 1;
+    }
+
+    return String {
+        .data = self.data + start,
+        .len = self.len - start,
+    };
+}
+
+// the i-th part of a.b.c, or an empty String
+func Text::part(String self, int index) -> String
+{
+    int start = 0;
+    int end = 0;
+
+    while (end <= self.len)
+    {
+        if (end == self.len || self.data[end] == '.')
+        {
+            if (index == 0)
+            {
+                return String {
+                    .data = self.data + start,
+                    .len = end - start,
+                };
+            }
+
+            index = index - 1;
+            start = end + 1;
+        }
+
+        end = end + 1;
+    }
+
+    return String {
+        .data = self.data,
+        .len = 0,
+    };
+}

@@ -1,0 +1,48 @@
+#header "elcc_diag.h"
+#include elcl::{String, Buf}
+
+// one error, shown as: msg `name` join `other`
+// e.g. expected `;` but found `}`, type mismatch `int` and `Vector3`
+struct Diag
+{
+    int     line;
+    char*   msg;
+    String  name;
+    char*   join;
+    String  other;
+}
+
+// msg `name` join `other`
+func Diag::message(Diag self) -> String
+{
+    Buf msg = Buf {};
+
+    Buf::add(&msg, self.msg);
+
+    if (self.name.len > 0)
+    {
+        Buf::add(&msg, " `");
+        Buf::add_str(&msg, self.name);
+        Buf::add(&msg, "`");
+    }
+
+    if (self.join != 0 && self.other.len > 0)
+    {
+        Buf::add(&msg, " ");
+        Buf::add(&msg, self.join);
+        Buf::add(&msg, " `");
+        Buf::add_str(&msg, self.other);
+        Buf::add(&msg, "`");
+    }
+    else if (self.join != 0)
+    {
+        Buf::add(&msg, " ");
+        Buf::add(&msg, self.join);
+        Buf::add(&msg, " the end of the file");
+    }
+
+    return String {
+        .data = msg.data,
+        .len = msg.len,
+    };
+}

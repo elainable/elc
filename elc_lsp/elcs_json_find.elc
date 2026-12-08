@@ -1,0 +1,71 @@
+#module
+
+// start of the raw value after "key": and its length, or 0
+static func Json::find(char* json, char* key, int* len) -> char*
+inline {
+    char    pattern[64];
+    char    *at = json;
+
+    snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+
+    while ((at = strstr(at, pattern)))
+    {
+        char *value = at + strlen(pattern);
+
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n')
+        {
+            value++;
+        }
+
+        if (*value != ':')
+        {
+            at++;
+            continue;
+        }
+
+        value++;
+
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n')
+        {
+            value++;
+        }
+
+        char    *end = value;
+        int     depth = 0;
+
+        do
+        {
+            if (*end == '"')
+            {
+                for (end++; *end && *end != '"'; end++)
+                {
+                    end += *end == '\\';
+                }
+            }
+            else if (*end == '{' || *end == '[')
+            {
+                depth++;
+            }
+            else if (*end == '}' || *end == ']')
+            {
+                depth--;
+            }
+
+            if (*end)
+            {
+                end++;
+            }
+        }
+        while (*end && depth > 0);
+
+        if (*value != '"' && *value != '{' && *value != '[')
+        {
+            end = value + strcspn(value, ",}] \t\r\n");
+        }
+
+        *len = end - value;
+        return value;
+    }
+
+    return 0;
+}

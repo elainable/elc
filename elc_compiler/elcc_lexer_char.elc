@@ -1,0 +1,25 @@
+#module
+
+static func is_alpha(char c) -> int
+inline {
+    return isalpha((unsigned char)c) || c == '_';
+}
+
+static func is_digit(char c) -> int
+inline {
+    return isdigit((unsigned char)c);
+}
+
+static func is_two(char* s) -> int
+inline {
+    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||" };
+    for (int i = 0; i < 8; i++)
+    {
+        if (s[0] == ops[i][0] && s[1] == ops[i][1])
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}

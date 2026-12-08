@@ -1,0 +1,71 @@
+#module
+#include "./elcc_transpiler_enum.elc"
+
+// write the typedef once; the body is written later
+func Transpiler::declare(Transpiler* self, Type type)
+{
+    Buf name = Buf {};
+
+    Type::mangle(type, &name);
+
+    if (has_name(self.typedefs, self.typedefs_len, Buf::text(name)))
+    {
+        return;
+    }
+
+    Mem::Push::<String>(&self.typedefs, &self.typedefs_len, Buf::text(name));
+    Mem::Push::<Type>(&self.pending, &self.pending_len, type);
+    Buf::add(&self.types, "typedef struct ");
+    Buf::add_str(&self.types, Buf::text(name));
+    Buf::add(&self.types, " ");
+    Buf::add_str(&self.types, Buf::text(name));
+    Buf::add(&self.types, ";\n");
+}
+
+// write a struct body once, after the structs its fields hold by value
+func Transpiler::ensure(Transpiler* self, Type type)
+{
+    Buf     name = Buf {};
+    Buf     body = Buf {};
+    Buf*    out = self.out;
+    int     index = Eval::find(&self.eval, DeclKind::Struct, type.name);
+    int     i = 0;
+
+    Type::mangle(type, &name);
+
+    if (index < 0 || Transpiler::is_done(self, Buf::text(name)))
+    {
+        return;
+    }
+
+    Transpiler::declare(self, type);
+    Mem::Push::<String>(&self.done, &self.done_len, Buf::text(name));
+
+    Decl* decl = &self.eval.decls.data[index];
+
+    self.out = &body;
+    Buf::add(&body, "struct ");
+    Buf::add_str(&body, Buf::text(name));
+    Buf::add(&body, "\n{\n");
+
+    while (i < decl.fields_len)
+    {
+        Field       field = decl.fields.data[i];
+        Maybe<Type> field_type = Type::subst(
+            field.type,
+            decl.generics, decl.generics_len,
+            type.args, type.args_len
+        );
+
+        Buf::add(&body, "    ");
+        Transpiler::ctype(self, field_type.value);
+        Buf::add(&body, " ");
+        Buf::add_str(&body, field.name);
+        Buf::add(&body, ";\n");
+        i = i + 1;
+    }
+
+    Buf::add(&body, "};\n\n");
+    self.out = out;
+    Buf::add_str(&self.structs, Buf::text(body));
+}

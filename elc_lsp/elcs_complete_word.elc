@@ -1,0 +1,64 @@
+#module
+
+// one item for each word in "a b c "
+static func Complete::list(Buf* out, char* words, int kind)
+{
+    int i = 0;
+    int start = 0;
+
+    while (words[i] != 0)
+    {
+        if (words[i] == ' ')
+        {
+            Complete::item(out, String { .data = words + start, .len = i - start }, kind);
+            start = i + 1;
+        }
+
+        i = i + 1;
+    }
+}
+
+// a plain word: keywords, types, funcs, namespaces, variables
+static func Complete::words(Eval* eval, Buf* out)
+{
+    Ptr<String> spaces = Ptr<String> {};
+    int         spaces_len = 0;
+    int         i = 0;
+
+    Complete::list(out, "func struct enum static return if else while for break continue yield inline ", 14);
+    Complete::list(out, "int char long float double void ", 22);
+
+    while (i < eval.decls_len)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind == DeclKind::Struct)
+        {
+            Complete::item(out, decl.name, 22);
+        }
+        else if (decl.kind == DeclKind::Enum)
+        {
+            Complete::item(out, decl.name, 13);
+        }
+        else if (decl.kind == DeclKind::Func && decl.path_len == 1)
+        {
+            Complete::item(out, decl.path.data[0], 3);
+        }
+        else if (decl.kind == DeclKind::Func && !has_name(spaces, spaces_len, decl.path.data[0])
+            && Eval::find(eval, DeclKind::Struct, decl.path.data[0]) < 0)
+        {
+            Mem::Push::<String>(&spaces, &spaces_len, decl.path.data[0]);
+            Complete::item(out, decl.path.data[0], 9);
+        }
+
+        i = i + 1;
+    }
+
+    i = 0;
+
+    while (i < eval.seen_len)
+    {
+        Complete::item(out, eval.seen.data[i].name, 6);
+        i = i + 1;
+    }
+}

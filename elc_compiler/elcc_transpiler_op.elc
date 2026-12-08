@@ -1,0 +1,24 @@
+#module
+
+static func Transpiler::bool_lit(Transpiler* self, Expr* expr)
+{
+    if (String::is(expr.text, "true"))
+    {
+        Buf::add(self.out, "1");
+    }
+    else
+    {
+        Buf::add(self.out, "0");
+    }
+}
+
+static func Transpiler::binary(Transpiler* self, Expr* expr)
+{
+    Buf::add(self.out, "(");
+    Transpiler::expr(self, expr.lhs.data);
+    Buf::add(self.out, " ");
+    Buf::add_str(self.out, expr.text);
+    Buf::add(self.out, " ");
+    Transpiler::expr(self, expr.rhs.data);
+    Buf::add(self.out, ")");
+}

@@ -1,0 +1,14 @@
+#module
+
+// self.eval. -> the fields of Eval
+static func Complete::members(Eval* eval, String chain, Buf* out)
+{
+    Decl*   decl = Look::struct_of(eval, chain);
+    int     i = 0;
+
+    while (decl != 0 && i < decl.fields_len)
+    {
+        Complete::item(out, decl.fields.data[i].name, 5);
+        i = i + 1;
+    }
+}

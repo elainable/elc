@@ -1,0 +1,35 @@
+#module
+
+// #include "./x.elc" or #include elcl::{Ptr, String}
+static func Unit::include(Unit* self, char* from, Decl* decl)
+{
+    int i = 0;
+
+    if (decl.path_len == 0)
+    {
+        // the name keeps its quotes
+        String name = String {
+            .data = decl.name.data + 1,
+            .len = decl.name.len - 2,
+        };
+
+        Unit::open(self, Path::join(Path::dir(from), name));
+
+        return;
+    }
+
+    // elcl::{Ptr} -> <lib>/elcl_ptr.elc
+    while (i < decl.names_len)
+    {
+        Buf path = Buf {};
+
+        Buf::add(&path, self.lib);
+        Buf::add(&path, "/");
+        Buf::add_str(&path, decl.path.data[0]);
+        Buf::add(&path, "_");
+        Buf::add(&path, Path::lower(decl.names.data[i]));
+        Buf::add(&path, ".elc");
+        Unit::open(self, path.data);
+        i = i + 1;
+    }
+}

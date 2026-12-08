@@ -1,0 +1,62 @@
+#module
+
+enum ExprKind
+{
+    Assign,
+    Ident,
+    Path,
+    IntLit,
+    FloatLit,
+    CharLit,
+    StringLit,
+    BoolLit,
+    Unary,
+    Binary,
+    Call,
+    Index,
+    Member,
+    StructLit,
+    Block,
+    Inline,
+}
+
+struct FieldInit
+{
+    String      name;
+    Ptr<Expr>   value;
+}
+
+struct Expr
+{
+    ExprKind    kind;
+    int         line;
+
+    // Ident, literals, Member name, Inline code, Unary/Binary operator
+    String      text;
+
+    // Assign target, Unary, Binary, Call callee, Index, Member
+    Ptr<Expr>   lhs;
+
+    // Assign value, Binary, Index
+    Ptr<Expr>   rhs;
+
+    // Path: a::b
+    Ptr<String> path;
+    int         path_len;
+
+    // Path: ::<T> / StructLit: type
+    Ptr<Type>   types;
+    int         types_len;
+
+    // Call
+    Ptr<Expr>   args;
+    int         args_len;
+
+    // StructLit
+    Ptr<FieldInit>  fields;
+    int             fields_len;
+
+    // Block
+    Ptr<Stat>   stats;
+    int         stats_len;
+}

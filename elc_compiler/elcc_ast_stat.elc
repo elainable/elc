@@ -1,0 +1,31 @@
+#module
+
+enum StatKind
+{
+    Expr,
+    Decl,
+    If,
+    While,
+    Break,
+    Continue,
+    Yield,
+    Return,
+}
+
+struct Stat
+{
+    StatKind    kind;
+    int         line;
+
+    // Expr, Yield, Return value / If, While: cond
+    Ptr<Expr>   expr;
+
+    // Decl
+    Ptr<Decl>   decl;
+
+    // If: then / While: body
+    Ptr<Expr>   body;
+
+    // If: else
+    Ptr<Stat>   other;
+}

@@ -1,0 +1,72 @@
+#header "elcc_unit.h"
+#include elcl::{Ptr, String, Mem, Maybe, Buf}
+#include "./elcc_parser.elc"
+#include "./elcc_eval.elc"
+#include "./elcc_file.elc"
+#include "./elcc_path.elc"
+#include "./elcc_unit_load.elc"
+#include "./elcc_unit_include.elc"
+#include "./elcc_unit_module.elc"
+
+// a file with everything it includes; its own decls come first
+struct Unit
+{
+    Ptr<Decl>   decls;
+    int         decls_len;
+    int         main_len;
+    Ptr<Diag>   diags;
+    int         diags_len;
+    Ptr<char*>  seen;
+    int         seen_len;
+    char*       lib;
+    int         parsed;
+}
+
+// $ELCL_PATH, else elc_library next to the file's folder
+static func Unit::lib(char* path) -> char*
+{
+    char*   env = inline {
+        getenv("ELCL_PATH");
+    };
+    Buf     lib = Buf {};
+
+    if (env != 0)
+    {
+        return env;
+    }
+
+    Buf::add(&lib, Path::dir(path));
+    Buf::add(&lib, "/../elc_library");
+
+    return lib.data;
+}
+
+// parse a file with its includes, then typecheck its own decls
+func Unit::check(char* path, char* text) -> Unit
+{
+    Unit unit = Unit {
+        .lib = Unit::lib(path),
+    };
+
+    Unit::load(&unit, path, text, 1);
+
+    if (unit.diags_len > 0)
+    {
+        return unit;
+    }
+
+    unit.parsed = 1;
+
+    if (Unit::is_module(&unit))
+    {
+        Unit::parents(&unit, path);
+    }
+
+    Eval eval = Eval::new(unit.decls, unit.decls_len, unit.main_len);
+
+    Eval::run(&eval);
+    unit.diags = eval.diags;
+    unit.diags_len = eval.diags_len;
+
+    return unit;
+}

@@ -1,0 +1,29 @@
+#module
+
+// a::b, Mem::Alloc::<T>
+static func Parser::path(Parser* self) -> Expr
+{
+    Expr expr = Expr {
+        .kind = ExprKind::Path,
+        .line = self.token.line,
+    };
+
+    Mem::Push::<String>(&expr.path, &expr.path_len, Parser::ident(self));
+
+    while (Parser::eat(self, "::"))
+    {
+        if (!Parser::eat(self, "<"))
+        {
+            Mem::Push::<String>(&expr.path, &expr.path_len, Parser::ident(self));
+            continue;
+        }
+
+        while (Parser::until(self, ">"))
+        {
+            Mem::Push::<Type>(&expr.types, &expr.types_len, Parser::type(self));
+            Parser::eat(self, ",");
+        }
+    }
+
+    return expr;
+}

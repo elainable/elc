@@ -1,0 +1,83 @@
+#module
+
+func Parser::decl(Parser* self) -> Decl
+{
+    Decl decl = Decl {
+        .line = self.token.line,
+    };
+
+    if (Parser::eat(self, "#"))
+    {
+        return Parser::directive(self, decl);
+    }
+
+    while (Parser::is(self, "["))
+    {
+        Mem::Push::<Attr>(&decl.attrs, &decl.attrs_len, Parser::attr(self));
+    }
+
+    decl.is_static = Parser::eat(self, "static");
+
+    if (Parser::eat(self, "struct"))
+    {
+        return Parser::struct_decl(self, decl);
+    }
+
+    if (Parser::eat(self, "enum"))
+    {
+        return Parser::enum_decl(self, decl);
+    }
+
+    if (Parser::eat(self, "func"))
+    {
+        return Parser::func(self, decl);
+    }
+
+    Parser::fail(self, "a declaration");
+
+    return decl;
+}
+
+// `Type name` for struct fields and func params
+static func Parser::field(Parser* self) -> Field
+{
+    int     line = self.token.line;
+    Type    type = Parser::type(self);
+
+    return Field {
+        .type = type,
+        .name = Parser::ident(self),
+        .line = line,
+    };
+}
+
+static func Parser::struct_decl(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Struct;
+    decl.name = Parser::ident(self);
+    Parser::names(self, &decl.generics, &decl.generics_len);
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        Mem::Push::<Field>(&decl.fields, &decl.fields_len, Parser::field(self));
+        Parser::expect(self, ";");
+    }
+
+    return decl;
+}
+
+static func Parser::enum_decl(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Enum;
+    decl.name = Parser::ident(self);
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        Mem::Push::<String>(&decl.names, &decl.names_len, Parser::ident(self));
+        Parser::eat(self, ",");
+    }
+
+    return decl;
+}

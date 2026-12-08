@@ -1,0 +1,66 @@
+#module
+
+enum DeclKind
+{
+    Header,
+    Module,
+    Include,
+    Inline,
+    Struct,
+    Enum,
+    Func,
+    Var,
+}
+
+struct Attr
+{
+    Ptr<String> path;
+    int         path_len;
+    Ptr<Expr>   args;
+    int         args_len;
+}
+
+struct Field
+{
+    Type    type;
+    String  name;
+    int     line;
+}
+
+struct Decl
+{
+    DeclKind    kind;
+    int         line;
+    char*       file;
+    int         is_static;
+    Ptr<Attr>   attrs;
+    int         attrs_len;
+
+    // Header, Include, Inline: file / Struct, Enum, Var: name
+    String      name;
+
+    // Inline
+    String      code;
+
+    // Include: elcl::{String} / Func: Vector3::add
+    Ptr<String> path;
+    int         path_len;
+
+    // Include: {String} / Enum: members
+    Ptr<String> names;
+    int         names_len;
+
+    // Struct, Func: <T>
+    Ptr<String> generics;
+    int         generics_len;
+
+    // Struct: fields / Func: params
+    Ptr<Field>  fields;
+    int         fields_len;
+
+    // Func: return / Var: type
+    Ptr<Type>   type;
+
+    // Func: body / Var: value
+    Ptr<Expr>   body;
+}

@@ -1,0 +1,62 @@
+#header "elcc_main.h"
+#include elcl::{Ptr, String, Mem, Maybe, Buf}
+#include "./elcc_unit.elc"
+#include "./elcc_transpiler.elc"
+
+static func print_diag(char* path, Diag diag)
+inline {
+    String msg = Diag_message(diag);
+
+    fprintf(stderr, "%s:%d: error: %.*s\n", path, diag.line, msg.len, msg.data);
+}
+
+// elcc file.elc out.c
+func main(int argc, char** argv) -> int
+{
+    int i = 0;
+
+    if (argc != 3)
+    {
+        print_usage();
+
+        return 1;
+    }
+
+    char* text = File::read(argv[1]);
+
+    if (text == 0)
+    {
+        print_usage();
+
+        return 1;
+    }
+
+    Unit unit = Unit::check(argv[1], text);
+
+    while (i < unit.diags_len)
+    {
+        print_diag(argv[1], unit.diags.data[i]);
+        i = i + 1;
+    }
+
+    if (unit.diags_len > 0)
+    {
+        return 1;
+    }
+
+    Transpiler transpiler = Transpiler::new(unit.decls, unit.decls_len);
+
+    if (!File::write(argv[2], Transpiler::run(&transpiler)))
+    {
+        print_usage();
+
+        return 1;
+    }
+
+    return 0;
+}
+
+static func print_usage()
+inline {
+    fprintf(stderr, "usage: elcc file.elc out.c\n");
+}

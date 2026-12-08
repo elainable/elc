@@ -1,0 +1,68 @@
+#module
+
+// #header, #module, #include, #inline
+static func Parser::directive(Parser* self, Decl decl) -> Decl
+{
+    if (Parser::eat(self, "header"))
+    {
+        decl.kind = DeclKind::Header;
+        decl.name = Parser::advance(self).text;
+    }
+    else if (Parser::eat(self, "module"))
+    {
+        decl.kind = DeclKind::Module;
+    }
+    else if (Parser::eat(self, "include"))
+    {
+        decl = Parser::include(self, decl);
+    }
+    else if (Parser::eat(self, "inline"))
+    {
+        decl.kind = DeclKind::Inline;
+
+        if (self.token.kind == TokenKind::StringLit)
+        {
+            decl.name = Parser::advance(self).text;
+        }
+
+        decl.code = Parser::inline_c(self).text;
+    }
+    else
+    {
+        Parser::fail(self, "a directive");
+    }
+
+    return decl;
+}
+
+// #include "./file.elc" or #include elcl::{Ptr, String}
+static func Parser::include(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Include;
+
+    if (self.token.kind == TokenKind::StringLit)
+    {
+        decl.name = Parser::advance(self).text;
+
+        return decl;
+    }
+
+    Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
+
+    while (Parser::eat(self, "::"))
+    {
+        if (!Parser::eat(self, "{"))
+        {
+            Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
+            continue;
+        }
+
+        while (Parser::until(self, "}"))
+        {
+            Mem::Push::<String>(&decl.names, &decl.names_len, Parser::ident(self));
+            Parser::eat(self, ",");
+        }
+    }
+
+    return decl;
+}

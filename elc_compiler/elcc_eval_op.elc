@@ -1,0 +1,74 @@
+#module
+
+static func is_compare(String op) -> int
+{
+    return String::is(op, "==") || String::is(op, "!=") || String::is(op, "<")
+        || String::is(op, ">") || String::is(op, "<=") || String::is(op, ">=")
+        || String::is(op, "&&") || String::is(op, "||");
+}
+
+static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> type = Eval::expr(self, expr.lhs.data);
+
+    if (String::is(expr.text, "!"))
+    {
+        return Maybe::some::<Type>(Type::named("int"));
+    }
+
+    if (type.kind == MaybeKind::None)
+    {
+        return type;
+    }
+
+    if (String::is(expr.text, "&"))
+    {
+        type.value.is_ptr = type.value.is_ptr + 1;
+    }
+    else if (String::is(expr.text, "*"))
+    {
+        if (type.value.is_ptr == 0)
+        {
+            Eval::error(self, expr.line, "not a pointer", type.value.name);
+
+            return Maybe::none::<Type>();
+        }
+
+        type.value.is_ptr = type.value.is_ptr - 1;
+    }
+
+    return type;
+}
+
+static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
+    Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
+
+    // pointer + int
+    if (lhs.kind == MaybeKind::Some && rhs.kind == MaybeKind::Some
+        && lhs.value.is_ptr > 0 && Type::is_number(rhs.value)
+        && (String::is(expr.text, "+") || String::is(expr.text, "-")))
+    {
+        return lhs;
+    }
+
+    Eval::check(self, expr.line, lhs, rhs);
+
+    if (is_compare(expr.text))
+    {
+        return Maybe::some::<Type>(Type::named("int"));
+    }
+
+    return lhs;
+}
+
+static func Eval::assign(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
+    Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
+
+    Eval::check(self, expr.line, lhs, rhs);
+
+    return lhs;
+}

@@ -1,0 +1,30 @@
+#module
+
+// [[extern::linkname("math_add")]]
+static func Parser::attr(Parser* self) -> Attr
+{
+    Attr attr = Attr {};
+
+    Parser::expect(self, "[");
+    Parser::expect(self, "[");
+    Mem::Push::<String>(&attr.path, &attr.path_len, Parser::ident(self));
+
+    while (Parser::eat(self, "::"))
+    {
+        Mem::Push::<String>(&attr.path, &attr.path_len, Parser::ident(self));
+    }
+
+    if (Parser::eat(self, "("))
+    {
+        while (Parser::until(self, ")"))
+        {
+            Mem::Push::<Expr>(&attr.args, &attr.args_len, Parser::expr(self));
+            Parser::eat(self, ",");
+        }
+    }
+
+    Parser::expect(self, "]");
+    Parser::expect(self, "]");
+
+    return attr;
+}

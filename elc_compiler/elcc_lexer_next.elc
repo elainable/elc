@@ -1,0 +1,79 @@
+#module
+
+func Lexer::next(Lexer* self) -> Token
+{
+    Lexer::skip(self);
+
+    char*       s = self.src + self.pos;
+    int         len = 1;
+    TokenKind   kind = TokenKind::Symbol;
+
+    if (s[0] == 0)
+    {
+        kind = TokenKind::End;
+        len = 0;
+    }
+    else if (is_alpha(s[0]))
+    {
+        kind = TokenKind::Ident;
+
+        while (is_alpha(s[len]) || is_digit(s[len]))
+        {
+            len = len + 1;
+        }
+    }
+    else if (is_digit(s[0]))
+    {
+        kind = TokenKind::IntLit;
+
+        while (is_digit(s[len]) || s[len] == '.')
+        {
+            if (s[len] == '.')
+            {
+                kind = TokenKind::FloatLit;
+            }
+
+            len = len + 1;
+        }
+    }
+    else if (s[0] == '"' || s[0] == '\'')
+    {
+        kind = TokenKind::StringLit;
+
+        if (s[0] == '\'')
+        {
+            kind = TokenKind::CharLit;
+        }
+
+        while (s[len] != s[0])
+        {
+            if (s[len] == 0)
+            {
+                Lexer::fail(self, "unclosed literal");
+
+                return Lexer::next(self);
+            }
+
+            if (s[len] == '\\')
+            {
+                len = len + 1;
+            }
+
+            len = len + 1;
+        }
+
+        len = len + 1;
+    }
+    else if (is_two(s))
+    {
+        len = 2;
+    }
+
+    self.pos = self.pos + len;
+
+    return Token {
+        .kind = kind,
+        .text = String { .data = s, .len = len },
+        .line = self.line,
+    };
+}

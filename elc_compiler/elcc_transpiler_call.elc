@@ -1,0 +1,22 @@
+#module
+
+static func Transpiler::call(Transpiler* self, Expr* expr)
+{
+    int i = 0;
+
+    Transpiler::expr(self, expr.lhs.data);
+    Buf::add(self.out, "(");
+
+    while (i < expr.args_len)
+    {
+        if (i > 0)
+        {
+            Buf::add(self.out, ", ");
+        }
+
+        Transpiler::expr(self, &expr.args.data[i]);
+        i = i + 1;
+    }
+
+    Buf::add(self.out, ")");
+}

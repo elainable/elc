@@ -1,0 +1,21 @@
+#module
+
+// inline { raw C }
+func Parser::inline_c(Parser* self) -> Expr
+{
+    int line = self.token.line;
+
+    if (!Parser::is(self, "{"))
+    {
+        Parser::fail(self, "`{`");
+    }
+
+    String code = Lexer::raw(&self.lexer);
+    Parser::advance(self);
+
+    return Expr {
+        .kind = ExprKind::Inline,
+        .line = line,
+        .text = code,
+    };
+}

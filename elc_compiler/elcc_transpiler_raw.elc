@@ -1,0 +1,51 @@
+#module
+
+// raw C from inline { }; generic names like T become C types
+func Transpiler::raw(Transpiler* self, String code)
+{
+    int i = 0;
+
+    while (i < code.len)
+    {
+        int start = i;
+
+        if (!is_alpha(code.data[i]))
+        {
+            Buf::add_char(self.out, code.data[i]);
+            i = i + 1;
+            continue;
+        }
+
+        while (i < code.len && (is_alpha(code.data[i]) || is_digit(code.data[i])))
+        {
+            i = i + 1;
+        }
+
+        String word = String {
+            .data = code.data + start,
+            .len = i - start,
+        };
+
+        Transpiler::word(self, word);
+    }
+}
+
+static func Transpiler::word(Transpiler* self, String word)
+{
+    Decl*   func = self.eval.current;
+    int     i = 0;
+
+    while (i < func.generics_len && i < self.eval.args_len)
+    {
+        if (String::eq(func.generics.data[i], word))
+        {
+            Transpiler::ctype(self, self.eval.args.data[i]);
+
+            return;
+        }
+
+        i = i + 1;
+    }
+
+    Buf::add_str(self.out, word);
+}

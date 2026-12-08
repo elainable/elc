@@ -1,0 +1,64 @@
+#module
+#include "./elcs_server_request.elc"
+
+// id is the raw JSON id, result is raw JSON
+static func Server::respond(String id, char* result)
+{
+    Buf out = Buf {};
+
+    Buf::add(&out, "{\"jsonrpc\":\"2.0\",\"id\":");
+    Buf::add_str(&out, id);
+    Buf::add(&out, ",\"result\":");
+    Buf::add(&out, result);
+    Buf::add(&out, "}");
+    Io::send(&out);
+}
+
+func Server::handle(Server* self, char* body)
+{
+    Maybe<String>   method = Json::get(body, "method");
+    Maybe<String>   id = Json::get(body, "id");
+
+    if (method.kind == MaybeKind::None)
+    {
+        return;
+    }
+
+    if (String::is(method.value, "\"initialize\""))
+    {
+        char* caps = "{\"textDocumentSync\":1,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}";
+        Buf   result = Buf {};
+
+        Buf::add(&result, "{\"capabilities\":");
+        Buf::add(&result, caps);
+        Buf::add(&result, "}");
+        Server::respond(id.value, result.data);
+    }
+    else if (String::is(method.value, "\"textDocument/didOpen\"")
+        || String::is(method.value, "\"textDocument/didChange\""))
+    {
+        Server::changed(self, body);
+    }
+    else if (String::is(method.value, "\"textDocument/definition\""))
+    {
+        Server::define(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/completion\""))
+    {
+        Server::complete(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"shutdown\""))
+    {
+        Server::respond(id.value, "null");
+    }
+    else if (String::is(method.value, "\"exit\""))
+    {
+        inline {
+            exit(0);
+        }
+    }
+    else if (id.kind == MaybeKind::Some)
+    {
+        Server::respond(id.value, "null");
+    }
+}

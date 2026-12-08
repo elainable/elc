@@ -1,0 +1,77 @@
+#module
+
+func Parser::stat(Parser* self) -> Stat
+{
+    Stat stat = Stat {
+        .kind = StatKind::Expr,
+        .line = self.token.line,
+    };
+
+    if (Parser::eat(self, "if"))
+    {
+        return Parser::if_stat(self, stat);
+    }
+
+    if (Parser::eat(self, "for"))
+    {
+        return Parser::forever(self, stat);
+    }
+
+    if (Parser::eat(self, "while"))
+    {
+        stat.kind = StatKind::While;
+        Parser::cond(self, &stat);
+
+        return stat;
+    }
+
+    if (Parser::eat(self, "return"))
+    {
+        stat.kind = StatKind::Return;
+
+        if (!Parser::is(self, ";") && !Parser::is(self, "}"))
+        {
+            stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+        }
+    }
+    else if (Parser::eat(self, "yield"))
+    {
+        stat.kind = StatKind::Yield;
+        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+    }
+    else if (Parser::eat(self, "break"))
+    {
+        stat.kind = StatKind::Break;
+    }
+    else if (Parser::eat(self, "continue"))
+    {
+        stat.kind = StatKind::Continue;
+    }
+    else if (Parser::is_var(*self))
+    {
+        stat = Parser::var(self, stat);
+    }
+    else
+    {
+        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+
+        // no `;` after `{ ... }` or `inline { ... }`
+        if (stat.expr.data.kind == ExprKind::Block || stat.expr.data.kind == ExprKind::Inline)
+        {
+            return stat;
+        }
+    }
+
+    Parser::end(self);
+
+    return stat;
+}
+
+// `;` may be left out before `}`
+static func Parser::end(Parser* self)
+{
+    if (!Parser::is(self, "}"))
+    {
+        Parser::expect(self, ";");
+    }
+}

@@ -1,0 +1,83 @@
+#module
+
+// remember the first error, then stop: the rest of the file is skipped
+func Parser::fail(Parser* self, char* expected)
+{
+    if (self.diags_len == 0)
+    {
+        Diag diag = Diag {
+            .line = self.token.line,
+            .msg = "expected",
+            .name = String::from(expected),
+            .join = "but found",
+            .other = self.token.text,
+        };
+
+        Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+    }
+
+    Lexer::stop(&self.lexer);
+    self.token = Lexer::next(&self.lexer);
+}
+
+// for `while (Parser::until(self, ")"))`: false at the closing text or at the end
+func Parser::until(Parser* self, char* text) -> int
+{
+    if (self.token.kind == TokenKind::End)
+    {
+        Parser::fail(self, text);
+
+        return 0;
+    }
+
+    return !Parser::eat(self, text);
+}
+
+func Parser::advance(Parser* self) -> Token
+{
+    Token token = self.token;
+
+    self.token = Lexer::next(&self.lexer);
+
+    return token;
+}
+
+func Parser::is(Parser* self, char* text) -> int
+{
+    if (self.token.kind != TokenKind::Ident && self.token.kind != TokenKind::Symbol)
+    {
+        return 0;
+    }
+
+    return String::is(self.token.text, text);
+}
+
+func Parser::eat(Parser* self, char* text) -> int
+{
+    if (!Parser::is(self, text))
+    {
+        return 0;
+    }
+
+    Parser::advance(self);
+
+    return 1;
+}
+
+func Parser::expect(Parser* self, char* text)
+{
+    if (!Parser::eat(self, text))
+    {
+        Parser::fail(self, text);
+    }
+}
+
+func Parser::ident(Parser* self) -> String
+{
+    if (self.token.kind != TokenKind::Ident)
+    {
+        Parser::fail(self, "a name");
+    }
+
+    return Parser::advance(self).text;
+}

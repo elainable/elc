@@ -1,0 +1,39 @@
+#module
+
+// func DynArray<T>::new(int a) -> DynArray<T> { ... }
+static func Parser::func(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Func;
+    Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
+    Parser::names(self, &decl.generics, &decl.generics_len);
+
+    while (Parser::eat(self, "::"))
+    {
+        Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
+        Parser::names(self, &decl.generics, &decl.generics_len);
+    }
+
+    Parser::expect(self, "(");
+
+    while (Parser::until(self, ")"))
+    {
+        Mem::Push::<Field>(&decl.fields, &decl.fields_len, Parser::field(self));
+        Parser::eat(self, ",");
+    }
+
+    if (Parser::eat(self, "->"))
+    {
+        decl.type = Mem::Box::<Type>(Parser::type(self));
+    }
+
+    if (Parser::eat(self, "inline"))
+    {
+        decl.body = Mem::Box::<Expr>(Parser::inline_c(self));
+    }
+    else
+    {
+        decl.body = Mem::Box::<Expr>(Parser::block(self));
+    }
+
+    return decl;
+}

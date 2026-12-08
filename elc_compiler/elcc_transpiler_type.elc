@@ -1,0 +1,60 @@
+#module
+
+func Transpiler::is_done(Transpiler* self, String name) -> int
+{
+    int i = 0;
+
+    while (i < self.done_len)
+    {
+        if (String::eq(self.done.data[i], name))
+        {
+            return 1;
+        }
+
+        i = i + 1;
+    }
+
+    return 0;
+}
+
+// int, Decl*, Ptr_Decl; structs are written on first use
+func Transpiler::ctype(Transpiler* self, Type type)
+{
+    Type    base = type;
+    int     i = 0;
+
+    base.is_ptr = 0;
+
+    // a pointer only needs the typedef; a value needs the whole struct first
+    if (Eval::find(&self.eval, DeclKind::Struct, type.name) >= 0 && type.is_ptr > 0)
+    {
+        Transpiler::declare(self, base);
+    }
+    else if (Eval::find(&self.eval, DeclKind::Struct, type.name) >= 0)
+    {
+        Transpiler::ensure(self, base);
+    }
+
+    Type::mangle(base, self.out);
+
+    while (i < type.is_ptr)
+    {
+        Buf::add(self.out, "*");
+        i = i + 1;
+    }
+}
+
+// a type written in the current func: its generics are filled in
+func Transpiler::type(Transpiler* self, Type type)
+{
+    Maybe<Type> resolved = Eval::resolve(&self.eval, type);
+
+    if (resolved.kind == MaybeKind::None)
+    {
+        Buf::add_str(self.out, type.name);
+
+        return;
+    }
+
+    Transpiler::ctype(self, resolved.value);
+}

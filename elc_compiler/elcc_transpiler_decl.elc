@@ -1,0 +1,26 @@
+#module
+
+static func Transpiler::decl(Transpiler* self, Decl* decl)
+{
+    if (decl.kind == DeclKind::Enum)
+    {
+        Transpiler::enum_decl(self, decl);
+    }
+    else if (decl.kind == DeclKind::Struct && decl.generics_len == 0)
+    {
+        Type type = Type {
+            .name = decl.name,
+        };
+
+        Transpiler::ensure(self, type);
+    }
+    else if (decl.kind == DeclKind::Func && decl.generics_len == 0)
+    {
+        Transpiler::func(self, decl, Ptr<Type> {}, 0);
+    }
+    else if (decl.kind == DeclKind::Inline)
+    {
+        Buf::add_str(&self.types, decl.code);
+        Buf::add(&self.types, "\n");
+    }
+}
