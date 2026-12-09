@@ -9,7 +9,7 @@ func Complete::files(Doc* doc, char* prefix, Buf* out)
 
     for (;;)
     {
-        char* entry = Path::entry(dir, i);
+        char* entry = Path::entry(dir, ".elc", i);
 
         if (entry == 0)
         {
@@ -62,7 +62,7 @@ func Complete::libs(Doc* doc, Buf* out)
 
     for (;;)
     {
-        char* entry = Path::entry(lib, i);
+        char* entry = Path::entry(lib, ".elc", i);
 
         if (entry == 0)
         {

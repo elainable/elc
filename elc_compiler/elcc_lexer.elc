@@ -12,6 +12,7 @@ struct Lexer
     int     line;
     char*   error;
     int     error_line;
+    char*   error_at;
 }
 
 func Lexer::new(char* src) -> Lexer
@@ -22,6 +23,7 @@ func Lexer::new(char* src) -> Lexer
         .line = 1,
         .error = 0,
         .error_line = 0,
+        .error_at = 0,
     };
 }
 
@@ -38,6 +40,7 @@ func Lexer::fail(Lexer* self, char* msg)
     {
         self.error = msg;
         self.error_line = self.line;
+        self.error_at = self.src + self.pos;
     }
 
     Lexer::stop(self);

@@ -1,0 +1,105 @@
+#module
+
+// a typedef name points to: void* for a func pointer, else the C type
+func CReader::alias(CReader* self, int name, Type type)
+{
+    Decl decl = Decl {
+        .kind = DeclKind::Alias,
+        .name = CReader::text(self, name),
+        .type = Mem::Box::<Type>(type),
+        .file = self.tokens.data[name].file,
+        .line = self.tokens.data[name].line,
+    };
+
+    CReader::add(self, decl);
+}
+
+// typedef struct X {...} Name; typedef struct X Name; typedef long size_t;
+func CReader::typedef(CReader* self, int start, int end)
+{
+    int open = CReader::find_at(self, start, end, "{");
+    int paren = CReader::find_at(self, start, end, "(");
+    int after = start;
+
+    // typedef int (*compare) (void*, void*): the name is after (*
+    if (paren >= 0 && (open < 0 || paren < open))
+    {
+        int inner = CReader::name_at(self, paren, CReader::closing(self, paren));
+        Type fn = Type::named("void");
+
+        fn.is_ptr = 1;
+
+        if (inner > paren)
+        {
+            CReader::alias(self, inner, fn);
+        }
+
+        return;
+    }
+
+    if (open >= 0)
+    {
+        after = CReader::closing(self, open) + 1;
+    }
+
+    int name = CReader::name_at(self, after, end);
+
+    if (name < after || CReader::find_at(self, after, end, ",") >= 0)
+    {
+        return;
+    }
+
+    if (CReader::is(self, start, "struct") || CReader::is(self, start, "union"))
+    {
+        CReader::typedef_struct(self, start, open, name);
+    }
+    else
+    {
+        CReader::alias(self, name, CReader::type(self, start, name));
+    }
+}
+
+// a struct typedef keeps its own name: FILE stays FILE
+static func CReader::typedef_struct(CReader* self, int start, int open, int name)
+{
+    int tag = -1;
+
+    // typedef struct X *XP: only a pointer
+    if (CReader::find_at(self, start, name, "*") >= 0 && open < 0)
+    {
+        CReader::alias(self, name, CReader::type(self, start, name));
+
+        return;
+    }
+
+    if (open >= 0)
+    {
+        tag = CReader::body(self, start, CReader::closing(self, open) + 1);
+    }
+    else if (CReader::is_ident(self, start + 1))
+    {
+        tag = CReader::find(self, DeclKind::Struct, CReader::tag(self, start));
+    }
+
+    Decl decl = Decl {
+        .kind = DeclKind::Struct,
+        .name = CReader::text(self, name),
+        .c_name = CReader::text(self, name),
+        .file = self.tokens.data[name].file,
+        .line = self.tokens.data[name].line,
+    };
+
+    if (tag >= 0)
+    {
+        decl.fields = self.decls.data[tag].fields;
+        decl.fields_len = self.decls.data[tag].fields_len;
+    }
+
+    CReader::add(self, decl);
+
+    // typedef struct { int x; } Name: the fields are in the body
+    if (tag < 0 && open >= 0)
+    {
+        CReader::fields(self, open + 1, CReader::closing(self, open), self.decls_len - 1);
+    }
+}

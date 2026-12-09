@@ -13,17 +13,6 @@ inline {
     return (String){ .data = text, .len = strcspn(text, "\n") };
 }
 
-// the first n bytes
-func Text::head(String self, int n) -> String
-{
-    if (n < self.len)
-    {
-        self.len = n;
-    }
-
-    return self;
-}
-
 func Text::int(String raw) -> int
 inline {
     return atoi(raw.data);

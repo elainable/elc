@@ -1,7 +1,7 @@
-#module
-#include "./elcc_path_uri.elc"
-#include "./elcc_path_text.elc"
-#include "./elcc_path_entry.elc"
+#header "elcl_path.h"
+#include elcl::{String, Buf}
+#include "./elcl_path_uri.elc"
+#include "./elcl_path_entry.elc"
 
 // /a/b/c.elc -> /a/b
 func Path::dir(char* path) -> char*
@@ -24,9 +24,16 @@ inline {
     return slash ? slash + 1 : path;
 }
 
+// a/b + ./c.elc -> a/b/c.elc
 func Path::join(char* dir, String name) -> char*
 {
     Buf path = Buf {};
+
+    if (String::starts(name, "./"))
+    {
+        name.data = name.data + 2;
+        name.len = name.len - 2;
+    }
 
     Buf::add(&path, dir);
     Buf::add(&path, "/");
@@ -35,7 +42,7 @@ func Path::join(char* dir, String name) -> char*
     return path.data;
 }
 
-// the real path, so a file is loaded once
+// the real path, or a copy of path when it does not exist
 func Path::real(char* path) -> char*
 inline {
     char *real = realpath(path, 0);

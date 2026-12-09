@@ -13,10 +13,14 @@ func Parser::expr(Parser* self) -> Expr
 
     int line = Parser::advance(self).line;
 
-    return Expr {
+    Expr expr = Expr {
         .kind = ExprKind::Assign,
         .line = line,
         .lhs = Mem::Box::<Expr>(lhs),
         .rhs = Mem::Box::<Expr>(Parser::expr(self)),
     };
+
+    expr.span = Parser::span(self, lhs.span.data);
+
+    return expr;
 }

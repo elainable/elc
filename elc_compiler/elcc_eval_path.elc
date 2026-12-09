@@ -13,6 +13,13 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
         {
             return self.vars.data[var].type;
         }
+
+        int global = Eval::find(self, DeclKind::Var, last);
+
+        if (global >= 0)
+        {
+            return Maybe::some::<Type>(self.decls.data[global].type.data[0]);
+        }
     }
 
     if (expr.path_len == 2 && Eval::is_enum_member(self, expr.path.data[0], last))
@@ -26,7 +33,7 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (Eval::find_func(self, expr.path, expr.path_len) < 0)
     {
-        Eval::error(self, expr.line, "unknown name", last);
+        Eval::error(self, expr.line, expr.span, "unknown name", last);
     }
 
     // a func used as a value has no type yet

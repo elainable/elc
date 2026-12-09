@@ -7,6 +7,7 @@ func Parser::fail(Parser* self, char* expected)
     {
         Diag diag = Diag {
             .line = self.token.line,
+            .span = self.token.text,
             .msg = "expected",
             .name = String::from(expected),
             .join = "but found",
@@ -37,9 +38,18 @@ func Parser::advance(Parser* self) -> Token
 {
     Token token = self.token;
 
+    self.last = token;
     self.token = Lexer::next(&self.lexer);
 
     return token;
+}
+
+// the source text from start to the end of the last token
+func Parser::span(Parser* self, char* start) -> String
+inline {
+    char *end = self->last.text.data + self->last.text.len;
+
+    return (String){ .data = start, .len = end > start ? end - start : 0 };
 }
 
 func Parser::is(Parser* self, char* text) -> int

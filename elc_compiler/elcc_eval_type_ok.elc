@@ -1,15 +1,16 @@
 #module
 
-// the type must be built in, a struct or an enum
+// the type must be built in, a struct, an enum or a C typedef
 func Eval::type_ok(Eval* self, Type type, int line)
 {
     int i = 0;
 
     if (!is_number(type.name) && !String::is(type.name, "void")
         && Eval::find(self, DeclKind::Struct, type.name) < 0
-        && Eval::find(self, DeclKind::Enum, type.name) < 0)
+        && Eval::find(self, DeclKind::Enum, type.name) < 0
+        && Eval::find(self, DeclKind::Alias, type.name) < 0)
     {
-        Eval::error(self, line, "unknown type", type.name);
+        Eval::error(self, line, type.name, "unknown type", type.name);
     }
 
     while (i < type.args_len)

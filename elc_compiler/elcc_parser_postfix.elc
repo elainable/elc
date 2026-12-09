@@ -10,17 +10,24 @@ static func Parser::unary(Parser* self) -> Expr
 
     Token op = Parser::advance(self);
 
-    return Expr {
+    Expr expr = Expr {
         .kind = ExprKind::Unary,
         .line = op.line,
         .text = op.text,
         .lhs = Mem::Box::<Expr>(Parser::unary(self)),
     };
+
+    expr.span = Parser::span(self, op.text.data);
+
+    return expr;
 }
 
 static func Parser::postfix(Parser* self) -> Expr
 {
-    Expr expr = Parser::primary(self);
+    char*   start = self.token.text.data;
+    Expr    expr = Parser::primary(self);
+
+    expr.span = Parser::span(self, start);
 
     for (;;)
     {
@@ -55,6 +62,7 @@ static func Parser::postfix(Parser* self) -> Expr
             return expr;
         }
 
+        next.span = Parser::span(self, start);
         expr = next;
     }
 }

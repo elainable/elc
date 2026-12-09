@@ -22,11 +22,22 @@ func Type::is_number(Type self) -> int
     return self.is_ptr == 0 && is_number(self.name);
 }
 
+func Type::is_void_ptr(Type self) -> int
+{
+    return self.is_ptr == 1 && String::is(self.name, "void");
+}
+
 func Type::same(Type self, Type other) -> int
 {
     int i = 0;
 
     if (Type::is_number(self) && Type::is_number(other))
+    {
+        return 1;
+    }
+
+    // void* goes with any pointer, like in C
+    if ((Type::is_void_ptr(self) && other.is_ptr > 0) || (Type::is_void_ptr(other) && self.is_ptr > 0))
     {
         return 1;
     }
@@ -48,4 +59,47 @@ func Type::same(Type self, Type other) -> int
     }
 
     return 1;
+}
+
+// Ptr<Type>* as text
+func Type::add_text(Type self, Buf* out)
+{
+    int i = 0;
+
+    Buf::add_str(out, self.name);
+
+    if (self.args_len > 0)
+    {
+        Buf::add(out, "<");
+
+        while (i < self.args_len)
+        {
+            if (i > 0)
+            {
+                Buf::add(out, ", ");
+            }
+
+            Type::add_text(self.args.data[i], out);
+            i = i + 1;
+        }
+
+        Buf::add(out, ">");
+    }
+
+    i = 0;
+
+    while (i < self.is_ptr)
+    {
+        Buf::add(out, "*");
+        i = i + 1;
+    }
+}
+
+func Type::text(Type self) -> String
+{
+    Buf out = Buf {};
+
+    Type::add_text(self, &out);
+
+    return Buf::text(out);
 }

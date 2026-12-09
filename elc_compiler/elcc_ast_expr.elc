@@ -31,6 +31,9 @@ struct Expr
     ExprKind    kind;
     int         line;
 
+    // the source text of the whole expression, for errors
+    String      span;
+
     // Ident, literals, Member name, Inline code, Unary/Binary operator
     String      text;
 

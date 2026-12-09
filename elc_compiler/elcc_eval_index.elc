@@ -8,7 +8,7 @@ static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (at.kind == MaybeKind::Some && !Type::is_number(at.value))
     {
-        Eval::error(self, expr.line, "index is not a number", at.value.name);
+        Eval::error(self, expr.line, expr.rhs.data.span, "index is not a number", at.value.name);
     }
 
     if (type.kind == MaybeKind::None)
@@ -18,7 +18,7 @@ static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (type.value.is_ptr == 0)
     {
-        Eval::error(self, expr.line, "cannot index", type.value.name);
+        Eval::error(self, expr.line, expr.lhs.data.span, "cannot index", type.value.name);
 
         return Maybe::none::<Type>();
     }

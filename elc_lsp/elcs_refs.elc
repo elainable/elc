@@ -1,0 +1,103 @@
+#module
+
+// where a // comment starts on the line, or its length
+static func Refs::comment(String text) -> int
+{
+    int i = 0;
+
+    while (i + 1 < text.len && !(text.data[i] == '/' && text.data[i + 1] == '/'))
+    {
+        i = i + 1;
+    }
+
+    if (i + 1 >= text.len)
+    {
+        return text.len;
+    }
+
+    return i;
+}
+
+// name is a whole word at column
+static func Refs::is_at(String text, int column, String name) -> int
+{
+    String word = String {
+        .data = text.data + column,
+        .len = name.len,
+    };
+
+    if (column + name.len > text.len || !String::eq(word, name))
+    {
+        return 0;
+    }
+
+    return (column == 0 || !Text::is_word(text.data[column - 1]))
+        && (column + name.len == text.len || !Text::is_word(text.data[column + name.len]));
+}
+
+// the uses of name on a line (from 0) that are declared at target
+static func Refs::line(Doc* doc, int line, String name, Spot target, Buf* out)
+{
+    String  text = Text::line(doc.text, line);
+    int     end = Refs::comment(text);
+    int     column = 0;
+
+    while (column < end)
+    {
+        Spot spot = Spot {};
+
+        if (Refs::is_at(text, column, name) && Define::spot(doc, line, column, &spot)
+            && Spot::same(spot, target))
+        {
+            if (out.len > 1)
+            {
+                Buf::add(out, ",");
+            }
+
+            Define::location(out, doc.path, line + 1, column, column + name.len);
+        }
+
+        column = column + 1;
+    }
+}
+
+// the uses in the doc of the name at line and column (from 0), as a JSON array
+func Refs::run(Doc* doc, int line, int column) -> Buf
+{
+    Buf     out = Buf {};
+    Spot    target = Spot {};
+    String  name = Define::name(doc, line, column);
+    int     lines = 1;
+    int     i = 0;
+
+    Buf::add(&out, "[");
+
+    if (!Define::spot(doc, line, column, &target))
+    {
+        Buf::add(&out, "]");
+
+        return out;
+    }
+
+    while (doc.text[i] != 0)
+    {
+        if (doc.text[i] == '\n')
+        {
+            lines = lines + 1;
+        }
+
+        i = i + 1;
+    }
+
+    i = 0;
+
+    while (i < lines)
+    {
+        Refs::line(doc, i, name, target, &out);
+        i = i + 1;
+    }
+
+    Buf::add(&out, "]");
+
+    return out;
+}

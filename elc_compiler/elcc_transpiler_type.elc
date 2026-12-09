@@ -17,25 +17,34 @@ func Transpiler::is_done(Transpiler* self, String name) -> int
     return 0;
 }
 
-// int, Decl*, Ptr_Decl; structs are written on first use
+// int, Decl*, Ptr_Decl, struct tm*; structs are written on first use
 func Transpiler::ctype(Transpiler* self, Type type)
 {
     Type    base = type;
+    int     index = Eval::find(&self.eval, DeclKind::Struct, type.name);
     int     i = 0;
 
     base.is_ptr = 0;
 
-    // a pointer only needs the typedef; a value needs the whole struct first
-    if (Eval::find(&self.eval, DeclKind::Struct, type.name) >= 0 && type.is_ptr > 0)
+    // a C struct has its C name, and its header has the body
+    if (index >= 0 && self.eval.decls.data[index].is_c)
     {
-        Transpiler::declare(self, base);
+        Buf::add_str(self.out, self.eval.decls.data[index].c_name);
     }
-    else if (Eval::find(&self.eval, DeclKind::Struct, type.name) >= 0)
+    else
     {
-        Transpiler::ensure(self, base);
-    }
+        // a pointer only needs the typedef; a value needs the whole struct first
+        if (index >= 0 && type.is_ptr > 0)
+        {
+            Transpiler::declare(self, base);
+        }
+        else if (index >= 0)
+        {
+            Transpiler::ensure(self, base);
+        }
 
-    Type::mangle(base, self.out);
+        Type::mangle(base, self.out);
+    }
 
     while (i < type.is_ptr)
     {

@@ -25,6 +25,7 @@ struct Inst
 struct Transpiler
 {
     Eval        eval;
+    Buf         includes;
     Buf         types;
     Buf         structs;
     Buf         protos;
@@ -85,7 +86,9 @@ func Transpiler::run(Transpiler* self) -> String
     Buf::add(&c, "#include <dirent.h>\n");
     Buf::add(&c, "#include <stdio.h>\n");
     Buf::add(&c, "#include <stdlib.h>\n");
-    Buf::add(&c, "#include <string.h>\n\n");
+    Buf::add(&c, "#include <string.h>\n");
+    Buf::add_str(&c, Buf::text(self.includes));
+    Buf::add(&c, "\n");
     Buf::add_str(&c, Buf::text(self.types));
     Buf::add(&c, "\n");
     Buf::add_str(&c, Buf::text(self.structs));

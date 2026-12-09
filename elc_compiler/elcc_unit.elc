@@ -1,12 +1,12 @@
 #header "elcc_unit.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf}
+#include elcl::{Ptr, String, Mem, Maybe, Buf, File, Path}
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
-#include "./elcc_file.elc"
-#include "./elcc_path.elc"
+#include "./elcc_unit_text.elc"
 #include "./elcc_unit_load.elc"
 #include "./elcc_unit_include.elc"
 #include "./elcc_unit_module.elc"
+#include "./elcc_c.elc"
 
 // a file with everything it includes; its own decls come first
 struct Unit
@@ -18,6 +18,8 @@ struct Unit
     int         diags_len;
     Ptr<char*>  seen;
     int         seen_len;
+    Ptr<char*>  texts;
+    int         texts_len;
     char*       lib;
     int         parsed;
 }
@@ -41,7 +43,26 @@ static func Unit::lib(char* path) -> char*
     return lib.data;
 }
 
-// parse a file with its includes, then typecheck its own decls
+// the text a file was loaded from, so diag spans point into it; 0 when not loaded
+func Unit::text(Unit* self, char* path) -> char*
+{
+    char*   real = Path::real(path);
+    int     i = 0;
+
+    while (i < self.seen_len)
+    {
+        if (Path::same(self.seen.data[i], real))
+        {
+            return self.texts.data[i];
+        }
+
+        i = i + 1;
+    }
+
+    return 0;
+}
+
+// parse a file with its includes, then typecheck all of them
 func Unit::check(char* path, char* text) -> Unit
 {
     Unit unit = Unit {
@@ -50,19 +71,23 @@ func Unit::check(char* path, char* text) -> Unit
 
     Unit::load(&unit, path, text, 1);
 
+    if (unit.parsed && Unit::is_module(&unit))
+    {
+        // without a file above it that is not a #module, it has no types to check against
+        if (!Unit::parents(&unit, path))
+        {
+            Unit::orphan(&unit, path);
+        }
+    }
+
+    // a parse error in any file: the type errors after it would only be its result
     if (unit.diags_len > 0)
     {
         return unit;
     }
 
-    unit.parsed = 1;
-
-    if (Unit::is_module(&unit))
-    {
-        Unit::parents(&unit, path);
-    }
-
-    Eval eval = Eval::new(unit.decls, unit.decls_len, unit.main_len);
+    // every file is checked, so errors in #modules are found too
+    Eval eval = Eval::new(unit.decls, unit.decls_len, unit.decls_len);
 
     Eval::run(&eval);
     unit.diags = eval.diags;

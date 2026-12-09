@@ -21,6 +21,7 @@ struct Parser
 {
     Lexer       lexer;
     Token       token;
+    Token       last;
     Ptr<Diag>   diags;
     int         diags_len;
 }
@@ -44,10 +45,14 @@ func Parser::file(Parser* self, Ptr<Decl>* decls, int* len)
         Mem::Push::<Decl>(decls, len, Parser::decl(self));
     }
 
-    if (self.lexer.error != 0 && self.diags_len == 0)
+    // a lexer error comes first: the parser error after it is only its result
+    if (self.lexer.error != 0)
     {
+        self.diags_len = 0;
+
         Diag diag = Diag {
             .line = self.lexer.error_line,
+            .span = String { .data = self.lexer.error_at, .len = 1 },
             .msg = self.lexer.error,
         };
 

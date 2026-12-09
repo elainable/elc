@@ -1,0 +1,170 @@
+#module
+
+// one top-level C declaration in [start, end)
+func CReader::decl(CReader* self, int start, int end)
+{
+    if (start >= end)
+    {
+        return;
+    }
+
+    if (CReader::is(self, start, "typedef"))
+    {
+        CReader::typedef(self, start + 1, end);
+
+        return;
+    }
+
+    int open = CReader::find_at(self, start, end, "{");
+    int paren = CReader::find_at(self, start, end, "(");
+
+    if (open >= 0 && (paren < 0 || open < paren))
+    {
+        CReader::body(self, start, end);
+    }
+    else if (paren > start && CReader::is_ident(self, paren - 1))
+    {
+        CReader::func(self, start, paren);
+    }
+    else if (paren < 0)
+    {
+        CReader::var(self, start, end);
+    }
+}
+
+// struct X { ... }, union X { ... } or enum { A, B }; returns the tag decl or -1
+func CReader::body(CReader* self, int start, int end) -> int
+{
+    int open = CReader::find_at(self, start, end, "{");
+    int close = CReader::closing(self, open);
+
+    if (CReader::is(self, start, "enum"))
+    {
+        CReader::members(self, open, close);
+
+        return -1;
+    }
+
+    if (!CReader::is_ident(self, start + 1) || open != start + 2)
+    {
+        return -1;
+    }
+
+    int index = CReader::find(self, DeclKind::Struct, CReader::tag(self, start));
+
+    CReader::fields(self, open + 1, close, index);
+
+    return index;
+}
+
+// enum members are int constants
+func CReader::members(CReader* self, int open, int close)
+{
+    int i = open + 1;
+    int want = 1;
+
+    while (i < close)
+    {
+        if (want && CReader::is_ident(self, i))
+        {
+            CReader::global(self, i, Type::named("int"));
+            want = 0;
+        }
+
+        if (CReader::is(self, i, ","))
+        {
+            want = 1;
+        }
+
+        i = i + 1;
+    }
+}
+
+// a global like stdin or EOF at token name
+func CReader::global(CReader* self, int name, Type type)
+{
+    Decl decl = Decl {
+        .kind = DeclKind::Var,
+        .name = CReader::text(self, name),
+        .type = Mem::Box::<Type>(type),
+        .file = self.tokens.data[name].file,
+        .line = self.tokens.data[name].line,
+    };
+
+    CReader::add(self, decl);
+}
+
+// the fields of a struct body into decls[index]
+func CReader::fields(CReader* self, int start, int end, int index)
+{
+    int i = start;
+
+    while (i < end)
+    {
+        int stop = CReader::find_at(self, i, end, ";");
+
+        if (stop < 0)
+        {
+            return;
+        }
+
+        CReader::field(self, i, stop, index);
+        i = stop + 1;
+    }
+}
+
+// `int x;`; bodies, bitfields, func pointers and `int a, b;` are skipped
+static func CReader::field(CReader* self, int start, int end, int index)
+{
+    int name = CReader::name_at(self, start, end);
+
+    if (name <= start || CReader::find_at(self, start, end, "{") >= 0
+        || CReader::find_at(self, start, end, ":") >= 0 || CReader::find_at(self, start, end, "(") >= 0
+        || CReader::find_at(self, start, end, ",") >= 0)
+    {
+        return;
+    }
+
+    Field field = Field {
+        .type = CReader::type(self, start, name),
+        .name = CReader::text(self, name),
+        .line = self.tokens.data[name].line,
+    };
+
+    if (CReader::find_at(self, name, end, "[") >= 0)
+    {
+        field.type.is_ptr = field.type.is_ptr + 1;
+    }
+
+    Decl* decl = &self.decls.data[index];
+
+    Mem::Push::<Field>(&decl.fields, &decl.fields_len, field);
+}
+
+// a global variable: extern FILE *stdin;
+static func CReader::var(CReader* self, int start, int end)
+{
+    int name = CReader::name_at(self, start, end);
+
+    // struct X; only names the struct
+    if (C::is_tag_word(CReader::text(self, start)) && end - start == 2)
+    {
+        CReader::type(self, start, end);
+
+        return;
+    }
+
+    if (name <= start || CReader::find_at(self, start, end, ",") >= 0)
+    {
+        return;
+    }
+
+    Type type = CReader::type(self, start, name);
+
+    if (CReader::find_at(self, name, end, "[") >= 0)
+    {
+        type.is_ptr = type.is_ptr + 1;
+    }
+
+    CReader::global(self, name, type);
+}

@@ -11,7 +11,7 @@ func Eval::struct_decl(Eval* self, Decl* decl)
 
         if (type.kind == MaybeKind::Some)
         {
-            Eval::type_ok(self, type.value, decl.line);
+            Eval::type_ok(self, type.value, decl.fields.data[i].line);
         }
 
         i = i + 1;

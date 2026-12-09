@@ -5,7 +5,9 @@
 // e.g. expected `;` but found `}`, type mismatch `int` and `Vector3`
 struct Diag
 {
+    char*   file;
     int     line;
+    String  span;   // the source text it is about, if known
     char*   msg;
     String  name;
     char*   join;
@@ -45,4 +47,38 @@ func Diag::message(Diag self) -> String
         .data = msg.data,
         .len = msg.len,
     };
+}
+
+// line and column (from 1) of at in text; 0 when at is not in text
+func Diag::where(char* text, char* at, int* line, int* column) -> int
+inline {
+    if (!text || !at || at < text || at > text + strlen(text))
+    {
+        return 0;
+    }
+
+    *line = 1;
+    *column = 1;
+
+    for (char *c = text; c < at; c++)
+    {
+        *column = *c == '\n' ? 1 : *column + 1;
+        *line += *c == '\n';
+    }
+
+    return 1;
+}
+
+// the column (from 1) where the span starts, or 0 when it is not on the diag's line
+func Diag::column(Diag self, char* text) -> int
+{
+    int line = 0;
+    int column = 0;
+
+    if (!Diag::where(text, self.span.data, &line, &column) || line != self.line)
+    {
+        return 0;
+    }
+
+    return column;
 }

@@ -1,13 +1,22 @@
 #header "elcc_main.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf}
+#include elcl::{Ptr, String, Mem, Maybe, Buf, File}
 #include "./elcc_unit.elc"
 #include "./elcc_transpiler.elc"
 
-static func print_diag(char* path, Diag diag)
+// file:line:column: error: msg, without the column when it is not known
+static func print_diag(Unit* unit, Diag diag)
 inline {
-    String msg = Diag_message(diag);
+    String  msg = Diag_message(diag);
+    int     column = Diag_column(diag, Unit_text(unit, diag.file));
 
-    fprintf(stderr, "%s:%d: error: %.*s\n", path, diag.line, msg.len, msg.data);
+    if (column > 0)
+    {
+        fprintf(stderr, "%s:%d:%d: error: %.*s\n", diag.file, diag.line, column, msg.len, msg.data);
+    }
+    else
+    {
+        fprintf(stderr, "%s:%d: error: %.*s\n", diag.file, diag.line, msg.len, msg.data);
+    }
 }
 
 // elcc file.elc out.c
@@ -35,7 +44,7 @@ func main(int argc, char** argv) -> int
 
     while (i < unit.diags_len)
     {
-        print_diag(argv[1], unit.diags.data[i]);
+        print_diag(&unit, unit.diags.data[i]);
         i = i + 1;
     }
 

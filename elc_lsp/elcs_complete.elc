@@ -29,7 +29,7 @@ static func Complete::item(Buf* out, String label, int kind)
 // #...: directives, include files and library names; 1 when it was one
 static func Complete::directive(Doc* doc, String before, Buf* out) -> int
 {
-    if (!Text::starts(before, "#"))
+    if (!String::starts(before, "#"))
     {
         return 0;
     }
@@ -38,15 +38,15 @@ static func Complete::directive(Doc* doc, String before, Buf* out) -> int
     {
         Complete::list(out, "header module include inline ", 14);
     }
-    else if (Text::starts(before, "#include") && Text::ends(before, "\"./"))
+    else if (String::starts(before, "#include") && String::ends(before, "\"./"))
     {
         Complete::files(doc, "", out);
     }
-    else if (Text::starts(before, "#include") && Text::ends(before, "\""))
+    else if (String::starts(before, "#include") && String::ends(before, "\""))
     {
         Complete::files(doc, "./", out);
     }
-    else if (Text::starts(before, "#include") && Text::has(before, '{'))
+    else if (String::starts(before, "#include") && String::has(before, '{'))
     {
         Complete::libs(doc, out);
     }
@@ -76,12 +76,12 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
 
     Eval eval = Look::eval(doc, line);
 
-    if (Text::ends(before, "."))
+    if (String::ends(before, "."))
     {
         before.len = before.len - 1;
         Complete::members(&eval, Text::chain(before), out);
     }
-    else if (Text::ends(before, "::"))
+    else if (String::ends(before, "::"))
     {
         before.len = before.len - 2;
         Complete::scoped(&eval, Text::chain(before), out);
@@ -96,7 +96,7 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
 func Complete::run(Doc* doc, int line, int column) -> Buf
 {
     Buf     out = Buf {};
-    String  before = Text::drop_word(Text::head(Text::line(doc.text, line), column));
+    String  before = Text::drop_word(String::head(Text::line(doc.text, line), column));
 
     Buf::add(&out, "[");
     Complete::items(doc, line, before, &out);

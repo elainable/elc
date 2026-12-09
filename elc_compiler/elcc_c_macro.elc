@@ -1,0 +1,121 @@
+#module
+
+// a number the C compiler defines itself, like __INT_MAX__: __, capitals, __
+static func C::is_builtin_number(String word) -> int
+inline {
+    if (word.len < 5 || strncmp(word.data, "__", 2) != 0 || strncmp(word.data + word.len - 2, "__", 2) != 0)
+    {
+        return 0;
+    }
+
+    for (int i = 2; i < word.len - 2; i++)
+    {
+        if (!isupper((unsigned char)word.data[i]) && !isdigit((unsigned char)word.data[i]) && word.data[i] != '_')
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+// the value of a #define on one line: int, char*, void* or none
+static func C::macro_type(Lexer* lexer, Token* token, int line) -> Maybe<Type>
+{
+    Type    type = Type::named("int");
+    int     numbers = 0;
+    int     strings = 0;
+    int     voids = 0;
+    int     others = 0;
+    Token   prev = token[0];
+
+    while (token.kind != TokenKind::End && token.line == line)
+    {
+        if (token.kind == TokenKind::IntLit || token.kind == TokenKind::FloatLit
+            || C::is_builtin_number(token.text))
+        {
+            numbers = numbers + 1;
+        }
+        else if (token.kind == TokenKind::StringLit)
+        {
+            strings = strings + 1;
+        }
+        else if (String::is(token.text, "void"))
+        {
+            voids = voids + 1;
+        }
+        else if (token.kind == TokenKind::Ident && prev.kind != TokenKind::IntLit)
+        {
+            others = others + 1;
+        }
+
+        prev = token[0];
+        token[0] = Lexer::next(lexer);
+    }
+
+    if (others > 0 || numbers + strings + voids == 0)
+    {
+        return Maybe::none::<Type>();
+    }
+
+    if (strings > 0)
+    {
+        type = Type::named("char");
+    }
+    else if (voids > 0)
+    {
+        type = Type::named("void");
+    }
+
+    if (strings > 0 || voids > 0)
+    {
+        type.is_ptr = 1;
+    }
+
+    return Maybe::some::<Type>(type);
+}
+
+// #define NAME 42, "x" or ((void *)0) become globals; func-like and __names are skipped
+func CReader::macros(CReader* self, char* text)
+{
+    Lexer lexer = Lexer::new(text);
+    Token token = Lexer::next(&lexer);
+
+    while (token.kind != TokenKind::End)
+    {
+        int line = token.line;
+
+        // # define NAME
+        token = Lexer::next(&lexer);
+        token = Lexer::next(&lexer);
+
+        Token name = token;
+
+        token = Lexer::next(&lexer);
+
+        if (name.kind != TokenKind::Ident || name.line != line
+            || name.text.data[name.text.len] == '(' || name.text.data[0] == '_'
+            || CReader::find(self, DeclKind::Var, name.text) >= 0)
+        {
+            while (token.kind != TokenKind::End && token.line == line)
+            {
+                token = Lexer::next(&lexer);
+            }
+
+            continue;
+        }
+
+        Maybe<Type> type = C::macro_type(&lexer, &token, line);
+
+        if (type.kind == MaybeKind::Some)
+        {
+            Decl decl = Decl {
+                .kind = DeclKind::Var,
+                .name = name.text,
+                .type = Mem::Box::<Type>(type.value),
+            };
+
+            CReader::add(self, decl);
+        }
+    }
+}

@@ -34,6 +34,7 @@ static func Eval::ret(Eval* self, Stat* stat)
 {
     Maybe<Type> want = Maybe::some::<Type>(Type::named("void"));
     Maybe<Type> got = Maybe::some::<Type>(Type::named("void"));
+    String      span = String {};
 
     if (self.current.type.data != 0)
     {
@@ -43,7 +44,8 @@ static func Eval::ret(Eval* self, Stat* stat)
     if (stat.expr.data != 0)
     {
         got = Eval::expr(self, stat.expr.data);
+        span = stat.expr.data.span;
     }
 
-    Eval::check(self, stat.line, want, got);
+    Eval::check(self, stat.line, span, want, got);
 }

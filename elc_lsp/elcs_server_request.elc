@@ -11,10 +11,12 @@ static func Server::changed(Server* self, char* body)
         return;
     }
 
-    Doc*    doc = Server::doc(self, uri.value);
-    Unit    unit = Unit::check(doc.path, Json::text(text.value));
+    Doc* doc = Server::doc(self, uri.value);
 
+    // one copy of the text, so the diag spans point into doc.text
     doc.text = Json::text(text.value);
+
+    Unit unit = Unit::check(doc.path, doc.text);
 
     // completion keeps using the last version that parsed
     if (unit.parsed)
@@ -22,7 +24,7 @@ static func Server::changed(Server* self, char* body)
         doc.unit = Maybe::some::<Unit>(unit);
     }
 
-    Publish::diags(uri.value, unit.diags, unit.diags_len);
+    Publish::diags(doc, unit.diags, unit.diags_len);
 }
 
 // the doc and cursor of a request, or 0 when something is missing
@@ -74,4 +76,67 @@ static func Server::define(Server* self, char* body, String id)
     }
 
     Server::respond(id, Define::run(doc, line, column).data);
+}
+
+static func Server::hover(Server* self, char* body, String id)
+{
+    int     line = 0;
+    int     column = 0;
+    Doc*    doc = Server::at(self, body, &line, &column);
+
+    if (doc == 0)
+    {
+        Server::respond(id, "null");
+
+        return;
+    }
+
+    Server::respond(id, Hover::run(doc, line, column).data);
+}
+
+static func Server::refs(Server* self, char* body, String id)
+{
+    int     line = 0;
+    int     column = 0;
+    Doc*    doc = Server::at(self, body, &line, &column);
+
+    if (doc == 0)
+    {
+        Server::respond(id, "[]");
+
+        return;
+    }
+
+    Server::respond(id, Refs::run(doc, line, column).data);
+}
+
+static func Server::signature(Server* self, char* body, String id)
+{
+    int     line = 0;
+    int     column = 0;
+    Doc*    doc = Server::at(self, body, &line, &column);
+
+    if (doc == 0)
+    {
+        Server::respond(id, "null");
+
+        return;
+    }
+
+    Server::respond(id, Signature::run(doc, line, column).data);
+}
+
+// the request has no cursor, only the uri
+static func Server::symbols(Server* self, char* body, String id)
+{
+    Maybe<String> uri = Json::get(body, "uri");
+
+    if (uri.kind == MaybeKind::None)
+    {
+        Server::respond(id, "[]");
+
+        return;
+    }
+
+    Server::respond(id, Symbols::run(Server::doc(self, uri.value)).data);
 }

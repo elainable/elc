@@ -13,7 +13,7 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func)
             Field       param = func.fields.data[i];
             Maybe<Type> want = Type::erase(param.type, func.generics, func.generics_len);
 
-            Eval::check(self, expr.line, want, got);
+            Eval::check(self, expr.line, expr.args.data[i].span, want, got);
         }
 
         i = i + 1;
@@ -37,7 +37,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (index < 0)
     {
-        Eval::error(self, expr.line, "unknown func", name);
+        Eval::error(self, expr.line, callee.span, "unknown func", name);
         Eval::args(self, expr, 0);
 
         return Maybe::none::<Type>();
@@ -45,9 +45,9 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     Decl* func = &self.decls.data[index];
 
-    if (func.fields_len != expr.args_len)
+    if (func.fields_len != expr.args_len && !(func.is_variadic && expr.args_len > func.fields_len))
     {
-        Eval::error(self, expr.line, "wrong number of args to", name);
+        Eval::error(self, expr.line, expr.span, "wrong number of args to", name);
     }
 
     Eval::args(self, expr, func);

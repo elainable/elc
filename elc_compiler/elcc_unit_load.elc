@@ -9,6 +9,7 @@ func Unit::load(Unit* self, char* path, char* text, int is_main)
     int         i = 0;
 
     Mem::Push::<char*>(&self.seen, &self.seen_len, Path::real(path));
+    Mem::Push::<char*>(&self.texts, &self.texts_len, text);
     Parser::file(&parser, &decls, &decls_len);
 
     while (i < decls_len)
@@ -19,14 +20,22 @@ func Unit::load(Unit* self, char* path, char* text, int is_main)
 
     i = 0;
 
+    while (i < parser.diags_len)
+    {
+        parser.diags.data[i].file = path;
+        Mem::Push::<Diag>(&self.diags, &self.diags_len, parser.diags.data[i]);
+        i = i + 1;
+    }
+
+    i = 0;
+
     if (is_main)
     {
-        self.diags = parser.diags;
-        self.diags_len = parser.diags_len;
+        self.parsed = parser.diags_len == 0;
     }
     else if (parser.diags_len > 0)
     {
-        // a broken include is skipped
+        // a broken include is skipped; its errors are kept
         return;
     }
 

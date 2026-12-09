@@ -1,4 +1,5 @@
-#module
+#header "elcl_file.h"
+#include elcl::{String}
 
 // whole file, or 0 if it can't be read
 func File::read(char* path) -> char*

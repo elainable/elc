@@ -35,7 +35,7 @@ static func Parser::directive(Parser* self, Decl decl) -> Decl
     return decl;
 }
 
-// #include "./file.elc" or #include elcl::{Ptr, String}
+// #include "./file.elc", #include elcl::{Ptr, String} or #include <stdio.h>
 static func Parser::include(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Include;
@@ -43,6 +43,21 @@ static func Parser::include(Parser* self, Decl decl) -> Decl
     if (self.token.kind == TokenKind::StringLit)
     {
         decl.name = Parser::advance(self).text;
+
+        return decl;
+    }
+
+    if (Parser::is(self, "<"))
+    {
+        char* start = self.token.text.data;
+
+        while (Parser::until(self, ">"))
+        {
+            Parser::advance(self);
+        }
+
+        // the name keeps its <>
+        decl.name = Parser::span(self, start);
 
         return decl;
     }

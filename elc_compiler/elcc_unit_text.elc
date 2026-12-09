@@ -1,0 +1,33 @@
+#module
+
+func Unit::contains(char* text, char* part) -> int
+inline {
+    return strstr(text, part) != 0;
+}
+
+// Ptr -> ptr
+func Unit::lower(String name) -> char*
+inline {
+    char *out = malloc(name.len + 1);
+
+    for (int i = 0; i < name.len; i++)
+    {
+        out[i] = tolower((unsigned char)name.data[i]);
+    }
+
+    out[name.len] = 0;
+
+    return out;
+}
+
+// where part is in text, or 0
+func Unit::find(char* text, char* part) -> char*
+inline {
+    return strstr(text, part);
+}
+
+// the text between the quotes at at: "a/b.elc" -> a/b.elc
+func Unit::quoted(char* at) -> String
+inline {
+    return (String){ .data = at + 1, .len = strcspn(at + 1, "\"\n") };
+}

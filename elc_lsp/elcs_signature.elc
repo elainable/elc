@@ -1,0 +1,196 @@
+#module
+
+// where the call still open before the end starts, or -1; counts the commas after it
+static func Signature::open(String before, int* active) -> int
+{
+    int i = before.len - 1;
+    int depth = 0;
+
+    active[0] = 0;
+
+    while (i >= 0)
+    {
+        char c = before.data[i];
+
+        if (c == ')' || c == ']')
+        {
+            depth = depth + 1;
+        }
+        else if ((c == '(' || c == '[') && depth > 0)
+        {
+            depth = depth - 1;
+        }
+        else if (c == '(')
+        {
+            return i;
+        }
+        else if (c == ',' && depth == 0)
+        {
+            active[0] = active[0] + 1;
+        }
+
+        i = i - 1;
+    }
+
+    return -1;
+}
+
+// the func path before a call: "x = Mem::Push::<Decl>" -> Mem, Push
+static func Signature::path(String callee, int* path_len) -> Ptr<String>
+{
+    Ptr<String> path = Ptr<String> {};
+
+    if (String::ends(callee, ">"))
+    {
+        while (callee.len > 0 && callee.data[callee.len - 1] != '<')
+        {
+            callee.len = callee.len - 1;
+        }
+
+        callee.len = callee.len - 3;
+    }
+
+    while (callee.len > 0)
+    {
+        String rest = Text::drop_word(callee);
+
+        String part = String {
+            .data = callee.data + rest.len,
+            .len = callee.len - rest.len,
+        };
+
+        Mem::Push::<String>(&path, path_len, part);
+        callee = rest;
+
+        if (!String::ends(callee, "::"))
+        {
+            break;
+        }
+
+        callee.len = callee.len - 2;
+    }
+
+    // the parts were found from the end
+    int i = 0;
+
+    while (i < path_len[0] / 2)
+    {
+        String part = path.data[i];
+
+        path.data[i] = path.data[path_len[0] - 1 - i];
+        path.data[path_len[0] - 1 - i] = part;
+        i = i + 1;
+    }
+
+    return path;
+}
+
+// Vector3::add(Vector3 self, Vector3 other) -> Vector3; params gets [start,end] of each param
+static func Signature::label(Decl* decl, Buf* label, Buf* params)
+{
+    int i = 0;
+
+    while (i < decl.path_len)
+    {
+        if (i > 0)
+        {
+            Buf::add(label, "::");
+        }
+
+        Buf::add_str(label, decl.path.data[i]);
+        i = i + 1;
+    }
+
+    i = 0;
+
+    while (i < decl.generics_len)
+    {
+        if (i == 0)
+        {
+            Buf::add(label, "<");
+        }
+        else
+        {
+            Buf::add(label, ", ");
+        }
+
+        Buf::add_str(label, decl.generics.data[i]);
+        i = i + 1;
+    }
+
+    if (decl.generics_len > 0)
+    {
+        Buf::add(label, ">");
+    }
+
+    Buf::add(label, "(");
+    i = 0;
+
+    while (i < decl.fields_len)
+    {
+        if (i > 0)
+        {
+            Buf::add(label, ", ");
+            Buf::add(params, ",");
+        }
+
+        Buf::add(params, "{\"label\":[");
+        Buf::add_int(params, label.len);
+        Type::add_text(decl.fields.data[i].type, label);
+        Buf::add(label, " ");
+        Buf::add_str(label, decl.fields.data[i].name);
+        Buf::add(params, ",");
+        Buf::add_int(params, label.len);
+        Buf::add(params, "]}");
+        i = i + 1;
+    }
+
+    Buf::add(label, ")");
+
+    if (decl.type.data != 0)
+    {
+        Buf::add(label, " -> ");
+        Type::add_text(decl.type.data[0], label);
+    }
+}
+
+// the params of the call around line and column (from 0), or null
+func Signature::run(Doc* doc, int line, int column) -> Buf
+{
+    Buf     out = Buf {};
+    Buf     label = Buf {};
+    Buf     params = Buf {};
+    String  before = String::head(Text::line(doc.text, line), column);
+    int     active = 0;
+    int     open = Signature::open(before, &active);
+    int     path_len = 0;
+    int     index = -1;
+
+    if (open >= 0 && doc.unit.kind == MaybeKind::Some)
+    {
+        Unit        unit = doc.unit.value;
+        Eval        eval = Eval::new(unit.decls, unit.decls_len, 0);
+        Ptr<String> path = Signature::path(String::head(before, open), &path_len);
+
+        index = Eval::find_func(&eval, path, path_len);
+    }
+
+    if (index < 0)
+    {
+        Buf::add(&out, "null");
+
+        return out;
+    }
+
+    Signature::label(&doc.unit.value.decls.data[index], &label, &params);
+
+    Buf::add(&out, "{\"signatures\":[{\"label\":");
+    Buf::add_json(&out, Buf::text(label));
+    Buf::add(&out, ",\"parameters\":[");
+    Buf::add_str(&out, Buf::text(params));
+    Buf::add(&out, "]}],\"activeSignature\":0,\"activeParameter\":");
+    Buf::add_int(&out, active);
+    Buf::add(&out, "}");
+
+    return out;
+}

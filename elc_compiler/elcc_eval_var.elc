@@ -48,7 +48,7 @@ static func Eval::var(Eval* self, Decl* decl)
 
     if (decl.body.data != 0)
     {
-        Eval::check(self, decl.line, type, Eval::expr(self, decl.body.data));
+        Eval::check(self, decl.line, decl.body.data.span, type, Eval::expr(self, decl.body.data));
     }
 
     Eval::push_var(self, type, decl.name, decl.line);

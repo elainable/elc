@@ -1,8 +1,32 @@
 #module
 
+// #include <stdio.h> once, however many files include it
+static func Transpiler::include(Transpiler* self, Decl* decl)
+{
+    if (Transpiler::is_done(self, decl.name))
+    {
+        return;
+    }
+
+    Mem::Push::<String>(&self.done, &self.done_len, decl.name);
+    Buf::add(&self.includes, "#include ");
+    Buf::add_str(&self.includes, decl.name);
+    Buf::add(&self.includes, "\n");
+}
+
 static func Transpiler::decl(Transpiler* self, Decl* decl)
 {
-    if (decl.kind == DeclKind::Enum)
+    // C decls are in the header already
+    if (decl.is_c)
+    {
+        return;
+    }
+
+    if (decl.kind == DeclKind::Include && decl.path_len == 0 && String::starts(decl.name, "<"))
+    {
+        Transpiler::include(self, decl);
+    }
+    else if (decl.kind == DeclKind::Enum)
     {
         Transpiler::enum_decl(self, decl);
     }

@@ -1,36 +1,71 @@
 #module
 
-// the whole line is marked
-static func Publish::diag(Buf* out, Diag diag)
+// {"line":..,"character":..} from a line and column (from 1)
+static func Publish::position(Buf* out, int line, int column)
 {
-    Buf::add(out, "{\"range\":{\"start\":{\"line\":");
-    Buf::add_int(out, diag.line - 1);
-    Buf::add(out, ",\"character\":0},\"end\":{\"line\":");
-    Buf::add_int(out, diag.line - 1);
-    Buf::add(out, ",\"character\":1000}},\"severity\":1,\"source\":\"elc\",\"message\":");
+    Buf::add(out, "{\"line\":");
+    Buf::add_int(out, line - 1);
+    Buf::add(out, ",\"character\":");
+    Buf::add_int(out, column - 1);
+    Buf::add(out, "}");
+}
+
+// the span of the diag, or the whole line when its span is not known
+static func Publish::range(Buf* out, Diag diag, char* text)
+{
+    int line = diag.line;
+    int start = 1;
+    int end_line = diag.line;
+    int end = 1001;
+
+    if (Diag::column(diag, text) > 0)
+    {
+        Diag::where(text, diag.span.data, &line, &start);
+        Diag::where(text, diag.span.data + diag.span.len, &end_line, &end);
+    }
+
+    Buf::add(out, "{\"start\":");
+    Publish::position(out, line, start);
+    Buf::add(out, ",\"end\":");
+    Publish::position(out, end_line, end);
+    Buf::add(out, "}");
+}
+
+static func Publish::diag(Buf* out, Diag diag, char* text)
+{
+    Buf::add(out, "{\"range\":");
+    Publish::range(out, diag, text);
+    Buf::add(out, ",\"severity\":1,\"source\":\"elc\",\"message\":");
     Buf::add_json(out, Diag::message(diag));
     Buf::add(out, "}");
 }
 
-// send all diags of a file; uri is the raw JSON string
-func Publish::diags(String uri, Ptr<Diag> diags, int diags_len)
+// send the diags that are in the doc; the others belong to the files it includes
+func Publish::diags(Doc* doc, Ptr<Diag> diags, int diags_len)
 {
-    Buf out = Buf {};
-    int i = 0;
+    Buf     out = Buf {};
+    char*   path = Path::real(doc.path);
+    int     sent = 0;
+    int     i = 0;
 
     Buf::add(&out, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",");
     Buf::add(&out, "\"params\":{\"uri\":");
-    Buf::add_str(&out, uri);
+    Buf::add_str(&out, doc.uri);
     Buf::add(&out, ",\"diagnostics\":[");
 
     while (i < diags_len)
     {
-        if (i > 0)
+        if (Path::same(Path::real(diags.data[i].file), path))
         {
-            Buf::add(&out, ",");
+            if (sent > 0)
+            {
+                Buf::add(&out, ",");
+            }
+
+            Publish::diag(&out, diags.data[i], doc.text);
+            sent = sent + 1;
         }
 
-        Publish::diag(&out, diags.data[i]);
         i = i + 1;
     }
 

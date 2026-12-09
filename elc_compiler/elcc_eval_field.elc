@@ -3,12 +3,14 @@
 // type of a struct field, with generics filled in from the owner type
 func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Type>
 {
+    owner = Eval::unalias(self, owner);
+
     int index = Eval::find(self, DeclKind::Struct, owner.name);
     int i = 0;
 
     if (index < 0)
     {
-        Eval::error(self, line, "not a struct", owner.name);
+        Eval::error(self, line, name, "not a struct", owner.name);
 
         return Maybe::none::<Type>();
     }
@@ -31,7 +33,7 @@ func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Ty
         i = i + 1;
     }
 
-    Eval::error(self, line, "no field", name);
+    Eval::error(self, line, name, "no field", name);
 
     return Maybe::none::<Type>();
 }
@@ -69,7 +71,7 @@ static func Eval::struct_lit(Eval* self, Expr* expr) -> Maybe<Type>
         {
             Maybe<Type> want = Eval::field_type(self, type.value, init.name, expr.line);
 
-            Eval::check(self, expr.line, want, got);
+            Eval::check(self, expr.line, init.value.data.span, want, got);
         }
 
         i = i + 1;

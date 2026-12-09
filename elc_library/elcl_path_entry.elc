@@ -1,8 +1,9 @@
 #module
 
-// the index-th .elc file in dir, or 0
-func Path::entry(char* dir, int index) -> char*
+// the index-th file in dir that ends with ext, like ".elc", or 0
+func Path::entry(char* dir, char* ext, int index) -> char*
 inline {
+    size_t          ext_len = strlen(ext);
     DIR             *d = opendir(dir);
     struct dirent   *entry;
     char            *found = 0;
@@ -16,7 +17,7 @@ inline {
     {
         size_t len = strlen(entry->d_name);
 
-        if (len > 4 && strcmp(entry->d_name + len - 4, ".elc") == 0 && index-- == 0)
+        if (len > ext_len && strcmp(entry->d_name + len - ext_len, ext) == 0 && index-- == 0)
         {
             found = malloc(strlen(dir) + len + 2);
             sprintf(found, "%s/%s", dir, entry->d_name);

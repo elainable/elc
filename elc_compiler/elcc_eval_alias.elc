@@ -1,0 +1,31 @@
+#module
+
+// a C typedef name to its type: size_t -> long, keeping the pointers
+func Eval::unalias(Eval* self, Type type) -> Type
+{
+    int index = Eval::find(self, DeclKind::Alias, type.name);
+    int depth = 0;
+
+    // a typedef can point to another one; stop on a loop
+    while (index >= 0 && depth < 16)
+    {
+        Type target = self.decls.data[index].type.data[0];
+
+        target.is_ptr = target.is_ptr + type.is_ptr;
+        type = target;
+        index = Eval::find(self, DeclKind::Alias, type.name);
+        depth = depth + 1;
+    }
+
+    return type;
+}
+
+func Eval::unalias_maybe(Eval* self, Maybe<Type> type) -> Maybe<Type>
+{
+    if (type.kind == MaybeKind::Some)
+    {
+        type.value = Eval::unalias(self, type.value);
+    }
+
+    return type;
+}

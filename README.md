@@ -28,6 +28,7 @@ The library is found with `ELCL_PATH`, else `../elc_library` next to the file's 
 
 ```
 #header "vector.h"
+#include <stdio.h>
 
 struct Vector2
 {
@@ -48,19 +49,23 @@ func main() -> int
     Vector2 a = Vector2 { .x = 1, .y = 2 };
     Vector2 b = Vector2::add(a, Vector2 { .x = 3, .y = 4 });
 
-    inline {
-        printf("%d %d\n", b.x, b.y);
-    }
+    printf("%d %d\n", b.x, b.y);
 
     return 0;
 }
 ```
 
+## C headers
+
+`#include <stdio.h>` reads the header with `cpp`, so its funcs, types, globals and
+`#define` numbers can be used and are type checked: `printf`, `FILE*`, `size_t`, `EOF`.
+`ELC_CPP` picks another preprocessor. Raw C still goes in `inline { }`.
+
 ## Files
 
 - `elc_compiler/`: elcc, the compiler (lexer, parser, eval, transpiler)
-- `elc_library/`: elcl, the library (`Ptr`, `String`, `Mem`, `Maybe`, `Buf`)
-- `elc_lsp/`: elcs, the language server (errors, completion, go to definition)
+- `elc_library/`: elcl, the library (`Ptr`, `String`, `Mem`, `Maybe`, `Buf`, `File`, `Path`)
+- `elc_lsp/`: elcs, the language server (errors, completion, go to definition, hover, references, symbols, signature help)
 - `elc_vim/`: syntax highlighting for Vim and Neovim
 
 ## Neovim

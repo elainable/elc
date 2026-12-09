@@ -1,0 +1,94 @@
+#module
+
+// symbol kinds: 12 func, 10 enum, 13 var, 23 struct; 0 when it is not a symbol
+static func Symbols::kind(Decl* decl) -> int
+{
+    if (decl.kind == DeclKind::Func)
+    {
+        return 12;
+    }
+
+    if (decl.kind == DeclKind::Enum)
+    {
+        return 10;
+    }
+
+    if (decl.kind == DeclKind::Var)
+    {
+        return 13;
+    }
+
+    if (decl.kind == DeclKind::Struct)
+    {
+        return 23;
+    }
+
+    return 0;
+}
+
+// Vector3::add for a func, else the name
+static func Symbols::name(Decl* decl) -> String
+{
+    Buf name = Buf {};
+    int i = 0;
+
+    if (decl.kind != DeclKind::Func)
+    {
+        return decl.name;
+    }
+
+    while (i < decl.path_len)
+    {
+        if (i > 0)
+        {
+            Buf::add(&name, "::");
+        }
+
+        Buf::add_str(&name, decl.path.data[i]);
+        i = i + 1;
+    }
+
+    return Buf::text(name);
+}
+
+static func Symbols::item(Buf* out, Decl* decl, int kind)
+{
+    if (out.len > 1)
+    {
+        Buf::add(out, ",");
+    }
+
+    Buf::add(out, "{\"name\":");
+    Buf::add_json(out, Symbols::name(decl));
+    Buf::add(out, ",\"kind\":");
+    Buf::add_int(out, kind);
+    Buf::add(out, ",\"location\":");
+    Define::location(out, decl.file, decl.line, 0, 0);
+    Buf::add(out, "}");
+}
+
+// the structs, enums, funcs and vars of the doc, as a JSON array
+func Symbols::run(Doc* doc) -> Buf
+{
+    Buf out = Buf {};
+    int i = 0;
+
+    Buf::add(&out, "[");
+
+    while (doc.unit.kind == MaybeKind::Some && i < doc.unit.value.main_len)
+    {
+        Decl*   decl = &doc.unit.value.decls.data[i];
+        int     kind = Symbols::kind(decl);
+
+        if (kind > 0)
+        {
+            Symbols::item(&out, decl, kind);
+        }
+
+        i = i + 1;
+    }
+
+    Buf::add(&out, "]");
+
+    return out;
+}

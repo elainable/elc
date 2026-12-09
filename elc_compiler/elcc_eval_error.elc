@@ -1,9 +1,12 @@
 #module
 
-func Eval::error(Eval* self, int line, char* msg, String name)
+// span is the source text the error is about
+func Eval::error(Eval* self, int line, String span, char* msg, String name)
 {
     Diag diag = Diag {
+        .file = self.file,
         .line = line,
+        .span = span,
         .msg = msg,
         .name = name,
     };
@@ -11,29 +14,34 @@ func Eval::error(Eval* self, int line, char* msg, String name)
     Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
 }
 
-func Eval::mismatch(Eval* self, int line, Type want, Type got)
+func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
 {
     Diag diag = Diag {
+        .file = self.file,
         .line = line,
+        .span = span,
         .msg = "type mismatch",
-        .name = want.name,
+        .name = Type::text(want),
         .join = "and",
-        .other = got.name,
+        .other = Type::text(got),
     };
 
     Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
 }
 
-// report only when both types are known and differ
-func Eval::check(Eval* self, int line, Maybe<Type> want, Maybe<Type> got)
+// report only when both types are known and differ; C typedefs are their types
+func Eval::check(Eval* self, int line, String span, Maybe<Type> want, Maybe<Type> got)
 {
     if (want.kind == MaybeKind::None || got.kind == MaybeKind::None)
     {
         return;
     }
 
+    want = Eval::unalias_maybe(self, want);
+    got = Eval::unalias_maybe(self, got);
+
     if (!Type::same(want.value, got.value))
     {
-        Eval::mismatch(self, line, want.value, got.value);
+        Eval::mismatch(self, line, span, want.value, got.value);
     }
 }

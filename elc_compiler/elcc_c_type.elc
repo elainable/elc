@@ -1,0 +1,145 @@
+#module
+
+// int, char, long, ... and the words that make them
+static func C::is_number_word(String word) -> int
+{
+    return String::is(word, "int") || String::is(word, "char") || String::is(word, "short")
+        || String::is(word, "long") || String::is(word, "signed") || String::is(word, "unsigned")
+        || String::is(word, "float") || String::is(word, "double") || String::is(word, "void")
+        || String::is(word, "_Bool");
+}
+
+static func C::is_tag_word(String word) -> int
+{
+    return String::is(word, "struct") || String::is(word, "union") || String::is(word, "enum");
+}
+
+// unsigned long -> long, long double -> double, short -> int
+static func C::number_name(char* name, String word) -> char*
+{
+    String  current = String::from(name);
+
+    if (String::is(word, "void"))
+    {
+        return "void";
+    }
+
+    if (String::is(word, "double"))
+    {
+        return "double";
+    }
+
+    if (String::is(word, "float") && !String::is(current, "double"))
+    {
+        return "float";
+    }
+
+    if (String::is(word, "char"))
+    {
+        return "char";
+    }
+
+    if (String::is(word, "long") && String::is(current, "int"))
+    {
+        return "long";
+    }
+
+    return name;
+}
+
+// struct tm -> the C struct decl tm, made when new; returns the name
+func CReader::tag(CReader* self, int keyword) -> String
+{
+    String  name = CReader::text(self, keyword + 1);
+    Buf     c_name = Buf {};
+
+    if (CReader::find(self, DeclKind::Struct, name) >= 0)
+    {
+        return name;
+    }
+
+    Buf::add_str(&c_name, CReader::text(self, keyword));
+    Buf::add(&c_name, " ");
+    Buf::add_str(&c_name, name);
+
+    Decl decl = Decl {
+        .kind = DeclKind::Struct,
+        .name = name,
+        .c_name = Buf::text(c_name),
+        .file = self.tokens.data[keyword + 1].file,
+        .line = self.tokens.data[keyword + 1].line,
+    };
+
+    CReader::add(self, decl);
+
+    return name;
+}
+
+// the elc type of C type words: unsigned long -> long, struct tm * -> tm*, FILE * -> FILE*
+func CReader::type(CReader* self, int start, int end) -> Type
+{
+    Type    type = Type::named("int");
+    char*   number = "int";
+    String  name = String::from("");
+    int     i = start;
+
+    while (i < end)
+    {
+        String word = CReader::text(self, i);
+
+        if (CReader::is(self, i, "*") || CReader::is(self, i, "["))
+        {
+            type.is_ptr = type.is_ptr + 1;
+            i = CReader::closing(self, i);
+        }
+        else if (C::is_tag_word(word) && String::is(word, "enum") && CReader::is_ident(self, i + 1))
+        {
+            i = i + 1;
+        }
+        else if (C::is_tag_word(word) && CReader::is_ident(self, i + 1))
+        {
+            name = CReader::tag(self, i);
+            i = i + 1;
+        }
+        else if (C::is_number_word(word))
+        {
+            number = C::number_name(number, word);
+        }
+        else if (CReader::is_ident(self, i))
+        {
+            name = word;
+        }
+
+        i = i + 1;
+    }
+
+    if (name.len > 0)
+    {
+        type.name = name;
+    }
+    else
+    {
+        type.name = String::from(number);
+    }
+
+    return type;
+}
+
+// the name in a declarator: the last name before `[`, or -1
+func CReader::name_at(CReader* self, int start, int end) -> int
+{
+    int name = -1;
+    int i = start;
+
+    while (i < end && !CReader::is(self, i, "["))
+    {
+        if (CReader::is_ident(self, i))
+        {
+            name = i;
+        }
+
+        i = i + 1;
+    }
+
+    return name;
+}

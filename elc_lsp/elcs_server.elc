@@ -26,12 +26,12 @@ func Server::handle(Server* self, char* body)
 
     if (String::is(method.value, "\"initialize\""))
     {
-        char* caps = "{\"textDocumentSync\":1,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}";
-        Buf   result = Buf {};
+        Buf result = Buf {};
 
-        Buf::add(&result, "{\"capabilities\":");
-        Buf::add(&result, caps);
-        Buf::add(&result, "}");
+        Buf::add(&result, "{\"capabilities\":{\"textDocumentSync\":1,\"definitionProvider\":true,");
+        Buf::add(&result, "\"hoverProvider\":true,\"referencesProvider\":true,\"documentSymbolProvider\":true,");
+        Buf::add(&result, "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},");
+        Buf::add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}}");
         Server::respond(id.value, result.data);
     }
     else if (String::is(method.value, "\"textDocument/didOpen\"")
@@ -46,6 +46,22 @@ func Server::handle(Server* self, char* body)
     else if (String::is(method.value, "\"textDocument/completion\""))
     {
         Server::complete(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/hover\""))
+    {
+        Server::hover(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/references\""))
+    {
+        Server::refs(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/documentSymbol\""))
+    {
+        Server::symbols(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/signatureHelp\""))
+    {
+        Server::signature(self, body, id.value);
     }
     else if (String::is(method.value, "\"shutdown\""))
     {

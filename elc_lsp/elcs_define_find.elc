@@ -1,7 +1,7 @@
 #module
 
 // a.b: the field b in the struct of a
-func Define::member(Eval* eval, String chain, String name, Buf* out) -> int
+func Define::member(Eval* eval, String chain, String name, Spot* spot) -> int
 {
     Decl*   decl = Look::struct_of(eval, chain);
     int     i = 0;
@@ -10,7 +10,8 @@ func Define::member(Eval* eval, String chain, String name, Buf* out) -> int
     {
         if (String::eq(decl.fields.data[i].name, name))
         {
-            Define::location(out, decl.file, decl.fields.data[i].line);
+            spot.file = decl.file;
+            spot.line = decl.fields.data[i].line;
 
             return 1;
         }
@@ -22,7 +23,7 @@ func Define::member(Eval* eval, String chain, String name, Buf* out) -> int
 }
 
 // X::name: the func X::name, or the enum X for a member
-func Define::scoped(Eval* eval, String scope, String name, Buf* out) -> int
+func Define::scoped(Eval* eval, String scope, String name, Spot* spot) -> int
 {
     Ptr<String> path = Ptr<String> {};
     int         path_len = 0;
@@ -42,19 +43,22 @@ func Define::scoped(Eval* eval, String scope, String name, Buf* out) -> int
         return 0;
     }
 
-    Define::location(out, eval.decls.data[index].file, eval.decls.data[index].line);
+    spot.file = eval.decls.data[index].file;
+    spot.line = eval.decls.data[index].line;
 
     return 1;
 }
 
 // a plain name: a variable, a struct or enum, a func, or a name like Mem
-func Define::word(Eval* eval, Doc* doc, String name, Buf* out) -> int
+func Define::word(Eval* eval, Doc* doc, String name, Spot* spot) -> int
 {
     int i = Look::var(eval, name);
 
     if (i >= 0)
     {
-        Define::location(out, doc.path, eval.seen.data[i].line);
+        spot.file = doc.path;
+        spot.line = eval.seen.data[i].line;
+        spot.is_var = 1;
 
         return 1;
     }
@@ -72,7 +76,8 @@ func Define::word(Eval* eval, Doc* doc, String name, Buf* out) -> int
         return 0;
     }
 
-    Define::location(out, eval.decls.data[i].file, eval.decls.data[i].line);
+    spot.file = eval.decls.data[i].file;
+    spot.line = eval.decls.data[i].line;
 
     return 1;
 }

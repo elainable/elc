@@ -1,0 +1,110 @@
+#module
+
+// the text of a file, using the open doc when it is that file
+static func Hover::source(Doc* doc, char* file) -> char*
+{
+    if (Path::same(Path::real(doc.path), Path::real(file)))
+    {
+        return doc.text;
+    }
+
+    return File::read(file);
+}
+
+// the line without the spaces in front
+static func Hover::trim(String self) -> String
+{
+    while (self.len > 0 && (self.data[0] == ' ' || self.data[0] == '\t'))
+    {
+        self.data = self.data + 1;
+        self.len = self.len - 1;
+    }
+
+    return self;
+}
+
+// the // lines right above a line (from 0), without the //
+static func Hover::comments(char* text, int line, Buf* out)
+{
+    int start = line;
+
+    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), "//"))
+    {
+        start = start - 1;
+    }
+
+    while (start < line)
+    {
+        String comment = Hover::trim(Text::line(text, start));
+
+        comment.data = comment.data + 2;
+        comment.len = comment.len - 2;
+        Buf::add_str(out, Hover::trim(comment));
+        Buf::add(out, "\n");
+        start = start + 1;
+    }
+}
+
+// the declaration line, with the body when a { line follows up to the } line
+static func Hover::code(char* text, int line, Buf* out)
+{
+    String first = Text::line(text, line);
+
+    Buf::add_str(out, Hover::trim(first));
+    Buf::add(out, "\n");
+
+    if (!String::starts(first, "struct") && !String::starts(first, "enum"))
+    {
+        return;
+    }
+
+    for (;;)
+    {
+        line = line + 1;
+
+        String next = Text::line(text, line);
+
+        Buf::add_str(out, next);
+        Buf::add(out, "\n");
+
+        if (next.len == 0 || String::starts(next, "}"))
+        {
+            return;
+        }
+    }
+}
+
+// the declaration and comments of the name at line and column (from 0), or null
+func Hover::run(Doc* doc, int line, int column) -> Buf
+{
+    Buf     out = Buf {};
+    Buf     value = Buf {};
+    Spot    spot = Spot {};
+
+    if (!Define::spot(doc, line, column, &spot))
+    {
+        Buf::add(&out, "null");
+
+        return out;
+    }
+
+    char* text = Hover::source(doc, spot.file);
+
+    if (text == 0)
+    {
+        Buf::add(&out, "null");
+
+        return out;
+    }
+
+    Buf::add(&value, "```elc\n");
+    Hover::code(text, spot.line - 1, &value);
+    Buf::add(&value, "```\n");
+    Hover::comments(text, spot.line - 1, &value);
+
+    Buf::add(&out, "{\"contents\":{\"kind\":\"markdown\",\"value\":");
+    Buf::add_json(&out, Buf::text(value));
+    Buf::add(&out, "}}");
+
+    return out;
+}

@@ -51,6 +51,8 @@ static func Parser::binary(Parser* self, int min) -> Expr
             .lhs = Mem::Box::<Expr>(lhs),
             .rhs = Mem::Box::<Expr>(rhs),
         };
+
+        lhs.span = Parser::span(self, lhs.lhs.data.span.data);
     }
 
     return lhs;

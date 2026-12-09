@@ -29,7 +29,7 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
     {
         if (type.value.is_ptr == 0)
         {
-            Eval::error(self, expr.line, "not a pointer", type.value.name);
+            Eval::error(self, expr.line, expr.lhs.data.span, "not a pointer", type.value.name);
 
             return Maybe::none::<Type>();
         }
@@ -53,7 +53,7 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
         return lhs;
     }
 
-    Eval::check(self, expr.line, lhs, rhs);
+    Eval::check(self, expr.line, expr.span, lhs, rhs);
 
     if (is_compare(expr.text))
     {
@@ -68,7 +68,7 @@ static func Eval::assign(Eval* self, Expr* expr) -> Maybe<Type>
     Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
     Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
 
-    Eval::check(self, expr.line, lhs, rhs);
+    Eval::check(self, expr.line, expr.span, lhs, rhs);
 
     return lhs;
 }

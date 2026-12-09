@@ -1,11 +1,12 @@
 #header "elcc_eval.h"
-#include elcl::{Ptr, String, Mem, Maybe}
+#include elcl::{Ptr, String, Mem, Maybe, Buf}
 #include "./elcc_ast.elc"
 #include "./elcc_diag.elc"
 #include "./elcc_eval_error.elc"
 #include "./elcc_eval_type.elc"
 #include "./elcc_eval_subst.elc"
 #include "./elcc_eval_type_ok.elc"
+#include "./elcc_eval_alias.elc"
 #include "./elcc_eval_find.elc"
 #include "./elcc_eval_var.elc"
 #include "./elcc_eval_expr.elc"
@@ -26,6 +27,7 @@ struct Eval
     Ptr<Var>    vars;
     int         vars_len;
     Decl*       current;
+    char*       file;
     Ptr<Type>   args;
     int         args_len;
     int         check_len;
@@ -54,6 +56,15 @@ func Eval::run(Eval* self) -> int
     while (i < self.check_len)
     {
         Decl* decl = &self.decls.data[i];
+
+        self.file = decl.file;
+
+        // C decls come from a header and are not checked
+        if (decl.is_c)
+        {
+            i = i + 1;
+            continue;
+        }
 
         if (decl.kind == DeclKind::Struct)
         {

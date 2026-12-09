@@ -10,6 +10,7 @@ enum DeclKind
     Enum,
     Func,
     Var,
+    Alias,
 }
 
 struct Attr
@@ -33,6 +34,9 @@ struct Decl
     int         line;
     char*       file;
     int         is_static;
+
+    // from a C header: not checked or written, C already has it
+    int         is_c;
     Ptr<Attr>   attrs;
     int         attrs_len;
 
@@ -41,6 +45,12 @@ struct Decl
 
     // Inline
     String      code;
+
+    // C Struct: how C names it, like `struct tm` or `FILE`
+    String      c_name;
+
+    // C Func: takes ... after its params
+    int         is_variadic;
 
     // Include: elcl::{String} / Func: Vector3::add
     Ptr<String> path;
@@ -58,7 +68,7 @@ struct Decl
     Ptr<Field>  fields;
     int         fields_len;
 
-    // Func: return / Var: type
+    // Func: return / Var, Alias: type
     Ptr<Type>   type;
 
     // Func: body / Var: value
