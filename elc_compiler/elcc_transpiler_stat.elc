@@ -1,4 +1,4 @@
-#module
+#module "./elcc_transpiler.elc"
 #include "./elcc_transpiler_block.elc"
 #include "./elcc_transpiler_var.elc"
 #include "./elcc_transpiler_if.elc"
@@ -7,44 +7,93 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
 {
     Transpiler::newline(self);
 
-    if (stat.kind == StatKind::Expr)
+    switch (stat.kind)
     {
-        Transpiler::expr_stat(self, stat.expr.data);
+        case StatKind::Expr:
+            Transpiler::expr_stat(self, stat.expr.data);
+            break;
+        case StatKind::Decl:
+            Transpiler::var(self, stat.decl.data);
+            break;
+        case StatKind::If:
+            Transpiler::if_stat(self, stat);
+            break;
+        case StatKind::While:
+            Buf::add(self.out, "while (");
+            Transpiler::expr(self, stat.expr.data);
+            Buf::add(self.out, ")");
+            Transpiler::newline(self);
+            Transpiler::block(self, stat.body.data);
+            break;
+        case StatKind::For:
+            Transpiler::for_stat(self, stat);
+            break;
+        case StatKind::Switch:
+            Buf::add(self.out, "switch (");
+            Transpiler::expr(self, stat.expr.data);
+            Buf::add(self.out, ")");
+            Transpiler::newline(self);
+            Transpiler::block(self, stat.body.data);
+            break;
+        case StatKind::Case:
+            Buf::add(self.out, "case ");
+            Transpiler::expr(self, stat.expr.data);
+            Buf::add(self.out, ":");
+            break;
+        case StatKind::Default:
+            Buf::add(self.out, "default:");
+            break;
+        case StatKind::Return:
+            Transpiler::ret(self, stat);
+            break;
+        case StatKind::Break:
+            Buf::add(self.out, "break;");
+            break;
+        case StatKind::Continue:
+            Buf::add(self.out, "continue;");
+            break;
     }
-    else if (stat.kind == StatKind::Decl)
+}
+
+// for (int i = 0; i < n; i++); its variable ends with the loop
+static func Transpiler::for_stat(Transpiler* self, Stat* stat)
+{
+    int vars_len = self.eval.vars.length;
+
+    Buf::add(self.out, "for (");
+
+    if (stat.init.data != 0 && stat.init.data.kind == StatKind::Decl)
     {
-        Transpiler::var(self, stat.decl.data);
+        Transpiler::var(self, stat.init.data.decl.data);
     }
-    else if (stat.kind == StatKind::If)
+    else if (stat.init.data != 0)
     {
-        Transpiler::if_stat(self, stat);
-    }
-    else if (stat.kind == StatKind::While)
-    {
-        Buf::add(self.out, "while (");
-        Transpiler::expr(self, stat.expr.data);
-        Buf::add(self.out, ")");
-        Transpiler::newline(self);
-        Transpiler::block(self, stat.body.data);
-    }
-    else if (stat.kind == StatKind::Return)
-    {
-        Transpiler::ret(self, stat);
-    }
-    else if (stat.kind == StatKind::Yield)
-    {
-        // the last expression is the value of ({ ... })
-        Transpiler::expr(self, stat.expr.data);
+        Transpiler::expr(self, stat.init.data.expr.data);
         Buf::add(self.out, ";");
     }
-    else if (stat.kind == StatKind::Break)
+    else
     {
-        Buf::add(self.out, "break;");
+        Buf::add(self.out, ";");
     }
-    else if (stat.kind == StatKind::Continue)
+
+    if (stat.expr.data != 0)
     {
-        Buf::add(self.out, "continue;");
+        Buf::add(self.out, " ");
+        Transpiler::expr(self, stat.expr.data);
     }
+
+    Buf::add(self.out, ";");
+
+    if (stat.step.data != 0)
+    {
+        Buf::add(self.out, " ");
+        Transpiler::expr(self, stat.step.data);
+    }
+
+    Buf::add(self.out, ")");
+    Transpiler::newline(self);
+    Transpiler::block(self, stat.body.data);
+    self.eval.vars.length = vars_len;
 }
 
 static func Transpiler::expr_stat(Transpiler* self, Expr* expr)

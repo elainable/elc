@@ -1,21 +1,34 @@
-#module
+#module "./elcc_eval.elc"
 
-// the type must be built in, a struct, an enum or a C typedef
+// the type must be built in, a struct, an enum or a typedef
 func Eval::type_ok(Eval* self, Type type, int line)
 {
-    int i = 0;
+    int alias = Eval::find(self, DeclKind::Alias, type.name);
+    int generic = alias;
 
-    if (!is_number(type.name) && !String::is(type.name, "void")
+    if (generic < 0)
+    {
+        generic = Eval::find(self, DeclKind::Struct, type.name);
+    }
+
+    // a generic struct or typedef needs one type arg for each <T>: List<int>
+    if (generic >= 0 && self.decls.data[generic].generics.length != type.args.length
+        && self.decls.data[generic].generics.length > 0)
+    {
+        Eval::error(self, line, type.name, "wrong number of type args to", type.name);
+    }
+
+    // with a C header, a type elc does not know may be C's, like FILE: C checks it
+    if (!self.has_c && !is_number(type.name) && !String::is(type.name, "void")
         && Eval::find(self, DeclKind::Struct, type.name) < 0
         && Eval::find(self, DeclKind::Enum, type.name) < 0
-        && Eval::find(self, DeclKind::Alias, type.name) < 0)
+        && alias < 0)
     {
         Eval::error(self, line, type.name, "unknown type", type.name);
     }
 
-    while (i < type.args_len)
+    for (int i = 0; i < type.args.length; i++)
     {
         Eval::type_ok(self, type.args.data[i], line);
-        i = i + 1;
     }
 }

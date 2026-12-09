@@ -1,28 +1,45 @@
-#module
+#module "./elcc_eval.elc"
 
-// a C typedef name to its type: size_t -> long, keeping the pointers
+// a typedef name to its type, also inside <>: Ptr<c_string> -> Ptr<char*>, keeping the
+// pointers; a generic one gets its args: List<Decl> -> Ptr<Decl>
 func Eval::unalias(Eval* self, Type type) -> Type
 {
-    int index = Eval::find(self, DeclKind::Alias, type.name);
-    int depth = 0;
+    int             index = Eval::find(self, DeclKind::Alias, type.name);
+    int             depth = 0;
+    Dynarr<Type>    args = Dynarr<Type> {};
 
     // a typedef can point to another one; stop on a loop
     while (index >= 0 && depth < 16)
     {
-        Type target = self.decls.data[index].type.data[0];
+        Decl*       alias = &self.decls.data[index];
+        Maybe<Type> target = Type::subst(alias.type.data[0], alias.generics, type.args);
 
-        target.is_ptr = target.is_ptr + type.is_ptr;
-        type = target;
+        // List without its <T> stays as it is
+        if (target.kind == MaybeKind::Nothing)
+        {
+            break;
+        }
+
+        target.value.is_ptr += type.is_ptr;
+        type = target.value;
         index = Eval::find(self, DeclKind::Alias, type.name);
-        depth = depth + 1;
+        depth++;
     }
+
+    for (int i = 0; i < type.args.length; i++)
+    {
+        Dynarr::push::<Type>(&args, Eval::unalias(self, type.args.data[i]));
+    }
+
+    type.args = args;
+    type.args.length = args.length;
 
     return type;
 }
 
 func Eval::unalias_maybe(Eval* self, Maybe<Type> type) -> Maybe<Type>
 {
-    if (type.kind == MaybeKind::Some)
+    if (type.kind == MaybeKind::Just)
     {
         type.value = Eval::unalias(self, type.value);
     }

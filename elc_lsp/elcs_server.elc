@@ -1,4 +1,5 @@
-#module
+#module "./elcs.elc"
+#include <stdlib.h>
 #include "./elcs_server_request.elc"
 
 // id is the raw JSON id, result is raw JSON
@@ -19,7 +20,7 @@ func Server::handle(Server* self, char* body)
     Maybe<String>   method = Json::get(body, "method");
     Maybe<String>   id = Json::get(body, "id");
 
-    if (method.kind == MaybeKind::None)
+    if (method.kind == MaybeKind::Nothing)
     {
         return;
     }
@@ -73,7 +74,7 @@ func Server::handle(Server* self, char* body)
             exit(0);
         }
     }
-    else if (id.kind == MaybeKind::Some)
+    else if (id.kind == MaybeKind::Just)
     {
         Server::respond(id.value, "null");
     }

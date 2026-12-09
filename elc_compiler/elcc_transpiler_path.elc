@@ -1,16 +1,16 @@
-#module
+#module "./elcc_transpiler.elc"
 
 // x, Number::Even -> Number_Even, Mem::Push::<Decl> -> Mem_Push_Decl
 func Transpiler::path(Transpiler* self, Expr* expr)
 {
-    String  last = expr.path.data[expr.path_len - 1];
-    int     index = Eval::find_func(&self.eval, expr.path, expr.path_len);
+    String  last = expr.path.data[expr.path.length - 1];
+    int     index = Eval::find_func(&self.eval, expr.path);
 
-    if (expr.path_len == 1 && Eval::find_var(&self.eval, last) >= 0)
+    if (expr.path.length == 1 && Eval::find_var(&self.eval, last) >= 0)
     {
         Buf::add_str(self.out, last);
     }
-    else if (expr.path_len == 2 && Eval::is_enum_member(&self.eval, expr.path.data[0], last))
+    else if (expr.path.length == 2 && Eval::is_enum_member(&self.eval, expr.path.data[0], last))
     {
         Buf::add_str(self.out, expr.path.data[0]);
         Buf::add(self.out, "_");
@@ -29,22 +29,20 @@ func Transpiler::path(Transpiler* self, Expr* expr)
 // a func name; a generic one asks for a copy with these type args
 static func Transpiler::func_ref(Transpiler* self, Expr* expr, Decl* decl)
 {
-    Ptr<Type>   args = Ptr<Type> {};
-    int         args_len = 0;
-    int         i = 0;
+    Dynarr<Type> args = Dynarr<Type> {};
 
-    while (i < expr.types_len)
+    for (int i = 0; i < expr.types.length; i++)
     {
         Maybe<Type> arg = Eval::resolve(&self.eval, expr.types.data[i]);
 
-        Mem::Push::<Type>(&args, &args_len, arg.value);
-        i = i + 1;
+        Dynarr::push::<Type>(&args, Eval::unalias(&self.eval, arg.value));
     }
 
-    if (decl.generics_len > 0)
+    // a static func of another unit cannot be seen from here: the unit gets a copy
+    if (decl.generics.length > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))
     {
-        Transpiler::request(self, decl, args, args_len);
+        Transpiler::request(self, decl, args);
     }
 
-    Transpiler::func_name(self.out, decl, args, args_len);
+    Transpiler::func_name(self.out, decl, args);
 }

@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 // `Type name` starts a local variable
 static func Parser::is_var(Parser self) -> int
@@ -18,12 +18,12 @@ static func Parser::is_var(Parser self) -> int
     {
         if (Parser::is(&self, "<"))
         {
-            depth = depth + 1;
+            depth++;
         }
 
         if (Parser::is(&self, ">"))
         {
-            depth = depth - 1;
+            depth--;
         }
 
         Parser::advance(&self);

@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 #include "./elcs_complete_member.elc"
 #include "./elcs_complete_scope.elc"
 #include "./elcs_complete_word.elc"
@@ -29,26 +29,47 @@ static func Complete::item(Buf* out, String label, int kind)
 // #...: directives, include files and library names; 1 when it was one
 static func Complete::directive(Doc* doc, String before, Buf* out) -> int
 {
-    if (!String::starts(before, "#"))
+    if (!String::starts(before, String::from_c_string("#")))
     {
         return 0;
     }
 
     if (before.len == 1)
     {
-        Complete::list(out, "header module include inline ", 14);
+        Complete::list(out, "header module include inline define ", 14);
     }
-    else if (String::starts(before, "#include") && String::ends(before, "\"./"))
+    else if (String::is(before, "#include "))
+    {
+        Complete::snippet(out, "elcl::{}", "elcl::{$1}");
+        Complete::some_files(doc, "\"./", "\"", 0, out);
+    }
+    else if (String::is(before, "#module "))
+    {
+        Complete::some_files(doc, "\"./", "\"", 1, out);
+    }
+    else if (String::starts(before, String::from_c_string("#include")) && String::ends(before, "::"))
+    {
+        Complete::libs(doc, "{", "}", out);
+    }
+    else if (String::starts(before, String::from_c_string("#include")) && String::ends(before, "\"./"))
     {
         Complete::files(doc, "", out);
     }
-    else if (String::starts(before, "#include") && String::ends(before, "\""))
+    else if (String::starts(before, String::from_c_string("#include")) && String::ends(before, "\""))
     {
         Complete::files(doc, "./", out);
     }
-    else if (String::starts(before, "#include") && String::has(before, '{'))
+    else if (String::starts(before, String::from_c_string("#module")) && String::ends(before, "\"./"))
     {
-        Complete::libs(doc, out);
+        Complete::headers(doc, "", out);
+    }
+    else if (String::starts(before, String::from_c_string("#module")) && String::ends(before, "\""))
+    {
+        Complete::headers(doc, "./", out);
+    }
+    else if (String::starts(before, String::from_c_string("#include")) && String::has(before, '{'))
+    {
+        Complete::libs(doc, "", "", out);
     }
 
     return 1;
@@ -69,7 +90,7 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
         return;
     }
 
-    if (doc.unit.kind == MaybeKind::None)
+    if (doc.unit.kind == MaybeKind::Nothing)
     {
         return;
     }

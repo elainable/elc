@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 func Parser::stat(Parser* self) -> Stat
 {
@@ -14,13 +14,47 @@ func Parser::stat(Parser* self) -> Stat
 
     if (Parser::eat(self, "for"))
     {
-        return Parser::forever(self, stat);
+        return Parser::for_stat(self, stat);
+    }
+
+    if (Parser::eat(self, "switch"))
+    {
+        stat.kind = StatKind::Switch;
+        Parser::cond(self, &stat);
+
+        return stat;
+    }
+
+    // case X: and default: are labels in a switch body, as in C
+    if (Parser::eat(self, "case"))
+    {
+        stat.kind = StatKind::Case;
+        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+        Parser::expect(self, ":");
+
+        return stat;
+    }
+
+    if (Parser::eat(self, "default"))
+    {
+        stat.kind = StatKind::Default;
+        Parser::expect(self, ":");
+
+        return stat;
     }
 
     if (Parser::eat(self, "while"))
     {
         stat.kind = StatKind::While;
         Parser::cond(self, &stat);
+
+        return stat;
+    }
+
+    // a block is a statement, not a value: C99 has no ({ })
+    if (Parser::is(self, "{"))
+    {
+        stat.expr = Mem::Box::<Expr>(Parser::block(self));
 
         return stat;
     }
@@ -33,11 +67,6 @@ func Parser::stat(Parser* self) -> Stat
         {
             stat.expr = Mem::Box::<Expr>(Parser::expr(self));
         }
-    }
-    else if (Parser::eat(self, "yield"))
-    {
-        stat.kind = StatKind::Yield;
-        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
     }
     else if (Parser::eat(self, "break"))
     {
@@ -55,8 +84,8 @@ func Parser::stat(Parser* self) -> Stat
     {
         stat.expr = Mem::Box::<Expr>(Parser::expr(self));
 
-        // no `;` after `{ ... }` or `inline { ... }`
-        if (stat.expr.data.kind == ExprKind::Block || stat.expr.data.kind == ExprKind::Inline)
+        // no `;` after `inline { ... }`
+        if (stat.expr.data.kind == ExprKind::Inline)
         {
             return stat;
         }
@@ -67,11 +96,27 @@ func Parser::stat(Parser* self) -> Stat
     return stat;
 }
 
-// `;` may be left out before `}`
+// every statement ends with `;`, as in C; a missing one is told at the end of its line
 static func Parser::end(Parser* self)
 {
-    if (!Parser::is(self, "}"))
+    if (Parser::eat(self, ";"))
     {
-        Parser::expect(self, ";");
+        return;
     }
+
+    if (self.diags.length == 0)
+    {
+        Diag diag = Diag {
+            .line = self.last.line,
+            .span = self.last.text,
+            .msg = "expected",
+            .name = String::from_c_string(";"),
+            .join = "after",
+            .other = self.last.text,
+        };
+
+        Dynarr::push::<Diag>(&self.diags, diag);
+    }
+
+    Parser::fail(self, ";");
 }

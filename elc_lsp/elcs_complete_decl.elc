@@ -1,11 +1,11 @@
-#module
+#module "./elcs.elc"
 
 // a snippet: $1 $2 are the places to fill in, $0 is where the cursor ends
 static func Complete::snippet(Buf* out, char* label, char* text)
 {
-    Complete::open(out, String::from(label), 15);
+    Complete::open(out, String::from_c_string(label), 15);
     Buf::add(out, ",\"insertTextFormat\":2,\"insertText\":");
-    Buf::add_json(out, String::from(text));
+    Buf::add_json(out, String::from_c_string(text));
     Buf::add(out, "}");
 }
 
@@ -13,6 +13,7 @@ static func Complete::snippet(Buf* out, char* label, char* text)
 func Complete::decls(Buf* out)
 {
     Complete::snippet(out, "struct", "struct ${1:Name}\n{\n    ${2:int} ${3:field};\n}");
+    Complete::snippet(out, "union", "union ${1:Name}\n{\n    ${2:int} ${3:field};\n}");
     Complete::snippet(out, "enum", "enum ${1:Name}\n{\n    ${2:Member},\n}");
     Complete::snippet(out, "func", "func ${1:Name}::${2:name}(${3}) -> ${4:int}\n{\n    $0\n}");
     Complete::list(out, "static ", 14);

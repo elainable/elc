@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 #include "./elcc_parser_path.elc"
 #include "./elcc_parser_inline.elc"
 
@@ -16,11 +16,6 @@ static func Parser::primary(Parser* self) -> Expr
         Parser::expect(self, ")");
 
         return expr;
-    }
-
-    if (Parser::is(self, "{"))
-    {
-        return Parser::block(self);
     }
 
     if (Parser::eat(self, "inline"))

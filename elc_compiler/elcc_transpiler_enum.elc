@@ -1,20 +1,18 @@
-#module
+#module "./elcc_transpiler.elc"
 
 func Transpiler::enum_decl(Transpiler* self, Decl* decl)
 {
-    Buf*    out = &self.types;
-    int     i = 0;
+    Buf* out = &self.types;
 
     Buf::add(out, "typedef enum\n{\n");
 
-    while (i < decl.names_len)
+    for (int i = 0; i < decl.names.length; i++)
     {
         Buf::add(out, "    ");
         Buf::add_str(out, decl.name);
         Buf::add(out, "_");
         Buf::add_str(out, decl.names.data[i]);
         Buf::add(out, ",\n");
-        i = i + 1;
     }
 
     Buf::add(out, "} ");

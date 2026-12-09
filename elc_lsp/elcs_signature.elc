@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // where the call still open before the end starts, or -1; counts the commas after it
 static func Signature::open(String before, int* active) -> int
@@ -36,9 +36,9 @@ static func Signature::open(String before, int* active) -> int
 }
 
 // the func path before a call: "x = Mem::Push::<Decl>" -> Mem, Push
-static func Signature::path(String callee, int* path_len) -> Ptr<String>
+static func Signature::path(String callee) -> Dynarr<String>
 {
-    Ptr<String> path = Ptr<String> {};
+    Dynarr<String> path = Dynarr<String> {};
 
     if (String::ends(callee, ">"))
     {
@@ -59,7 +59,7 @@ static func Signature::path(String callee, int* path_len) -> Ptr<String>
             .len = callee.len - rest.len,
         };
 
-        Mem::Push::<String>(&path, path_len, part);
+        Dynarr::push::<String>(&path, part);
         callee = rest;
 
         if (!String::ends(callee, "::"))
@@ -73,12 +73,12 @@ static func Signature::path(String callee, int* path_len) -> Ptr<String>
     // the parts were found from the end
     int i = 0;
 
-    while (i < path_len[0] / 2)
+    while (i < path.length / 2)
     {
         String part = path.data[i];
 
-        path.data[i] = path.data[path_len[0] - 1 - i];
-        path.data[path_len[0] - 1 - i] = part;
+        path.data[i] = path.data[path.length - 1 - i];
+        path.data[path.length - 1 - i] = part;
         i = i + 1;
     }
 
@@ -90,7 +90,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
 {
     int i = 0;
 
-    while (i < decl.path_len)
+    while (i < decl.path.length)
     {
         if (i > 0)
         {
@@ -103,7 +103,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
 
     i = 0;
 
-    while (i < decl.generics_len)
+    while (i < decl.generics.length)
     {
         if (i == 0)
         {
@@ -118,7 +118,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
         i = i + 1;
     }
 
-    if (decl.generics_len > 0)
+    if (decl.generics.length > 0)
     {
         Buf::add(label, ">");
     }
@@ -126,7 +126,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
     Buf::add(label, "(");
     i = 0;
 
-    while (i < decl.fields_len)
+    while (i < decl.fields.length)
     {
         if (i > 0)
         {
@@ -163,16 +163,15 @@ func Signature::run(Doc* doc, int line, int column) -> Buf
     String  before = String::head(Text::line(doc.text, line), column);
     int     active = 0;
     int     open = Signature::open(before, &active);
-    int     path_len = 0;
     int     index = -1;
 
-    if (open >= 0 && doc.unit.kind == MaybeKind::Some)
+    if (open >= 0 && doc.unit.kind == MaybeKind::Just)
     {
-        Unit        unit = doc.unit.value;
-        Eval        eval = Eval::new(unit.decls, unit.decls_len, 0);
-        Ptr<String> path = Signature::path(String::head(before, open), &path_len);
+        Unit            unit = doc.unit.value;
+        Eval            eval = Eval::new(unit.decls, 0, unit.names);
+        Dynarr<String>  path = Signature::path(String::head(before, open));
 
-        index = Eval::find_func(&eval, path, path_len);
+        index = Eval::find_func(&eval, path);
     }
 
     if (index < 0)

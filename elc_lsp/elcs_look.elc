@@ -1,10 +1,10 @@
-#module
+#module "./elcs.elc"
 
 // an Eval that has checked the doc, with the variables in scope at line (from 0)
 func Look::eval(Doc* doc, int line) -> Eval
 {
     Unit unit = doc.unit.value;
-    Eval eval = Eval::new(unit.decls, unit.decls_len, unit.main_len);
+    Eval eval = Eval::new(unit.decls, unit.main_len, unit.names);
 
     eval.stop_line = line + 1;
     Eval::run(&eval);
@@ -15,7 +15,7 @@ func Look::eval(Doc* doc, int line) -> Eval
 // index of a variable in scope, or -1
 func Look::var(Eval* eval, String name) -> int
 {
-    int i = eval.seen_len - 1;
+    int i = eval.seen.length - 1;
 
     while (i >= 0 && !String::eq(eval.seen.data[i].name, name))
     {
@@ -33,12 +33,12 @@ func Look::chain(Eval* eval, String chain) -> Maybe<Type>
 
     if (index < 0)
     {
-        return Maybe::none::<Type>();
+        return Maybe::nothing::<Type>();
     }
 
     Maybe<Type> type = eval.seen.data[index].type;
 
-    while (type.kind == MaybeKind::Some && Text::part(chain, i).len > 0)
+    while (type.kind == MaybeKind::Just && Text::part(chain, i).len > 0)
     {
         type = Eval::field_type(eval, type.value, Text::part(chain, i), 0);
         i = i + 1;
@@ -52,7 +52,7 @@ func Look::struct_of(Eval* eval, String chain) -> Decl*
 {
     Maybe<Type> type = Look::chain(eval, chain);
 
-    if (type.kind == MaybeKind::None)
+    if (type.kind == MaybeKind::Nothing)
     {
         return 0;
     }

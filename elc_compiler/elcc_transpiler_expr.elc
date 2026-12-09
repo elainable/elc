@@ -1,69 +1,70 @@
-#module
+#module "./elcc_transpiler.elc"
 #include "./elcc_transpiler_op.elc"
 #include "./elcc_transpiler_call.elc"
 
 func Transpiler::expr(Transpiler* self, Expr* expr)
 {
-    if (expr.kind == ExprKind::IntLit || expr.kind == ExprKind::FloatLit
-        || expr.kind == ExprKind::CharLit || expr.kind == ExprKind::StringLit)
+    switch (expr.kind)
     {
-        Buf::add_str(self.out, expr.text);
-    }
-    else if (expr.kind == ExprKind::BoolLit)
-    {
-        Transpiler::bool_lit(self, expr);
-    }
-    else if (expr.kind == ExprKind::Path)
-    {
-        Transpiler::path(self, expr);
-    }
-    else if (expr.kind == ExprKind::Unary)
-    {
-        Buf::add(self.out, "(");
-        Buf::add_str(self.out, expr.text);
-        Transpiler::expr(self, expr.lhs.data);
-        Buf::add(self.out, ")");
-    }
-    else if (expr.kind == ExprKind::Binary)
-    {
-        Transpiler::binary(self, expr);
-    }
-    else if (expr.kind == ExprKind::Assign)
-    {
-        Transpiler::expr(self, expr.lhs.data);
-        Buf::add(self.out, " = ");
-        Transpiler::expr(self, expr.rhs.data);
-    }
-    else if (expr.kind == ExprKind::Call)
-    {
-        Transpiler::call(self, expr);
-    }
-    else if (expr.kind == ExprKind::Index)
-    {
-        Transpiler::expr(self, expr.lhs.data);
-        Buf::add(self.out, "[");
-        Transpiler::expr(self, expr.rhs.data);
-        Buf::add(self.out, "]");
-    }
-    else if (expr.kind == ExprKind::Member)
-    {
-        Transpiler::member(self, expr);
-    }
-    else if (expr.kind == ExprKind::StructLit)
-    {
-        Transpiler::struct_lit(self, expr);
-    }
-    else if (expr.kind == ExprKind::Block)
-    {
-        // a GCC statement expression: ({ ...; value; })
-        Buf::add(self.out, "(");
-        Transpiler::block(self, expr);
-        Buf::add(self.out, ")");
-    }
-    else if (expr.kind == ExprKind::Inline)
-    {
-        Buf::add(self.out, "({");
-        Transpiler::raw(self, expr.text);
-        Buf::add(self.out, "})");
+        case ExprKind::IntLit:
+        case ExprKind::FloatLit:
+        case ExprKind::CharLit:
+        case ExprKind::StringLit:
+            Buf::add_str(self.out, expr.text);
+            break;
+        case ExprKind::BoolLit:
+            Transpiler::bool_lit(self, expr);
+            break;
+        case ExprKind::Path:
+            Transpiler::path(self, expr);
+            break;
+        case ExprKind::Unary:
+            Buf::add(self.out, "(");
+            Buf::add_str(self.out, expr.text);
+            Transpiler::expr(self, expr.lhs.data);
+            Buf::add(self.out, ")");
+            break;
+        case ExprKind::Binary:
+            Transpiler::binary(self, expr);
+            break;
+        case ExprKind::Cond:
+            Transpiler::cond(self, expr);
+            break;
+        case ExprKind::Assign:
+            Transpiler::expr(self, expr.lhs.data);
+            Buf::add(self.out, " ");
+            Buf::add_str(self.out, expr.text);
+            Buf::add(self.out, " ");
+            Transpiler::expr(self, expr.rhs.data);
+            break;
+        case ExprKind::Postfix:
+            Buf::add(self.out, "(");
+            Transpiler::expr(self, expr.lhs.data);
+            Buf::add_str(self.out, expr.text);
+            Buf::add(self.out, ")");
+            break;
+        case ExprKind::Call:
+            Transpiler::call(self, expr);
+            break;
+        case ExprKind::Index:
+            Transpiler::expr(self, expr.lhs.data);
+            Buf::add(self.out, "[");
+            Transpiler::expr(self, expr.rhs.data);
+            Buf::add(self.out, "]");
+            break;
+        case ExprKind::Member:
+            Transpiler::member(self, expr);
+            break;
+        case ExprKind::StructLit:
+            Transpiler::struct_lit(self, expr);
+            break;
+        // one C expression, so no ({ }) is needed
+        case ExprKind::Inline:
+            Buf::add(self.out, "(");
+            Transpiler::raw(self, Inline::value(expr.text));
+            Buf::add(self.out, ")");
+            break;
+        default:
+            break;
     }
 }

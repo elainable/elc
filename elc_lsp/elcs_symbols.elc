@@ -1,6 +1,6 @@
-#module
+#module "./elcs.elc"
 
-// symbol kinds: 12 func, 10 enum, 13 var, 23 struct; 0 when it is not a symbol
+// symbol kinds: 12 func, 10 enum, 13 var, 23 struct, 5 typedef, 14 macro; 0 when it is not one
 static func Symbols::kind(Decl* decl) -> int
 {
     if (decl.kind == DeclKind::Func)
@@ -23,6 +23,16 @@ static func Symbols::kind(Decl* decl) -> int
         return 23;
     }
 
+    if (decl.kind == DeclKind::Alias)
+    {
+        return 5;
+    }
+
+    if (decl.kind == DeclKind::Macro)
+    {
+        return 14;
+    }
+
     return 0;
 }
 
@@ -37,7 +47,7 @@ static func Symbols::name(Decl* decl) -> String
         return decl.name;
     }
 
-    while (i < decl.path_len)
+    while (i < decl.path.length)
     {
         if (i > 0)
         {
@@ -75,7 +85,7 @@ func Symbols::run(Doc* doc) -> Buf
 
     Buf::add(&out, "[");
 
-    while (doc.unit.kind == MaybeKind::Some && i < doc.unit.value.main_len)
+    while (doc.unit.kind == MaybeKind::Just && i < doc.unit.value.main_len)
     {
         Decl*   decl = &doc.unit.value.decls.data[i];
         int     kind = Symbols::kind(decl);

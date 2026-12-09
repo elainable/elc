@@ -1,56 +1,50 @@
-#module
+#module "./elcc_eval.elc"
 
 // replace generic names with args: Ptr<T> with T = int -> Ptr<int>
 // none when a generic name has no arg
-func Type::subst(Type self, Ptr<String> names, int names_len, Ptr<Type> args, int args_len)
+func Type::subst(Type self, Dynarr<String> names, Dynarr<Type> args)
     -> Maybe<Type>
 {
     Type    out = Type {
         .name = self.name,
         .is_ptr = self.is_ptr,
     };
-    int     i = 0;
 
-    while (i < names_len)
+    for (int i = 0; i < names.length; i++)
     {
         if (String::eq(self.name, names.data[i]))
         {
-            if (i >= args_len)
+            if (i >= args.length)
             {
-                return Maybe::none::<Type>();
+                return Maybe::nothing::<Type>();
             }
 
             out = args.data[i];
-            out.is_ptr = out.is_ptr + self.is_ptr;
+            out.is_ptr += self.is_ptr;
 
-            return Maybe::some::<Type>(out);
+            return Maybe::just::<Type>(out);
         }
-
-        i = i + 1;
     }
 
-    i = 0;
-
-    while (i < self.args_len)
+    for (int i = 0; i < self.args.length; i++)
     {
-        Maybe<Type> arg = Type::subst(self.args.data[i], names, names_len, args, args_len);
+        Maybe<Type> arg = Type::subst(self.args.data[i], names, args);
 
-        if (arg.kind == MaybeKind::None)
+        if (arg.kind == MaybeKind::Nothing)
         {
             return arg;
         }
 
-        Mem::Push::<Type>(&out.args, &out.args_len, arg.value);
-        i = i + 1;
+        Dynarr::push::<Type>(&out.args, arg.value);
     }
 
-    return Maybe::some::<Type>(out);
+    return Maybe::just::<Type>(out);
 }
 
 // none when the type uses a generic name: T, Ptr<T>
-func Type::erase(Type self, Ptr<String> names, int names_len) -> Maybe<Type>
+func Type::erase(Type self, Dynarr<String> names) -> Maybe<Type>
 {
-    return Type::subst(self, names, names_len, Ptr<Type> {}, 0);
+    return Type::subst(self, names, Dynarr<Type> {});
 }
 
 // fill in the generics of the current func from self.args;
@@ -59,5 +53,5 @@ func Eval::resolve(Eval* self, Type type) -> Maybe<Type>
 {
     Decl* func = self.current;
 
-    return Type::subst(type, func.generics, func.generics_len, self.args, self.args_len);
+    return Type::subst(type, func.generics, self.args);
 }

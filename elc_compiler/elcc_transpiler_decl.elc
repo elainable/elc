@@ -1,4 +1,4 @@
-#module
+#module "./elcc_transpiler.elc"
 
 // #include <stdio.h> once, however many files include it
 static func Transpiler::include(Transpiler* self, Decl* decl)
@@ -8,21 +8,61 @@ static func Transpiler::include(Transpiler* self, Decl* decl)
         return;
     }
 
-    Mem::Push::<String>(&self.done, &self.done_len, decl.name);
+    Dynarr::push::<String>(&self.done, decl.name);
     Buf::add(&self.includes, "#include ");
     Buf::add_str(&self.includes, decl.name);
     Buf::add(&self.includes, "\n");
 }
 
+// #define NAME(a, b) text, with the includes so it can come before one
+static func Transpiler::macro(Transpiler* self, Decl* decl)
+{
+    int i = 0;
+
+    Buf::add(&self.includes, "#define ");
+    Buf::add_str(&self.includes, decl.name);
+
+    if (decl.has_params)
+    {
+        Buf::add(&self.includes, "(");
+
+        while (i < decl.names.length)
+        {
+            if (i > 0)
+            {
+                Buf::add(&self.includes, ", ");
+            }
+
+            Buf::add_str(&self.includes, decl.names.data[i]);
+            i++;
+        }
+
+        if (decl.is_variadic && i > 0)
+        {
+            Buf::add(&self.includes, ", ");
+        }
+
+        if (decl.is_variadic)
+        {
+            Buf::add(&self.includes, "...");
+        }
+
+        Buf::add(&self.includes, ")");
+    }
+
+    Buf::add_str(&self.includes, decl.code);
+    Buf::add(&self.includes, "\n");
+}
+
 static func Transpiler::decl(Transpiler* self, Decl* decl)
 {
-    // C decls are in the header already
-    if (decl.is_c)
+    // other units' decls are in their headers
+    if (self.unit != 0 && decl.unit != self.unit)
     {
         return;
     }
 
-    if (decl.kind == DeclKind::Include && decl.path_len == 0 && String::starts(decl.name, "<"))
+    if (decl.kind == DeclKind::Include && decl.path.length == 0 && String::starts(decl.name, String::from_c_string("<")))
     {
         Transpiler::include(self, decl);
     }
@@ -30,7 +70,7 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
     {
         Transpiler::enum_decl(self, decl);
     }
-    else if (decl.kind == DeclKind::Struct && decl.generics_len == 0)
+    else if (decl.kind == DeclKind::Struct && decl.generics.length == 0)
     {
         Type type = Type {
             .name = decl.name,
@@ -38,9 +78,13 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
 
         Transpiler::ensure(self, type);
     }
-    else if (decl.kind == DeclKind::Func && decl.generics_len == 0)
+    else if (decl.kind == DeclKind::Func && decl.generics.length == 0)
     {
-        Transpiler::func(self, decl, Ptr<Type> {}, 0);
+        Transpiler::func(self, decl, Dynarr<Type> {});
+    }
+    else if (decl.kind == DeclKind::Macro)
+    {
+        Transpiler::macro(self, decl);
     }
     else if (decl.kind == DeclKind::Inline)
     {

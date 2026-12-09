@@ -1,0 +1,46 @@
+#header "elcl_result.h"
+#include elcl::{Maybe}
+
+enum ResultKind
+{
+    Success,
+    Fail,
+}
+
+struct Result<T, E>
+{
+    ResultKind  kind;
+    union
+    {
+        T value;
+        E error;
+    };
+}
+
+func Result::success<T, E>(T value) -> Result<T, E>
+{
+    return Result<T, E> {
+        .kind = ResultKind::Success,
+        .value = value,
+    };
+}
+
+func Result::fail<T, E>(E error) -> Result<T, E>
+{
+    return Result<T, E> {
+        .kind = ResultKind::Fail,
+        .error = error,
+    };
+}
+
+func Result::unwrap<T, E>(Result<T, E> self) -> Maybe<T>
+{
+    if (self.kind == ResultKind::Success)
+    {
+        return Maybe::just::<T>(self.value);
+    }
+    else
+    {
+        return Maybe::nothing::<T>();
+    }
+}

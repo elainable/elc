@@ -1,31 +1,54 @@
-#module
+#module "./elcc_parser.elc"
 
-// int, T*, Ptr<T>
+// a word of a C number type: unsigned long, long long
+static func Parser::is_number_word(String word) -> int
+{
+    return String::is(word, "unsigned") || String::is(word, "signed") || String::is(word, "short")
+        || String::is(word, "long") || String::is(word, "int") || String::is(word, "char")
+        || String::is(word, "float") || String::is(word, "double");
+}
+
+// int, T*, Ptr<T>, and C's unsigned long or struct tm
 func Parser::type(Parser* self) -> Type
 {
-    Type type = Type {
+    c_string    start = self.token.text.data;
+    Type        type = Type {
         .name = Parser::ident(self),
     };
+
+    if (String::is(type.name, "struct") || String::is(type.name, "union") || String::is(type.name, "enum"))
+    {
+        Parser::ident(self);
+        type.name = Parser::span(self, start);
+    }
+
+    int numeric = Parser::is_number_word(type.name);
+
+    while (numeric && self.token.kind == TokenKind::Ident && Parser::is_number_word(self.token.text))
+    {
+        Parser::advance(self);
+        type.name = Parser::span(self, start);
+    }
 
     if (Parser::eat(self, "<"))
     {
         while (Parser::until(self, ">"))
         {
-            Mem::Push::<Type>(&type.args, &type.args_len, Parser::type(self));
+            Dynarr::push::<Type>(&type.args, Parser::type(self));
             Parser::eat(self, ",");
         }
     }
 
     while (Parser::eat(self, "*"))
     {
-        type.is_ptr = type.is_ptr + 1;
+        type.is_ptr++;
     }
 
     return type;
 }
 
 // <T, U>
-func Parser::names(Parser* self, Ptr<String>* list, int* len)
+func Parser::names(Parser* self, Dynarr<String>* list)
 {
     if (!Parser::eat(self, "<"))
     {
@@ -34,7 +57,7 @@ func Parser::names(Parser* self, Ptr<String>* list, int* len)
 
     while (Parser::until(self, ">"))
     {
-        Mem::Push::<String>(list, len, Parser::ident(self));
+        Dynarr::push::<String>(list, Parser::ident(self));
         Parser::eat(self, ",");
     }
 }

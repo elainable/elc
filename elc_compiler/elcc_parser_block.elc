@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 func Parser::block(Parser* self) -> Expr
 {
@@ -11,7 +11,7 @@ func Parser::block(Parser* self) -> Expr
 
     while (Parser::until(self, "}"))
     {
-        Mem::Push::<Stat>(&expr.stats, &expr.stats_len, Parser::stat(self));
+        Dynarr::push::<Stat>(&expr.stats, Parser::stat(self));
     }
 
     return expr;

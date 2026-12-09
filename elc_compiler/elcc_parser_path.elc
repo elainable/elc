@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 // a::b, Mem::Alloc::<T>
 static func Parser::path(Parser* self) -> Expr
@@ -8,19 +8,19 @@ static func Parser::path(Parser* self) -> Expr
         .line = self.token.line,
     };
 
-    Mem::Push::<String>(&expr.path, &expr.path_len, Parser::ident(self));
+    Dynarr::push::<String>(&expr.path, Parser::ident(self));
 
     while (Parser::eat(self, "::"))
     {
         if (!Parser::eat(self, "<"))
         {
-            Mem::Push::<String>(&expr.path, &expr.path_len, Parser::ident(self));
+            Dynarr::push::<String>(&expr.path, Parser::ident(self));
             continue;
         }
 
         while (Parser::until(self, ">"))
         {
-            Mem::Push::<Type>(&expr.types, &expr.types_len, Parser::type(self));
+            Dynarr::push::<Type>(&expr.types, Parser::type(self));
             Parser::eat(self, ",");
         }
     }

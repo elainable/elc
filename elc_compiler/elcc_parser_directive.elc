@@ -1,6 +1,6 @@
-#module
+#module "./elcc_parser.elc"
 
-// #header, #module, #include, #inline
+// #header, #module, #include, #inline, #define
 static func Parser::directive(Parser* self, Decl decl) -> Decl
 {
     if (Parser::eat(self, "header"))
@@ -10,7 +10,13 @@ static func Parser::directive(Parser* self, Decl decl) -> Decl
     }
     else if (Parser::eat(self, "module"))
     {
+        // #module "./elcc_parser.elc": part of the unit of that #header file
         decl.kind = DeclKind::Module;
+
+        if (self.token.kind == TokenKind::StringLit)
+        {
+            decl.name = Parser::advance(self).text;
+        }
     }
     else if (Parser::eat(self, "include"))
     {
@@ -26,6 +32,10 @@ static func Parser::directive(Parser* self, Decl decl) -> Decl
         }
 
         decl.code = Parser::inline_c(self).text;
+    }
+    else if (Parser::eat(self, "define"))
+    {
+        decl = Parser::define(self, decl);
     }
     else
     {
@@ -49,7 +59,7 @@ static func Parser::include(Parser* self, Decl decl) -> Decl
 
     if (Parser::is(self, "<"))
     {
-        char* start = self.token.text.data;
+        c_string start = self.token.text.data;
 
         while (Parser::until(self, ">"))
         {
@@ -62,22 +72,57 @@ static func Parser::include(Parser* self, Decl decl) -> Decl
         return decl;
     }
 
-    Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
+    Dynarr::push::<String>(&decl.path, Parser::ident(self));
 
     while (Parser::eat(self, "::"))
     {
         if (!Parser::eat(self, "{"))
         {
-            Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
+            Dynarr::push::<String>(&decl.path, Parser::ident(self));
             continue;
         }
 
         while (Parser::until(self, "}"))
         {
-            Mem::Push::<String>(&decl.names, &decl.names_len, Parser::ident(self));
+            Dynarr::push::<String>(&decl.names, Parser::ident(self));
             Parser::eat(self, ",");
         }
     }
+
+    return decl;
+}
+
+// #define NAME text or #define NAME(a, b, ...) text; the text is C, up to the end of the line
+static func Parser::define(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Macro;
+    decl.name = Parser::ident(self);
+
+    // NAME(a) takes params, NAME (a) is text
+    if (Parser::is(self, "(") && self.token.text.data == decl.name.data + decl.name.len)
+    {
+        decl.has_params = 1;
+        Parser::advance(self);
+
+        while (Parser::until(self, ")"))
+        {
+            if (Parser::eat(self, "."))
+            {
+                Parser::expect(self, ".");
+                Parser::expect(self, ".");
+                decl.is_variadic = 1;
+            }
+            else
+            {
+                Dynarr::push::<String>(&decl.names, Parser::ident(self));
+            }
+
+            Parser::eat(self, ",");
+        }
+    }
+
+    decl.code = Lexer::rest(&self.lexer, self.last);
+    self.token = Lexer::next(&self.lexer);
 
     return decl;
 }

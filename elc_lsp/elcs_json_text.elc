@@ -1,4 +1,5 @@
-#module
+#module "./elcs.elc"
+#include <stdlib.h>
 
 // decode a raw JSON string "a\nb" into new text
 func Json::text(String raw) -> char*

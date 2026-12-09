@@ -1,5 +1,54 @@
-#module
+#module "./elcc_transpiler.elc"
 #include "./elcc_transpiler_enum.elc"
+
+// a struct of another unit is in its header already
+static func Transpiler::is_outside(Transpiler* self, Type type) -> int
+{
+    int index = Eval::find(&self.eval, DeclKind::Struct, type.name);
+
+    return self.unit != 0 && index >= 0 && type.args.length == 0
+        && self.eval.decls.data[index].unit != self.unit;
+}
+
+// Ptr<Decl> may be written by many units: #ifndef ELC_<kind>_Ptr_Decl
+static func Transpiler::open_guard(Buf* out, Type type, c_string kind, String name)
+{
+    if (type.args.length == 0)
+    {
+        return;
+    }
+
+    Buf::add(out, "#ifndef ELC_");
+    Buf::add(out, kind);
+    Buf::add(out, "_");
+    Buf::add_str(out, name);
+    Buf::add(out, "\n#define ELC_");
+    Buf::add(out, kind);
+    Buf::add(out, "_");
+    Buf::add_str(out, name);
+    Buf::add(out, "\n");
+}
+
+static func Transpiler::close_guard(Buf* out, Type type)
+{
+    if (type.args.length > 0)
+    {
+        Buf::add(out, "#endif\n");
+    }
+}
+
+// "struct " or "union "
+static func Transpiler::tag(Transpiler* self, Type type) -> c_string
+{
+    int index = Eval::find(&self.eval, DeclKind::Struct, type.name);
+
+    if (index >= 0 && self.eval.decls.data[index].is_union)
+    {
+        return "union ";
+    }
+
+    return "struct ";
+}
 
 // write the typedef once; the body is written later
 func Transpiler::declare(Transpiler* self, Type type)
@@ -8,18 +57,21 @@ func Transpiler::declare(Transpiler* self, Type type)
 
     Type::mangle(type, &name);
 
-    if (has_name(self.typedefs, self.typedefs_len, Buf::text(name)))
+    if (has_name(self.typedefs, Buf::text(name)) || Transpiler::is_outside(self, type))
     {
         return;
     }
 
-    Mem::Push::<String>(&self.typedefs, &self.typedefs_len, Buf::text(name));
-    Mem::Push::<Type>(&self.pending, &self.pending_len, type);
-    Buf::add(&self.types, "typedef struct ");
+    Dynarr::push::<String>(&self.typedefs, Buf::text(name));
+    Dynarr::push::<Type>(&self.pending, type);
+    Transpiler::open_guard(&self.types, type, "TYPEDEF", Buf::text(name));
+    Buf::add(&self.types, "typedef ");
+    Buf::add(&self.types, Transpiler::tag(self, type));
     Buf::add_str(&self.types, Buf::text(name));
     Buf::add(&self.types, " ");
     Buf::add_str(&self.types, Buf::text(name));
     Buf::add(&self.types, ";\n");
+    Transpiler::close_guard(&self.types, type);
 }
 
 // write a struct body once, after the structs its fields hold by value
@@ -29,32 +81,32 @@ func Transpiler::ensure(Transpiler* self, Type type)
     Buf     body = Buf {};
     Buf*    out = self.out;
     int     index = Eval::find(&self.eval, DeclKind::Struct, type.name);
-    int     i = 0;
 
     Type::mangle(type, &name);
 
-    if (index < 0 || Transpiler::is_done(self, Buf::text(name)))
+    if (index < 0 || Transpiler::is_done(self, Buf::text(name)) || Transpiler::is_outside(self, type))
     {
         return;
     }
 
     Transpiler::declare(self, type);
-    Mem::Push::<String>(&self.done, &self.done_len, Buf::text(name));
+    Dynarr::push::<String>(&self.done, Buf::text(name));
 
     Decl* decl = &self.eval.decls.data[index];
 
     self.out = &body;
-    Buf::add(&body, "struct ");
+    Transpiler::open_guard(&body, type, "STRUCT", Buf::text(name));
+    Buf::add(&body, Transpiler::tag(self, type));
     Buf::add_str(&body, Buf::text(name));
     Buf::add(&body, "\n{\n");
 
-    while (i < decl.fields_len)
+    for (int i = 0; i < decl.fields.length; i++)
     {
         Field       field = decl.fields.data[i];
         Maybe<Type> field_type = Type::subst(
             field.type,
-            decl.generics, decl.generics_len,
-            type.args, type.args_len
+            decl.generics,
+            type.args
         );
 
         Buf::add(&body, "    ");
@@ -62,10 +114,11 @@ func Transpiler::ensure(Transpiler* self, Type type)
         Buf::add(&body, " ");
         Buf::add_str(&body, field.name);
         Buf::add(&body, ";\n");
-        i = i + 1;
     }
 
-    Buf::add(&body, "};\n\n");
+    Buf::add(&body, "};\n");
+    Transpiler::close_guard(&body, type);
+    Buf::add(&body, "\n");
     self.out = out;
     Buf::add_str(&self.structs, Buf::text(body));
 }

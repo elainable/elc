@@ -8,10 +8,10 @@ endif
 syntax include @elcC syntax/c.vim
 unlet! b:current_syntax
 
-syntax keyword elcKeyword     func struct enum static return if else while for break continue yield
+syntax keyword elcKeyword     func struct union enum typedef static return if else while for switch case default break continue
 syntax keyword elcType        int char long float double void
 syntax keyword elcBool        true false
-syntax match   elcDirective   "#\s*\(header\|module\|include\|inline\)\>"
+syntax match   elcDirective   "#\s*\(header\|module\|include\|inline\|define\)\>"
 syntax region  elcAttr        start="\[\[" end="\]\]" contains=elcString,elcPath
 
 

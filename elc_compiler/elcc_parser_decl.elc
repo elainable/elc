@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 func Parser::decl(Parser* self) -> Decl
 {
@@ -13,13 +13,21 @@ func Parser::decl(Parser* self) -> Decl
 
     while (Parser::is(self, "["))
     {
-        Mem::Push::<Attr>(&decl.attrs, &decl.attrs_len, Parser::attr(self));
+        Dynarr::push::<Attr>(&decl.attrs, Parser::attr(self));
     }
 
     decl.is_static = Parser::eat(self, "static");
 
     if (Parser::eat(self, "struct"))
     {
+        return Parser::struct_decl(self, decl);
+    }
+
+    // a union is a struct whose fields share one place
+    if (Parser::eat(self, "union"))
+    {
+        decl.is_union = 1;
+
         return Parser::struct_decl(self, decl);
     }
 
@@ -31,6 +39,11 @@ func Parser::decl(Parser* self) -> Decl
     if (Parser::eat(self, "func"))
     {
         return Parser::func(self, decl);
+    }
+
+    if (Parser::eat(self, "typedef"))
+    {
+        return Parser::typedef_decl(self, decl);
     }
 
     Parser::fail(self, "a declaration");
@@ -55,14 +68,109 @@ static func Parser::struct_decl(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Struct;
     decl.name = Parser::ident(self);
-    Parser::names(self, &decl.generics, &decl.generics_len);
+    Parser::names(self, &decl.generics);
     Parser::expect(self, "{");
 
     while (Parser::until(self, "}"))
     {
-        Mem::Push::<Field>(&decl.fields, &decl.fields_len, Parser::field(self));
+        if (Parser::is_inner(*self))
+        {
+            Dynarr::push::<Field>(&decl.fields, Parser::inner(self, &decl));
+        }
+        else
+        {
+            Dynarr::push::<Field>(&decl.fields, Parser::field(self));
+        }
+
         Parser::expect(self, ";");
     }
+
+    return decl;
+}
+
+// union { or struct { inside a struct
+static func Parser::is_inner(Parser self) -> int
+{
+    if (!Parser::is(&self, "union") && !Parser::is(&self, "struct"))
+    {
+        return 0;
+    }
+
+    Parser::advance(&self);
+
+    return Parser::is(&self, "{");
+}
+
+// union { T ok; E err; } value; in struct Result<T, E>: a decl Result_value<T, E> of its own,
+// and the field `Result_value<T, E> value`. Without a name the field is anon_1 (its place):
+// r.ok is r.anon_1.ok in C, as C99 has no nameless unions
+static func Parser::inner(Parser* self, Decl* owner) -> Field
+{
+    Decl    inner = Decl {
+        .kind = DeclKind::Struct,
+        .line = self.token.line,
+        .is_union = Parser::is(self, "union"),
+        .generics = owner.generics,
+    };
+    Buf name = Buf {};
+
+    Parser::advance(self);
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        Dynarr::push::<Field>(&inner.fields, Parser::field(self));
+        Parser::expect(self, ";");
+    }
+
+    Field field = Field {
+        .line = self.token.line,
+    };
+
+    if (Parser::is(self, ";"))
+    {
+        Buf anon = Buf {};
+
+        Buf::add(&anon, "anon_");
+        Buf::add_int(&anon, owner.fields.length);
+        field.name = Buf::text(anon);
+        field.is_anon = 1;
+    }
+    else
+    {
+        field.name = Parser::ident(self);
+    }
+
+    Buf::add_str(&name, owner.name);
+    Buf::add(&name, "_");
+    Buf::add_str(&name, field.name);
+    inner.name = Buf::text(name);
+    field.type = Type {
+        .name = inner.name,
+    };
+
+    for (int i = 0; i < owner.generics.length; i++)
+    {
+        Type arg = Type {
+            .name = owner.generics.data[i],
+        };
+
+        Dynarr::push::<Type>(&field.type.args, arg);
+    }
+
+    Dynarr::push::<Decl>(&self.inner, inner);
+
+    return field;
+}
+
+// typedef Ptr<Decl> Decls; typedef Ptr<T> List<T>;
+static func Parser::typedef_decl(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Alias;
+    decl.type = Mem::Box::<Type>(Parser::type(self));
+    decl.name = Parser::ident(self);
+    Parser::names(self, &decl.generics);
+    Parser::expect(self, ";");
 
     return decl;
 }
@@ -75,7 +183,7 @@ static func Parser::enum_decl(Parser* self, Decl decl) -> Decl
 
     while (Parser::until(self, "}"))
     {
-        Mem::Push::<String>(&decl.names, &decl.names_len, Parser::ident(self));
+        Dynarr::push::<String>(&decl.names, Parser::ident(self));
         Parser::eat(self, ",");
     }
 

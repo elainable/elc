@@ -1,9 +1,8 @@
-#module
+#module "./elcc_ast.elc"
 
 struct Type
 {
-    String      name;
-    Ptr<Type>   args;
-    int         args_len;
-    int         is_ptr;
+    String          name;
+    Dynarr<Type>    args;
+    int             is_ptr;
 }

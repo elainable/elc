@@ -1,4 +1,5 @@
-#module
+#module "./elcs.elc"
+#include <ctype.h>
 
 func Text::is_word(char c) -> int
 inline {

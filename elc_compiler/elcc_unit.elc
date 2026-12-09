@@ -1,33 +1,44 @@
 #header "elcc_unit.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf, File, Path}
+#include <stdlib.h>
+#include elcl::{C, Ptr, String, Mem, Maybe, Buf, File, Path, Dynarr}
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit_text.elc"
 #include "./elcc_unit_load.elc"
 #include "./elcc_unit_include.elc"
-#include "./elcc_unit_module.elc"
-#include "./elcc_c.elc"
+#include "./elcc_unit_deps.elc"
+
+// a #header file and the #modules it includes become one C file; from uses to
+struct Use
+{
+    c_string    from;
+    c_string    to;
+}
 
 // a file with everything it includes; its own decls come first
 struct Unit
 {
-    Ptr<Decl>   decls;
-    int         decls_len;
-    int         main_len;
-    Ptr<Diag>   diags;
-    int         diags_len;
-    Ptr<char*>  seen;
-    int         seen_len;
-    Ptr<char*>  texts;
-    int         texts_len;
-    char*       lib;
-    int         parsed;
+    Dynarr<Decl>        decls;
+    Names               names;
+    int                 main_len;
+    Dynarr<Diag>        diags;
+    Dynarr<c_string>    seen;
+    Dynarr<c_string>    texts;
+
+    // the #header each seen file is part of, and the one being loaded
+    Dynarr<c_string>    units;
+    c_string            unit;
+
+    // which #header includes which
+    Dynarr<Use>         uses;
+    c_string            lib;
+    int                 parsed;
 }
 
 // $ELCL_PATH, else elc_library next to the file's folder
-static func Unit::lib(char* path) -> char*
+static func Unit::lib(c_string path) -> c_string
 {
-    char*   env = inline {
+    c_string    env = inline {
         getenv("ELCL_PATH");
     };
     Buf     lib = Buf {};
@@ -44,54 +55,43 @@ static func Unit::lib(char* path) -> char*
 }
 
 // the text a file was loaded from, so diag spans point into it; 0 when not loaded
-func Unit::text(Unit* self, char* path) -> char*
+func Unit::text(Unit* self, c_string path) -> c_string
 {
-    char*   real = Path::real(path);
-    int     i = 0;
+    c_string real = Path::real(path);
 
-    while (i < self.seen_len)
+    for (int i = 0; i < self.seen.length; i++)
     {
         if (Path::same(self.seen.data[i], real))
         {
             return self.texts.data[i];
         }
-
-        i = i + 1;
     }
 
     return 0;
 }
 
 // parse a file with its includes, then typecheck all of them
-func Unit::check(char* path, char* text) -> Unit
+func Unit::check(c_string path, c_string text) -> Unit
 {
     Unit unit = Unit {
         .lib = Unit::lib(path),
     };
 
     Unit::load(&unit, path, text, 1);
-
-    if (unit.parsed && Unit::is_module(&unit))
-    {
-        // without a file above it that is not a #module, it has no types to check against
-        if (!Unit::parents(&unit, path))
-        {
-            Unit::orphan(&unit, path);
-        }
-    }
+    unit.names = Names::new(unit.decls);
 
     // a parse error in any file: the type errors after it would only be its result
-    if (unit.diags_len > 0)
+    if (unit.diags.length > 0)
     {
         return unit;
     }
 
-    // every file is checked, so errors in #modules are found too
-    Eval eval = Eval::new(unit.decls, unit.decls_len, unit.decls_len);
+    // every file is checked, so errors in its includes are found too
+    Eval eval = Eval::new(unit.decls, unit.decls.length, unit.names);
 
     Eval::run(&eval);
     unit.diags = eval.diags;
-    unit.diags_len = eval.diags_len;
+    unit.diags.length = eval.diags.length;
 
     return unit;
 }

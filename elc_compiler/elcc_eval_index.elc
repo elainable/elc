@@ -1,17 +1,17 @@
-#module
+#module "./elcc_eval.elc"
 
 // a[i]
 static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> type = Eval::expr(self, expr.lhs.data);
+    Maybe<Type> type = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
     Maybe<Type> at = Eval::expr(self, expr.rhs.data);
 
-    if (at.kind == MaybeKind::Some && !Type::is_number(at.value))
+    if (at.kind == MaybeKind::Just && !Type::is_number(at.value))
     {
         Eval::error(self, expr.line, expr.rhs.data.span, "index is not a number", at.value.name);
     }
 
-    if (type.kind == MaybeKind::None)
+    if (type.kind == MaybeKind::Nothing)
     {
         return type;
     }
@@ -20,10 +20,10 @@ static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
     {
         Eval::error(self, expr.line, expr.lhs.data.span, "cannot index", type.value.name);
 
-        return Maybe::none::<Type>();
+        return Maybe::nothing::<Type>();
     }
 
-    type.value.is_ptr = type.value.is_ptr - 1;
+    type.value.is_ptr--;
 
     return type;
 }

@@ -1,39 +1,39 @@
-#module
+#module "./elcc_eval.elc"
 #include "./elcc_eval_name.elc"
 
 // index of a struct or enum decl, or -1
 func Eval::find(Eval* self, DeclKind kind, String name) -> int
 {
-    int i = 0;
+    int i = Names::first(self.names, name);
 
-    while (i < self.decls_len)
+    while (i >= 0)
     {
         if (self.decls.data[i].kind == kind && String::eq(self.decls.data[i].name, name))
         {
             return i;
         }
 
-        i = i + 1;
+        i = Names::after(self.names, i);
     }
 
     return -1;
 }
 
 // index of a func decl like Vector3::add, or -1
-func Eval::find_func(Eval* self, Ptr<String> path, int path_len) -> int
+func Eval::find_func(Eval* self, Dynarr<String> path) -> int
 {
-    int i = 0;
+    int i = Names::first(self.names, path.data[path.length - 1]);
 
-    while (i < self.decls_len)
+    while (i >= 0)
     {
         Decl* decl = &self.decls.data[i];
 
-        if (decl.kind == DeclKind::Func && same_path(decl.path, decl.path_len, path, path_len))
+        if (decl.kind == DeclKind::Func && same_path(decl.path, path))
         {
             return i;
         }
 
-        i = i + 1;
+        i = Names::after(self.names, i);
     }
 
     return -1;
@@ -51,5 +51,5 @@ func Eval::is_enum_member(Eval* self, String name, String member) -> int
 
     Decl* decl = &self.decls.data[index];
 
-    return has_name(decl.names, decl.names_len, member);
+    return has_name(decl.names, member);
 }

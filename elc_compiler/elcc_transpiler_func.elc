@@ -1,19 +1,24 @@
-#module
+#module "./elcc_transpiler.elc"
 #include "./elcc_transpiler_signature.elc"
 #include "./elcc_transpiler_request.elc"
 
 // write a func; args fill in its generics
-func Transpiler::func(Transpiler* self, Decl* decl, Ptr<Type> args, int args_len)
+func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
 {
-    Eval*   eval = &self.eval;
-    int     i = 0;
+    Eval* eval = &self.eval;
 
     eval.current = decl;
     eval.args = args;
-    eval.args_len = args_len;
-    eval.vars_len = 0;
+    eval.args.length = args.length;
+    eval.vars.length = 0;
 
     self.out = &self.protos;
+
+    if (decl.is_static || args.length > 0)
+    {
+        self.out = &self.locals;
+    }
+
     Transpiler::signature(self, decl);
     Buf::add(self.out, ";\n");
 
@@ -21,12 +26,11 @@ func Transpiler::func(Transpiler* self, Decl* decl, Ptr<Type> args, int args_len
     Transpiler::signature(self, decl);
     Buf::add(self.out, "\n");
 
-    while (i < decl.fields_len)
+    for (int i = 0; i < decl.fields.length; i++)
     {
         Maybe<Type> type = Eval::resolve(eval, decl.fields.data[i].type);
 
         Eval::push_var(eval, type, decl.fields.data[i].name, decl.fields.data[i].line);
-        i = i + 1;
     }
 
     if (decl.body.data.kind == ExprKind::Inline)

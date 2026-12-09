@@ -1,23 +1,23 @@
-#module
+#module "./elcc_parser.elc"
 
 // func DynArray<T>::new(int a) -> DynArray<T> { ... }
 static func Parser::func(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Func;
-    Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
-    Parser::names(self, &decl.generics, &decl.generics_len);
+    Dynarr::push::<String>(&decl.path, Parser::ident(self));
+    Parser::names(self, &decl.generics);
 
     while (Parser::eat(self, "::"))
     {
-        Mem::Push::<String>(&decl.path, &decl.path_len, Parser::ident(self));
-        Parser::names(self, &decl.generics, &decl.generics_len);
+        Dynarr::push::<String>(&decl.path, Parser::ident(self));
+        Parser::names(self, &decl.generics);
     }
 
     Parser::expect(self, "(");
 
     while (Parser::until(self, ")"))
     {
-        Mem::Push::<Field>(&decl.fields, &decl.fields_len, Parser::field(self));
+        Dynarr::push::<Field>(&decl.fields, Parser::field(self));
         Parser::eat(self, ",");
     }
 

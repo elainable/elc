@@ -1,7 +1,22 @@
-#module
+#module "./elcs.elc"
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
 
 // #include "./ -> the .elc files next to this one, each after prefix
 func Complete::files(Doc* doc, char* prefix, Buf* out)
+{
+    Complete::some_files(doc, prefix, "", 0, out);
+}
+
+// #module "./ -> only the #header files next to this one
+func Complete::headers(Doc* doc, char* prefix, Buf* out)
+{
+    Complete::some_files(doc, prefix, "", 1, out);
+}
+
+// each file name between prefix and suffix: "./x.elc"
+static func Complete::some_files(Doc* doc, char* prefix, char* suffix, int headers, Buf* out)
 {
     char*   dir = Path::dir(doc.path);
     char*   self_name = Path::base(doc.path);
@@ -21,8 +36,16 @@ func Complete::files(Doc* doc, char* prefix, Buf* out)
 
         Buf::add(&label, prefix);
         Buf::add(&label, name);
+        Buf::add(&label, suffix);
 
-        if (!Path::same(name, self_name))
+        char* text = 0;
+
+        if (headers)
+        {
+            text = File::read(entry);
+        }
+
+        if (!Path::same(name, self_name) && (!headers || (text != 0 && String::starts(String::from_c_string(text), String::from_c_string("#header")))))
         {
             Complete::item(out, Buf::text(label), 17);
         }
@@ -31,7 +54,7 @@ func Complete::files(Doc* doc, char* prefix, Buf* out)
     }
 }
 
-// elcl_ptr.elc -> Ptr; sub-modules like elcl_buf_json.elc give 0
+// elcl_ptr.elc -> Ptr; parts like elcl_buf_json.elc give 0
 func Complete::lib_name(char* file) -> char*
 inline {
     size_t len = strlen(file);
@@ -55,7 +78,8 @@ inline {
 }
 
 // #include elcl::{ -> Ptr, String, ...
-func Complete::libs(Doc* doc, Buf* out)
+// each library name between open and close: {Ptr}
+func Complete::libs(Doc* doc, char* open, char* close, Buf* out)
 {
     char*   lib = Unit::lib(doc.path);
     int     i = 0;
@@ -73,7 +97,12 @@ func Complete::libs(Doc* doc, Buf* out)
 
         if (name != 0)
         {
-            Complete::item(out, String::from(name), 9);
+            Buf label = Buf {};
+
+            Buf::add(&label, open);
+            Buf::add(&label, name);
+            Buf::add(&label, close);
+            Complete::item(out, Buf::text(label), 9);
         }
 
         i = i + 1;

@@ -1,9 +1,9 @@
-#module
+#module "./elcc_eval.elc"
 
-// returns the yielded type for yield, else void
+// the type of an expression statement, else void
 func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
 {
-    if (stat.kind == StatKind::Expr || stat.kind == StatKind::Yield)
+    if (stat.kind == StatKind::Expr)
     {
         return Eval::expr(self, stat.expr.data);
     }
@@ -12,7 +12,15 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     {
         Eval::var(self, stat.decl.data);
     }
-    else if (stat.kind == StatKind::If || stat.kind == StatKind::While)
+    else if (stat.kind == StatKind::For)
+    {
+        Eval::for_stat(self, stat);
+    }
+    else if (stat.kind == StatKind::Case)
+    {
+        Eval::expr(self, stat.expr.data);
+    }
+    else if (stat.kind == StatKind::If || stat.kind == StatKind::While || stat.kind == StatKind::Switch)
     {
         Eval::expr(self, stat.expr.data);
         Eval::block(self, stat.body.data);
@@ -27,13 +35,37 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
         Eval::ret(self, stat);
     }
 
-    return Maybe::some::<Type>(Type::named("void"));
+    return Maybe::just::<Type>(Type::named("void"));
+}
+
+// the variable of for (int i = 0; ...) ends with the loop
+static func Eval::for_stat(Eval* self, Stat* stat)
+{
+    int vars_len = self.vars.length;
+
+    if (stat.init.data != 0)
+    {
+        Eval::stat(self, stat.init.data);
+    }
+
+    if (stat.expr.data != 0)
+    {
+        Eval::expr(self, stat.expr.data);
+    }
+
+    if (stat.step.data != 0)
+    {
+        Eval::expr(self, stat.step.data);
+    }
+
+    Eval::block(self, stat.body.data);
+    self.vars.length = vars_len;
 }
 
 static func Eval::ret(Eval* self, Stat* stat)
 {
-    Maybe<Type> want = Maybe::some::<Type>(Type::named("void"));
-    Maybe<Type> got = Maybe::some::<Type>(Type::named("void"));
+    Maybe<Type> want = Maybe::just::<Type>(Type::named("void"));
+    Maybe<Type> got = Maybe::just::<Type>(Type::named("void"));
     String      span = String {};
 
     if (self.current.type.data != 0)

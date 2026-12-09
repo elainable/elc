@@ -1,7 +1,7 @@
-#module
+#module "./elcc_eval.elc"
 
 // span is the source text the error is about
-func Eval::error(Eval* self, int line, String span, char* msg, String name)
+func Eval::error(Eval* self, int line, String span, c_string msg, String name)
 {
     Diag diag = Diag {
         .file = self.file,
@@ -11,7 +11,7 @@ func Eval::error(Eval* self, int line, String span, char* msg, String name)
         .name = name,
     };
 
-    Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+    Dynarr::push::<Diag>(&self.diags, diag);
 }
 
 func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
@@ -26,19 +26,33 @@ func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
         .other = Type::text(got),
     };
 
-    Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+    Dynarr::push::<Diag>(&self.diags, diag);
 }
 
-// report only when both types are known and differ; C typedefs are their types
+// a type elc knows: built in, a struct or an enum
+static func Eval::is_known(Eval* self, Type type) -> int
+{
+    return is_number(type.name) || String::is(type.name, "void")
+        || Eval::find(self, DeclKind::Struct, type.name) >= 0
+        || Eval::find(self, DeclKind::Enum, type.name) >= 0;
+}
+
+// report only when both types are known and differ; typedefs are their types
 func Eval::check(Eval* self, int line, String span, Maybe<Type> want, Maybe<Type> got)
 {
-    if (want.kind == MaybeKind::None || got.kind == MaybeKind::None)
+    if (want.kind == MaybeKind::Nothing || got.kind == MaybeKind::Nothing)
     {
         return;
     }
 
     want = Eval::unalias_maybe(self, want);
     got = Eval::unalias_maybe(self, got);
+
+    // a type from a C header is not known, like size_t: C checks it
+    if (self.has_c && (!Eval::is_known(self, want.value) || !Eval::is_known(self, got.value)))
+    {
+        return;
+    }
 
     if (!Type::same(want.value, got.value))
     {

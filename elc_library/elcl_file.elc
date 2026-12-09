@@ -1,4 +1,6 @@
 #header "elcl_file.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include elcl::{String}
 
 // whole file, or 0 if it can't be read

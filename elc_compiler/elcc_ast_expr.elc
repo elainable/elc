@@ -1,4 +1,4 @@
-#module
+#module "./elcc_ast.elc"
 
 enum ExprKind
 {
@@ -18,6 +18,8 @@ enum ExprKind
     StructLit,
     Block,
     Inline,
+    Cond,
+    Postfix,
 }
 
 struct FieldInit
@@ -28,38 +30,36 @@ struct FieldInit
 
 struct Expr
 {
-    ExprKind    kind;
-    int         line;
+    ExprKind            kind;
+    int                 line;
 
     // the source text of the whole expression, for errors
-    String      span;
+    String              span;
 
-    // Ident, literals, Member name, Inline code, Unary/Binary operator
-    String      text;
+    // Ident, literals, Member name, Inline code, Unary/Binary/Postfix/Assign operator
+    String              text;
 
     // Assign target, Unary, Binary, Call callee, Index, Member
-    Ptr<Expr>   lhs;
+    Ptr<Expr>           lhs;
 
-    // Assign value, Binary, Index
-    Ptr<Expr>   rhs;
+    // Assign value, Binary, Index / Cond: the value when true
+    Ptr<Expr>           rhs;
+
+    // Cond: the value when false; lhs is the condition
+    Ptr<Expr>           other;
 
     // Path: a::b
-    Ptr<String> path;
-    int         path_len;
+    Dynarr<String>      path;
 
     // Path: ::<T> / StructLit: type
-    Ptr<Type>   types;
-    int         types_len;
+    Dynarr<Type>        types;
 
     // Call
-    Ptr<Expr>   args;
-    int         args_len;
+    Dynarr<Expr>        args;
 
     // StructLit
-    Ptr<FieldInit>  fields;
-    int             fields_len;
+    Dynarr<FieldInit>   fields;
 
     // Block
-    Ptr<Stat>   stats;
-    int         stats_len;
+    Dynarr<Stat>        stats;
 }

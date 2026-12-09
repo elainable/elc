@@ -1,5 +1,5 @@
 #header "elcc_eval.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf}
+#include elcl::{C, Ptr, String, Mem, Maybe, Buf, Dynarr}
 #include "./elcc_ast.elc"
 #include "./elcc_diag.elc"
 #include "./elcc_eval_error.elc"
@@ -7,7 +7,9 @@
 #include "./elcc_eval_subst.elc"
 #include "./elcc_eval_type_ok.elc"
 #include "./elcc_eval_alias.elc"
+#include "./elcc_eval_names.elc"
 #include "./elcc_eval_find.elc"
+#include "./elcc_eval_inline.elc"
 #include "./elcc_eval_var.elc"
 #include "./elcc_eval_expr.elc"
 #include "./elcc_eval_op.elc"
@@ -22,49 +24,73 @@
 
 struct Eval
 {
-    Ptr<Decl>   decls;
-    int         decls_len;
-    Ptr<Var>    vars;
-    int         vars_len;
-    Decl*       current;
-    char*       file;
-    Ptr<Type>   args;
-    int         args_len;
-    int         check_len;
-    Ptr<Diag>   diags;
-    int         diags_len;
-    int         stop_line;
-    Ptr<Var>    seen;
-    int         seen_len;
+    Dynarr<Decl>    decls;
+    Names           names;
+
+    // a C header is included: names elc does not know may come from it
+    int             has_c;
+    Dynarr<Var>     vars;
+    Decl*           current;
+    c_string        file;
+    Dynarr<Type>    args;
+    int             check_len;
+    Dynarr<Diag>    diags;
+    int             stop_line;
+    Dynarr<Var>     seen;
 }
 
-// all decls are used for lookup; only the first check_len are checked
-func Eval::new(Ptr<Decl> decls, int decls_len, int check_len) -> Eval
+// all decls are used for lookup; only the first check_len are checked.
+// names is Names::new of the decls, made once for all the Evals on them
+func Eval::new(Dynarr<Decl> decls, int check_len, Names names) -> Eval
 {
-    return Eval {
+    Eval    eval = Eval {
         .decls = decls,
-        .decls_len = decls_len,
+        .names = names,
         .check_len = check_len,
     };
+
+    for (int i = 0; i < decls.length; i++)
+    {
+        if (decls.data[i].kind == DeclKind::Include && String::starts(decls.data[i].name, String::from_c_string("<")))
+        {
+            eval.has_c = 1;
+        }
+    }
+
+    return eval;
 }
 
 // check structs and funcs, returns the number of errors
+// a second struct, enum, typedef or func with a name that is taken: in C they would clash
+static func Eval::unique(Eval* self, Decl* decl, int index)
+{
+    int     first = -1;
+    String  name = decl.name;
+
+    if (decl.kind == DeclKind::Func)
+    {
+        first = Eval::find_func(self, decl.path);
+        name = decl.path.data[decl.path.length - 1];
+    }
+    else if (decl.kind == DeclKind::Struct || decl.kind == DeclKind::Enum || decl.kind == DeclKind::Alias)
+    {
+        first = Eval::find(self, decl.kind, decl.name);
+    }
+
+    if (first >= 0 && first != index)
+    {
+        Eval::error(self, decl.line, String::from_c_string(""), "already declared", name);
+    }
+}
+
 func Eval::run(Eval* self) -> int
 {
-    int i = 0;
-
-    while (i < self.check_len)
+    for (int i = 0; i < self.check_len; i++)
     {
         Decl* decl = &self.decls.data[i];
 
         self.file = decl.file;
-
-        // C decls come from a header and are not checked
-        if (decl.is_c)
-        {
-            i = i + 1;
-            continue;
-        }
+        Eval::unique(self, decl, i);
 
         if (decl.kind == DeclKind::Struct)
         {
@@ -74,9 +100,17 @@ func Eval::run(Eval* self) -> int
         {
             Eval::func(self, decl);
         }
+        else if (decl.kind == DeclKind::Alias)
+        {
+            // a type using the typedef's own <T> is checked where it is used
+            Maybe<Type> type = Type::erase(decl.type.data[0], decl.generics);
 
-        i = i + 1;
+            if (type.kind == MaybeKind::Just)
+            {
+                Eval::type_ok(self, type.value, decl.line);
+            }
+        }
     }
 
-    return self.diags_len;
+    return self.diags.length;
 }

@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // an open file
 struct Doc
@@ -12,8 +12,7 @@ struct Doc
 // all open files
 struct Server
 {
-    Ptr<Doc>    docs;
-    int         docs_len;
+    Dynarr<Doc> docs;
 }
 
 // the doc for a uri, made when it is new
@@ -21,7 +20,7 @@ func Server::doc(Server* self, String uri) -> Doc*
 {
     int i = 0;
 
-    while (i < self.docs_len)
+    while (i < self.docs.length)
     {
         if (String::eq(self.docs.data[i].uri, uri))
         {
@@ -34,10 +33,10 @@ func Server::doc(Server* self, String uri) -> Doc*
     Doc doc = Doc {
         .uri = uri,
         .path = Path::from_uri(Json::text(uri)),
-        .unit = Maybe::none::<Unit>(),
+        .unit = Maybe::nothing::<Unit>(),
     };
 
-    Mem::Push::<Doc>(&self.docs, &self.docs_len, doc);
+    Dynarr::push::<Doc>(&self.docs, doc);
 
-    return &self.docs.data[self.docs_len - 1];
+    return &self.docs.data[self.docs.length - 1];
 }

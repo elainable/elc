@@ -1,0 +1,80 @@
+#module "./elcc_eval.elc"
+
+// the decls by name, so a lookup does not read all of them: C headers bring thousands.
+// heads holds the first decl of each hash, next the one after each decl, -1 at the end
+struct Names
+{
+    Ptr<int>    heads;
+    Ptr<int>    next;
+    int         size;
+}
+
+static func Names::hash(String name, int size) -> int
+inline {
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < name.len; i++)
+    {
+        h = (h ^ (unsigned char)name.data[i]) * 16777619u;
+    }
+
+    return h & (size - 1);
+}
+
+// a func by the last part of its path, anything else by its name
+static func Names::key(Decl* decl) -> String
+{
+    if (decl.kind == DeclKind::Func)
+    {
+        return decl.path.data[decl.path.length - 1];
+    }
+
+    return decl.name;
+}
+
+func Names::new(Dynarr<Decl> decls) -> Names
+{
+    Names   names = Names {
+        .size = 1,
+    };
+    int     i = 0;
+
+    while (names.size < decls.length * 2)
+    {
+        names.size *= 2;
+    }
+
+    names.heads = Mem::Alloc::<int>(names.size);
+    names.next = Mem::Alloc::<int>(decls.length + 1);
+
+    while (i < names.size)
+    {
+        names.heads.data[i] = -1;
+        i++;
+    }
+
+    // from the end, so each list goes up: the first match is the first decl
+    i = decls.length - 1;
+
+    while (i >= 0)
+    {
+        int h = Names::hash(Names::key(&decls.data[i]), names.size);
+
+        names.next.data[i] = names.heads.data[h];
+        names.heads.data[h] = i;
+        i--;
+    }
+
+    return names;
+}
+
+// the first decl that may be called name, or -1; go on with Names::after
+func Names::first(Names self, String name) -> int
+{
+    return self.heads.data[Names::hash(name, self.size)];
+}
+
+func Names::after(Names self, int index) -> int
+{
+    return self.next.data[index];
+}

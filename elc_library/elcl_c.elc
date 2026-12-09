@@ -1,0 +1,7 @@
+#header "elcl_c.h"
+
+typedef char* c_string;
+typedef T* c_ptr<T>;
+typedef c_ptr<T> c_array<T>;
+
+#include <stdint.h>

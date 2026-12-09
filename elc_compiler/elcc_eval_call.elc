@@ -1,23 +1,33 @@
-#module
+#module "./elcc_eval.elc"
 
 static func Eval::args(Eval* self, Expr* expr, Decl* func)
 {
-    int i = 0;
-
-    while (i < expr.args_len)
+    for (int i = 0; i < expr.args.length; i++)
     {
         Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
 
-        if (func != 0 && i < func.fields_len)
+        if (func != 0 && i < func.fields.length)
         {
             Field       param = func.fields.data[i];
-            Maybe<Type> want = Type::erase(param.type, func.generics, func.generics_len);
+            Maybe<Type> want = Type::erase(param.type, func.generics);
 
             Eval::check(self, expr.line, expr.args.data[i].span, want, got);
         }
-
-        i = i + 1;
     }
+}
+
+// MAX(a, b): C works out the type
+static func Eval::macro_call(Eval* self, Expr* expr, Decl* macro) -> Maybe<Type>
+{
+    if (macro.has_params && macro.names.length != expr.args.length
+        && !(macro.is_variadic && expr.args.length >= macro.names.length))
+    {
+        Eval::error(self, expr.line, expr.span, "wrong number of args to", macro.name);
+    }
+
+    Eval::args(self, expr, 0);
+
+    return Maybe::nothing::<Type>();
 }
 
 static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
@@ -29,23 +39,33 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::expr(self, callee);
         Eval::args(self, expr, 0);
 
-        return Maybe::none::<Type>();
+        return Maybe::nothing::<Type>();
     }
 
-    String  name = callee.path.data[callee.path_len - 1];
-    int     index = Eval::find_func(self, callee.path, callee.path_len);
+    String  name = callee.path.data[callee.path.length - 1];
+    int     index = Eval::find_func(self, callee.path);
+
+    if (index < 0 && callee.path.length == 1 && Eval::find(self, DeclKind::Macro, name) >= 0)
+    {
+        return Eval::macro_call(self, expr, &self.decls.data[Eval::find(self, DeclKind::Macro, name)]);
+    }
 
     if (index < 0)
     {
-        Eval::error(self, expr.line, callee.span, "unknown func", name);
+        // with a C header, a func elc does not know may be C's, like printf: C checks it
+        if (!self.has_c || callee.path.length > 1)
+        {
+            Eval::error(self, expr.line, callee.span, "unknown func", name);
+        }
+
         Eval::args(self, expr, 0);
 
-        return Maybe::none::<Type>();
+        return Maybe::nothing::<Type>();
     }
 
     Decl* func = &self.decls.data[index];
 
-    if (func.fields_len != expr.args_len && !(func.is_variadic && expr.args_len > func.fields_len))
+    if (func.fields.length != expr.args.length && !(func.is_variadic && expr.args.length > func.fields.length))
     {
         Eval::error(self, expr.line, expr.span, "wrong number of args to", name);
     }
@@ -54,8 +74,8 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (func.type.data == 0)
     {
-        return Maybe::some::<Type>(Type::named("void"));
+        return Maybe::just::<Type>(Type::named("void"));
     }
 
-    return Type::erase(func.type.data[0], func.generics, func.generics_len);
+    return Type::erase(func.type.data[0], func.generics);
 }

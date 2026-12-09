@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // didOpen and didChange carry the full text
 static func Server::changed(Server* self, char* body)
@@ -6,7 +6,7 @@ static func Server::changed(Server* self, char* body)
     Maybe<String>   uri = Json::get(body, "uri");
     Maybe<String>   text = Json::get(body, "text");
 
-    if (uri.kind == MaybeKind::None || text.kind == MaybeKind::None)
+    if (uri.kind == MaybeKind::Nothing || text.kind == MaybeKind::Nothing)
     {
         return;
     }
@@ -21,10 +21,10 @@ static func Server::changed(Server* self, char* body)
     // completion keeps using the last version that parsed
     if (unit.parsed)
     {
-        doc.unit = Maybe::some::<Unit>(unit);
+        doc.unit = Maybe::just::<Unit>(unit);
     }
 
-    Publish::diags(doc, unit.diags, unit.diags_len);
+    Publish::diags(doc, unit.diags);
 }
 
 // the doc and cursor of a request, or 0 when something is missing
@@ -34,8 +34,8 @@ static func Server::at(Server* self, char* body, int* line, int* column) -> Doc*
     Maybe<String>   at_line = Json::get(body, "line");
     Maybe<String>   at_column = Json::get(body, "character");
 
-    if (uri.kind == MaybeKind::None || at_line.kind == MaybeKind::None
-        || at_column.kind == MaybeKind::None)
+    if (uri.kind == MaybeKind::Nothing || at_line.kind == MaybeKind::Nothing
+        || at_column.kind == MaybeKind::Nothing)
     {
         return 0;
     }
@@ -131,7 +131,7 @@ static func Server::symbols(Server* self, char* body, String id)
 {
     Maybe<String> uri = Json::get(body, "uri");
 
-    if (uri.kind == MaybeKind::None)
+    if (uri.kind == MaybeKind::Nothing)
     {
         Server::respond(id, "[]");
 

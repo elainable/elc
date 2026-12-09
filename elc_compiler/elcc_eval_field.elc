@@ -1,4 +1,4 @@
-#module
+#module "./elcc_eval.elc"
 
 // type of a struct field, with generics filled in from the owner type
 func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Type>
@@ -6,18 +6,23 @@ func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Ty
     owner = Eval::unalias(self, owner);
 
     int index = Eval::find(self, DeclKind::Struct, owner.name);
-    int i = 0;
+
+    // a struct from a C header is not known: C checks its fields
+    if (index < 0 && self.has_c && !Type::is_number(owner) && owner.is_ptr <= 1)
+    {
+        return Maybe::nothing::<Type>();
+    }
 
     if (index < 0)
     {
         Eval::error(self, line, name, "not a struct", owner.name);
 
-        return Maybe::none::<Type>();
+        return Maybe::nothing::<Type>();
     }
 
     Decl* decl = &self.decls.data[index];
 
-    while (i < decl.fields_len)
+    for (int i = 0; i < decl.fields.length; i++)
     {
         Field field = decl.fields.data[i];
 
@@ -25,17 +30,69 @@ func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Ty
         {
             return Type::subst(
                 field.type,
-                decl.generics, decl.generics_len,
-                owner.args, owner.args_len
+                decl.generics,
+                owner.args
             );
         }
+    }
 
-        i = i + 1;
+    // a field of a nameless union in it
+    int anon = Eval::anon_of(self, decl, name);
+
+    if (anon >= 0)
+    {
+        Maybe<Type> inner = Type::subst(
+            decl.fields.data[anon].type,
+            decl.generics,
+            owner.args
+        );
+
+        if (inner.kind == MaybeKind::Just)
+        {
+            return Eval::field_type(self, inner.value, name, line);
+        }
+
+        return inner;
     }
 
     Eval::error(self, line, name, "no field", name);
 
-    return Maybe::none::<Type>();
+    return Maybe::nothing::<Type>();
+}
+
+static func Eval::has_field(Decl* decl, String name) -> int
+{
+    for (int i = 0; i < decl.fields.length; i++)
+    {
+        if (String::eq(decl.fields.data[i].name, name))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// the nameless union or struct in decl that has the field name, or -1; also -1 when decl
+// has the field itself
+func Eval::anon_of(Eval* self, Decl* decl, String name) -> int
+{
+    if (Eval::has_field(decl, name))
+    {
+        return -1;
+    }
+
+    for (int i = 0; i < decl.fields.length; i++)
+    {
+        int inner = Eval::find(self, DeclKind::Struct, decl.fields.data[i].type.name);
+
+        if (decl.fields.data[i].is_anon && inner >= 0 && Eval::has_field(&self.decls.data[inner], name))
+        {
+            return i;
+        }
+    }
+
+    return -1;
 }
 
 // a.b (also through pointers)
@@ -43,7 +100,7 @@ static func Eval::member(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Maybe<Type> owner = Eval::expr(self, expr.lhs.data);
 
-    if (owner.kind == MaybeKind::None)
+    if (owner.kind == MaybeKind::Nothing)
     {
         return owner;
     }
@@ -55,26 +112,23 @@ static func Eval::member(Eval* self, Expr* expr) -> Maybe<Type>
 static func Eval::struct_lit(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
-    int         i = 0;
 
-    if (type.kind == MaybeKind::Some)
+    if (type.kind == MaybeKind::Just)
     {
         Eval::type_ok(self, type.value, expr.line);
     }
 
-    while (i < expr.fields_len)
+    for (int i = 0; i < expr.fields.length; i++)
     {
         FieldInit   init = expr.fields.data[i];
         Maybe<Type> got = Eval::expr(self, init.value.data);
 
-        if (type.kind == MaybeKind::Some)
+        if (type.kind == MaybeKind::Just)
         {
             Maybe<Type> want = Eval::field_type(self, type.value, init.name, expr.line);
 
             Eval::check(self, expr.line, init.value.data.span, want, got);
         }
-
-        i = i + 1;
     }
 
     return type;

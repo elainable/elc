@@ -1,4 +1,6 @@
 #header "elcl_buf.h"
+#include <stdio.h>
+#include <stdlib.h>
 #include elcl::{String}
 #include "./elcl_buf_json.elc"
 
@@ -41,18 +43,15 @@ func Buf::add_str(Buf* self, String text)
 
 func Buf::add(Buf* self, char* text)
 {
-    Buf::add_str(self, String::from(text));
+    Buf::add_str(self, String::from_c_string(text));
 }
 
 func Buf::add_int(Buf* self, int value)
-{
-    char* text = inline {
-        static char digits[32];
-        snprintf(digits, sizeof(digits), "%d", value);
-        digits;
-    };
+inline {
+    char digits[32];
 
-    Buf::add(self, text);
+    snprintf(digits, sizeof(digits), "%d", value);
+    Buf_add(self, digits);
 }
 
 func Buf::text(Buf self) -> String

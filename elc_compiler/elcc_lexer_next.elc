@@ -1,10 +1,10 @@
-#module
+#module "./elcc_parser.elc"
 
 func Lexer::next(Lexer* self) -> Token
 {
     Lexer::skip(self);
 
-    char*       s = self.src + self.pos;
+    c_string    s = self.src + self.pos;
     int         len = 1;
     TokenKind   kind = TokenKind::Symbol;
 
@@ -19,7 +19,7 @@ func Lexer::next(Lexer* self) -> Token
 
         while (is_alpha(s[len]) || is_digit(s[len]))
         {
-            len = len + 1;
+            len++;
         }
     }
     else if (is_digit(s[0]))
@@ -33,7 +33,7 @@ func Lexer::next(Lexer* self) -> Token
                 kind = TokenKind::FloatLit;
             }
 
-            len = len + 1;
+            len++;
         }
     }
     else if (s[0] == '"' || s[0] == '\'')
@@ -56,20 +56,20 @@ func Lexer::next(Lexer* self) -> Token
 
             if (s[len] == '\\')
             {
-                len = len + 1;
+                len++;
             }
 
-            len = len + 1;
+            len++;
         }
 
-        len = len + 1;
+        len++;
     }
     else if (is_two(s))
     {
         len = 2;
     }
 
-    self.pos = self.pos + len;
+    self.pos += len;
 
     return Token {
         .kind = kind,

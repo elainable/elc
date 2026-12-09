@@ -1,0 +1,69 @@
+#module "./elcc_eval.elc"
+#include <ctype.h>
+
+// the C of an inline value without its spaces and last `;`: " strlen(s); " -> strlen(s)
+func Inline::value(String code) -> String
+inline {
+    while (code.len > 0 && isspace((unsigned char)code.data[0]))
+    {
+        code.data++;
+        code.len--;
+    }
+
+    while (code.len > 0 && isspace((unsigned char)code.data[code.len - 1]))
+    {
+        code.len--;
+    }
+
+    if (code.len > 0 && code.data[code.len - 1] == ';')
+    {
+        code.len--;
+    }
+
+    return code;
+}
+
+// 1 when the C has a `;` outside brackets, strings and chars: then it is statements
+static func Inline::has_statements(String code) -> int
+inline {
+    int depth = 0;
+
+    for (int i = 0; i < code.len; i++)
+    {
+        char c = code.data[i];
+
+        if (c == '"' || c == '\'')
+        {
+            for (i++; i < code.len && code.data[i] != c; i++)
+            {
+                if (code.data[i] == '\\')
+                {
+                    i++;
+                }
+            }
+        }
+        else if (c == '(' || c == '[' || c == '{')
+        {
+            depth++;
+        }
+        else if (c == ')' || c == ']' || c == '}')
+        {
+            depth--;
+        }
+        else if (c == ';' && depth == 0)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// an inline value must be one C expression: C has no statements inside an expression
+func Eval::inline_value(Eval* self, Expr* expr)
+{
+    if (Inline::has_statements(Inline::value(expr.text)))
+    {
+        Eval::error(self, expr.line, expr.span, "an inline value is one C expression; for statements use an inline func body, not", String::from_c_string(";"));
+    }
+}

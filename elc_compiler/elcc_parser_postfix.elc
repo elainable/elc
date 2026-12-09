@@ -1,9 +1,9 @@
-#module
+#module "./elcc_parser.elc"
 
 static func Parser::unary(Parser* self) -> Expr
 {
-    if (!Parser::is(self, "-") && !Parser::is(self, "!")
-        && !Parser::is(self, "*") && !Parser::is(self, "&"))
+    if (!Parser::is(self, "-") && !Parser::is(self, "!") && !Parser::is(self, "*")
+        && !Parser::is(self, "&") && !Parser::is(self, "++") && !Parser::is(self, "--"))
     {
         return Parser::postfix(self);
     }
@@ -24,8 +24,8 @@ static func Parser::unary(Parser* self) -> Expr
 
 static func Parser::postfix(Parser* self) -> Expr
 {
-    char*   start = self.token.text.data;
-    Expr    expr = Parser::primary(self);
+    c_string    start = self.token.text.data;
+    Expr        expr = Parser::primary(self);
 
     expr.span = Parser::span(self, start);
 
@@ -42,7 +42,7 @@ static func Parser::postfix(Parser* self) -> Expr
 
             while (Parser::until(self, ")"))
             {
-                Mem::Push::<Expr>(&next.args, &next.args_len, Parser::expr(self));
+                Dynarr::push::<Expr>(&next.args, Parser::expr(self));
                 Parser::eat(self, ",");
             }
         }
@@ -56,6 +56,11 @@ static func Parser::postfix(Parser* self) -> Expr
         {
             next.kind = ExprKind::Member;
             next.text = Parser::ident(self);
+        }
+        else if (Parser::is(self, "++") || Parser::is(self, "--"))
+        {
+            next.kind = ExprKind::Postfix;
+            next.text = Parser::advance(self).text;
         }
         else
         {

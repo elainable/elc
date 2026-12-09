@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 // `Name {` or `Name<T> {` followed by `.field` or `}`
 static func Parser::is_struct_lit(Parser self) -> int
@@ -19,12 +19,12 @@ static func Parser::is_struct_lit(Parser self) -> int
     {
         if (Parser::is(&self, "<"))
         {
-            depth = depth + 1;
+            depth++;
         }
 
         if (Parser::is(&self, ">"))
         {
-            depth = depth - 1;
+            depth--;
         }
 
         Parser::advance(&self);
@@ -46,7 +46,7 @@ static func Parser::struct_lit(Parser* self) -> Expr
         .line = self.token.line,
     };
 
-    Mem::Push::<Type>(&expr.types, &expr.types_len, Parser::type(self));
+    Dynarr::push::<Type>(&expr.types, Parser::type(self));
     Parser::expect(self, "{");
 
     while (Parser::until(self, "}"))
@@ -59,7 +59,7 @@ static func Parser::struct_lit(Parser* self) -> Expr
 
         Parser::expect(self, "=");
         field.value = Mem::Box::<Expr>(Parser::expr(self));
-        Mem::Push::<FieldInit>(&expr.fields, &expr.fields_len, field);
+        Dynarr::push::<FieldInit>(&expr.fields, field);
         Parser::eat(self, ",");
     }
 

@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 // `(cond) { body }` for if and while
 static func Parser::cond(Parser* self, Stat* stat)
@@ -38,21 +38,46 @@ static func Parser::if_stat(Parser* self, Stat stat) -> Stat
 }
 
 // only `for (;;)`: a while loop with no end
-static func Parser::forever(Parser* self, Stat stat) -> Stat
+// for (int i = 0; i < n; i++) { body }; each part may be left out: for (;;)
+static func Parser::for_stat(Parser* self, Stat stat) -> Stat
 {
-    Expr one = Expr {
-        .kind = ExprKind::IntLit,
-        .line = stat.line,
-        .text = String::from("1"),
-    };
-
+    stat.kind = StatKind::For;
     Parser::expect(self, "(");
-    Parser::expect(self, ";");
-    Parser::expect(self, ";");
-    Parser::expect(self, ")");
 
-    stat.kind = StatKind::While;
-    stat.expr = Mem::Box::<Expr>(one);
+    if (!Parser::is(self, ";"))
+    {
+        Stat init = Stat {
+            .kind = StatKind::Expr,
+            .line = self.token.line,
+        };
+
+        if (Parser::is_var(*self))
+        {
+            init = Parser::var(self, init);
+        }
+        else
+        {
+            init.expr = Mem::Box::<Expr>(Parser::expr(self));
+        }
+
+        stat.init = Mem::Box::<Stat>(init);
+    }
+
+    Parser::expect(self, ";");
+
+    if (!Parser::is(self, ";"))
+    {
+        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+    }
+
+    Parser::expect(self, ";");
+
+    if (!Parser::is(self, ")"))
+    {
+        stat.step = Mem::Box::<Expr>(Parser::expr(self));
+    }
+
+    Parser::expect(self, ")");
     stat.body = Mem::Box::<Expr>(Parser::block(self));
 
     return stat;

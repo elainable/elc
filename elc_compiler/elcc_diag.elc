@@ -1,17 +1,18 @@
 #header "elcc_diag.h"
-#include elcl::{String, Buf}
+#include <string.h>
+#include elcl::{C, String, Buf, Dynarr}
 
 // one error, shown as: msg `name` join `other`
 // e.g. expected `;` but found `}`, type mismatch `int` and `Vector3`
 struct Diag
 {
-    char*   file;
-    int     line;
-    String  span;   // the source text it is about, if known
-    char*   msg;
-    String  name;
-    char*   join;
-    String  other;
+    c_string    file;
+    int         line;
+    String      span;   // the source text it is about, if known
+    c_string    msg;
+    String      name;
+    c_string    join;
+    String      other;
 }
 
 // msg `name` join `other`
@@ -50,7 +51,7 @@ func Diag::message(Diag self) -> String
 }
 
 // line and column (from 1) of at in text; 0 when at is not in text
-func Diag::where(char* text, char* at, int* line, int* column) -> int
+func Diag::where(c_string text, c_string at, int* line, int* column) -> int
 inline {
     if (!text || !at || at < text || at > text + strlen(text))
     {
@@ -70,7 +71,7 @@ inline {
 }
 
 // the column (from 1) where the span starts, or 0 when it is not on the diag's line
-func Diag::column(Diag self, char* text) -> int
+func Diag::column(Diag self, c_string text) -> int
 {
     int line = 0;
     int column = 0;

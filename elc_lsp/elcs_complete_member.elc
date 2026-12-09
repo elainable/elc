@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // self.eval. -> the fields of Eval
 static func Complete::members(Eval* eval, String chain, Buf* out)
@@ -6,7 +6,30 @@ static func Complete::members(Eval* eval, String chain, Buf* out)
     Decl*   decl = Look::struct_of(eval, chain);
     int     i = 0;
 
-    while (decl != 0 && i < decl.fields_len)
+    while (decl != 0 && i < decl.fields.length)
+    {
+        Field   field = decl.fields.data[i];
+        int     inner = Eval::find(eval, DeclKind::Struct, field.type.name);
+
+        // a nameless union shows its fields instead
+        if (field.is_anon && inner >= 0)
+        {
+            Complete::fields(&eval.decls.data[inner], out);
+        }
+        else
+        {
+            Complete::item(out, field.name, 5);
+        }
+
+        i = i + 1;
+    }
+}
+
+static func Complete::fields(Decl* decl, Buf* out)
+{
+    int i = 0;
+
+    while (i < decl.fields.length)
     {
         Complete::item(out, decl.fields.data[i].name, 5);
         i = i + 1;

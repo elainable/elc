@@ -1,4 +1,8 @@
-#module
+#module "./elcl_path.elc"
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 // the index-th file in dir that ends with ext, like ".elc", or 0
 func Path::entry(char* dir, char* ext, int index) -> char*

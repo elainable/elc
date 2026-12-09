@@ -1,4 +1,5 @@
 #header "elcl_mem.h"
+#include <stdlib.h>
 #include elcl::{Ptr}
 
 func Mem::Alloc<T>(int count) -> Ptr<T>

@@ -1,4 +1,7 @@
-#module
+#module "./elcs.elc"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 // read one message body from stdin, or 0 at the end
 func Io::read() -> char*

@@ -1,5 +1,9 @@
 #header "elcc_main.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf, File}
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include elcl::{C, Ptr, String, Mem, Maybe, Buf, File, Dynarr}
 #include "./elcc_unit.elc"
 #include "./elcc_transpiler.elc"
 
@@ -19,11 +23,9 @@ inline {
     }
 }
 
-// elcc file.elc out.c
-func main(int argc, char** argv) -> int
+// elcc file.elc out.c, or out/
+func main(int argc, c_string* argv) -> int
 {
-    int i = 0;
-
     if (argc != 3)
     {
         print_usage();
@@ -31,7 +33,7 @@ func main(int argc, char** argv) -> int
         return 1;
     }
 
-    char* text = File::read(argv[1]);
+    c_string text = File::read(argv[1]);
 
     if (text == 0)
     {
@@ -42,18 +44,22 @@ func main(int argc, char** argv) -> int
 
     Unit unit = Unit::check(argv[1], text);
 
-    while (i < unit.diags_len)
+    for (int i = 0; i < unit.diags.length; i++)
     {
         print_diag(&unit, unit.diags.data[i]);
-        i = i + 1;
     }
 
-    if (unit.diags_len > 0)
+    if (unit.diags.length > 0)
     {
         return 1;
     }
 
-    Transpiler transpiler = Transpiler::new(unit.decls, unit.decls_len);
+    if (String::ends(String::from_c_string(argv[2]), "/"))
+    {
+        return write_units(&unit, argv[2]);
+    }
+
+    Transpiler transpiler = Transpiler::new(&unit);
 
     if (!File::write(argv[2], Transpiler::run(&transpiler)))
     {
@@ -65,7 +71,55 @@ func main(int argc, char** argv) -> int
     return 0;
 }
 
+// elcc_parser.h -> elcc_parser.c
+static func source_name(c_string unit) -> String
+inline {
+    size_t  len = strlen(unit);
+    char    *name = malloc(len + 3);
+
+    strcpy(name, unit);
+
+    if (len > 2 && strcmp(name + len - 2, ".h") == 0)
+    {
+        len -= 2;
+    }
+
+    strcpy(name + len, ".c");
+
+    return (String){ .data = name, .len = strlen(name) };
+}
+
+// elcc file.elc out/: a .c and a .h for each #header
+static func write_units(Unit* unit, c_string dir) -> int
+{
+    Dynarr<c_string> names = Unit::names(unit);
+
+    inline {
+        mkdir(dir, 0777);
+    }
+
+    for (int i = 0; i < names.length; i++)
+    {
+        Transpiler  transpiler = Transpiler::new(unit);
+        c_string    name = names.data[i];
+
+        transpiler.unit = name;
+        transpiler.deps = Unit::deps(unit, name);
+        Transpiler::write(&transpiler);
+
+        if (!File::write(Path::join(dir, String::from_c_string(name)), Transpiler::header(&transpiler))
+            || !File::write(Path::join(dir, source_name(name)), Transpiler::source(&transpiler)))
+        {
+            print_usage();
+
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 static func print_usage()
 inline {
-    fprintf(stderr, "usage: elcc file.elc out.c\n");
+    fprintf(stderr, "usage: elcc file.elc out.c, or elcc file.elc out/ for a .c and .h per #header\n");
 }

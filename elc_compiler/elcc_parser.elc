@@ -1,5 +1,5 @@
 #header "elcc_parser.h"
-#include elcl::{Ptr, String, Mem}
+#include elcl::{C, Ptr, String, Mem, Dynarr}
 #include "./elcc_ast.elc"
 #include "./elcc_diag.elc"
 #include "./elcc_lexer.elc"
@@ -19,14 +19,16 @@
 
 struct Parser
 {
-    Lexer       lexer;
-    Token       token;
-    Token       last;
-    Ptr<Diag>   diags;
-    int         diags_len;
+    Lexer           lexer;
+    Token           token;
+    Token           last;
+    Dynarr<Diag>    diags;
+
+    // decls made inside the last one: union { ... } value; in a struct
+    Dynarr<Decl>    inner;
 }
 
-func Parser::new(char* src) -> Parser
+func Parser::new(c_string src) -> Parser
 {
     Parser parser = Parser {
         .lexer = Lexer::new(src),
@@ -38,17 +40,24 @@ func Parser::new(char* src) -> Parser
 }
 
 // parse a whole file; errors go to self.diags
-func Parser::file(Parser* self, Ptr<Decl>* decls, int* len)
+func Parser::file(Parser* self, Dynarr<Decl>* decls)
 {
     while (self.token.kind != TokenKind::End)
     {
-        Mem::Push::<Decl>(decls, len, Parser::decl(self));
+        Dynarr::push::<Decl>(decls, Parser::decl(self));
+
+        for (int i = 0; i < self.inner.length; i++)
+        {
+            Dynarr::push::<Decl>(decls, self.inner.data[i]);
+        }
+
+        self.inner.length = 0;
     }
 
     // a lexer error comes first: the parser error after it is only its result
     if (self.lexer.error != 0)
     {
-        self.diags_len = 0;
+        self.diags.length = 0;
 
         Diag diag = Diag {
             .line = self.lexer.error_line,
@@ -56,6 +65,6 @@ func Parser::file(Parser* self, Ptr<Decl>* decls, int* len)
             .msg = self.lexer.error,
         };
 
-        Mem::Push::<Diag>(&self.diags, &self.diags_len, diag);
+        Dynarr::push::<Diag>(&self.diags, diag);
     }
 }

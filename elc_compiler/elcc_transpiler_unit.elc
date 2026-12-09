@@ -1,0 +1,67 @@
+#module "./elcc_transpiler.elc"
+#include <ctype.h>
+#include <string.h>
+
+// elcc_parser.h -> ELCC_PARSER_H
+static func Transpiler::guard_name(c_string unit) -> c_string
+inline {
+    char *name = strdup(unit);
+
+    for (char *c = name; *c; c++)
+    {
+        *c = isalnum((unsigned char)*c) ? toupper((unsigned char)*c) : '_';
+    }
+
+    return name;
+}
+
+// elcc_parser.h -> ELC_ELCC_PARSER_H
+static func Transpiler::guard(Buf* out, c_string unit)
+{
+    Buf::add(out, "ELC_");
+    Buf::add(out, Transpiler::guard_name(unit));
+}
+
+// the .h of the unit: its types and the funcs other units can call; run write first
+func Transpiler::header(Transpiler* self) -> String
+{
+    Buf h = Buf {};
+
+    Buf::add(&h, "#ifndef ");
+    Transpiler::guard(&h, self.unit);
+    Buf::add(&h, "\n#define ");
+    Transpiler::guard(&h, self.unit);
+    Buf::add(&h, "\n\n");
+    Buf::add_str(&h, Buf::text(self.includes));
+
+    for (int i = 0; i < self.deps.length; i++)
+    {
+        Buf::add(&h, "#include \"");
+        Buf::add(&h, self.deps.data[i]);
+        Buf::add(&h, "\"\n");
+    }
+
+    Buf::add(&h, "\n");
+    Buf::add_str(&h, Buf::text(self.types));
+    Buf::add(&h, "\n");
+    Buf::add_str(&h, Buf::text(self.structs));
+    Buf::add_str(&h, Buf::text(self.protos));
+    Buf::add(&h, "\n#endif\n");
+
+    return Buf::text(h);
+}
+
+// the .c of the unit: its func bodies; run write first
+func Transpiler::source(Transpiler* self) -> String
+{
+    Buf c = Buf {};
+
+    Buf::add(&c, "#include \"");
+    Buf::add(&c, self.unit);
+    Buf::add(&c, "\"\n\n");
+    Buf::add_str(&c, Buf::text(self.locals));
+    Buf::add(&c, "\n");
+    Buf::add_str(&c, Buf::text(self.bodies));
+
+    return Buf::text(c);
+}

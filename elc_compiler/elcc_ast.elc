@@ -1,5 +1,5 @@
 #header "elcc_ast.h"
-#include elcl::{Ptr, String}
+#include elcl::{C, Ptr, String, Dynarr}
 
 #include "./elcc_ast_type.elc"
 #include "./elcc_ast_decl.elc"

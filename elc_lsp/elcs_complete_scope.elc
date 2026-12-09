@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // Parser:: -> funcs of Parser, TokenKind:: -> members
 static func Complete::scoped(Eval* eval, String name, Buf* out)
@@ -6,7 +6,7 @@ static func Complete::scoped(Eval* eval, String name, Buf* out)
     int index = Eval::find(eval, DeclKind::Enum, name);
     int i = 0;
 
-    while (index >= 0 && i < eval.decls.data[index].names_len)
+    while (index >= 0 && i < eval.decls.data[index].names.length)
     {
         Complete::item(out, eval.decls.data[index].names.data[i], 20);
         i = i + 1;
@@ -14,11 +14,11 @@ static func Complete::scoped(Eval* eval, String name, Buf* out)
 
     i = 0;
 
-    while (i < eval.decls_len)
+    while (i < eval.decls.length)
     {
         Decl* decl = &eval.decls.data[i];
 
-        if (decl.kind == DeclKind::Func && decl.path_len > 1 && String::eq(decl.path.data[0], name))
+        if (decl.kind == DeclKind::Func && decl.path.length > 1 && String::eq(decl.path.data[0], name))
         {
             Complete::item(out, decl.path.data[1], 3);
         }

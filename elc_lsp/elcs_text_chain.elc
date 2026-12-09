@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // the a.b.c or a::b before the end: "x = self.eval" -> "self.eval"
 func Text::chain(String self) -> String

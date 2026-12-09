@@ -1,19 +1,54 @@
-#module
+#module "./elcc_eval.elc"
+#include <ctype.h>
+#include <string.h>
 
-// int, char, long, float, double
+// int, char, long, float, double, and C's unsigned int or long long: each word is one of them
 static func is_number(String name) -> int
-{
-    return String::is(name, "int")
-        || String::is(name, "char")
-        || String::is(name, "long")
-        || String::is(name, "float")
-        || String::is(name, "double");
+inline {
+    static const char   *words[] = { "int", "char", "long", "short", "float", "double", "unsigned", "signed" };
+    int                 i = 0;
+
+    if (name.len == 0)
+    {
+        return 0;
+    }
+
+    while (i < name.len)
+    {
+        int start = i;
+        int known = 0;
+
+        while (i < name.len && !isspace((unsigned char)name.data[i]))
+        {
+            i++;
+        }
+
+        for (int k = 0; k < 8; k++)
+        {
+            if (strlen(words[k]) == (size_t)(i - start) && strncmp(words[k], name.data + start, i - start) == 0)
+            {
+                known = 1;
+            }
+        }
+
+        if (!known)
+        {
+            return 0;
+        }
+
+        while (i < name.len && isspace((unsigned char)name.data[i]))
+        {
+            i++;
+        }
+    }
+
+    return 1;
 }
 
-func Type::named(char* name) -> Type
+func Type::named(c_string name) -> Type
 {
     return Type {
-        .name = String::from(name),
+        .name = String::from_c_string(name),
     };
 }
 
@@ -29,8 +64,6 @@ func Type::is_void_ptr(Type self) -> int
 
 func Type::same(Type self, Type other) -> int
 {
-    int i = 0;
-
     if (Type::is_number(self) && Type::is_number(other))
     {
         return 1;
@@ -43,19 +76,17 @@ func Type::same(Type self, Type other) -> int
     }
 
     if (!String::eq(self.name, other.name) || self.is_ptr != other.is_ptr
-        || self.args_len != other.args_len)
+        || self.args.length != other.args.length)
     {
         return 0;
     }
 
-    while (i < self.args_len)
+    for (int i = 0; i < self.args.length; i++)
     {
         if (!Type::same(self.args.data[i], other.args.data[i]))
         {
             return 0;
         }
-
-        i = i + 1;
     }
 
     return 1;
@@ -64,15 +95,13 @@ func Type::same(Type self, Type other) -> int
 // Ptr<Type>* as text
 func Type::add_text(Type self, Buf* out)
 {
-    int i = 0;
-
     Buf::add_str(out, self.name);
 
-    if (self.args_len > 0)
+    if (self.args.length > 0)
     {
         Buf::add(out, "<");
 
-        while (i < self.args_len)
+        for (int i = 0; i < self.args.length; i++)
         {
             if (i > 0)
             {
@@ -80,18 +109,14 @@ func Type::add_text(Type self, Buf* out)
             }
 
             Type::add_text(self.args.data[i], out);
-            i = i + 1;
         }
 
         Buf::add(out, ">");
     }
 
-    i = 0;
-
-    while (i < self.is_ptr)
+    for (int i = 0; i < self.is_ptr; i++)
     {
         Buf::add(out, "*");
-        i = i + 1;
     }
 }
 

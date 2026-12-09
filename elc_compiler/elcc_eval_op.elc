@@ -1,4 +1,4 @@
-#module
+#module "./elcc_eval.elc"
 
 static func is_compare(String op) -> int
 {
@@ -9,21 +9,21 @@ static func is_compare(String op) -> int
 
 static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> type = Eval::expr(self, expr.lhs.data);
+    Maybe<Type> type = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
 
     if (String::is(expr.text, "!"))
     {
-        return Maybe::some::<Type>(Type::named("int"));
+        return Maybe::just::<Type>(Type::named("int"));
     }
 
-    if (type.kind == MaybeKind::None)
+    if (type.kind == MaybeKind::Nothing)
     {
         return type;
     }
 
     if (String::is(expr.text, "&"))
     {
-        type.value.is_ptr = type.value.is_ptr + 1;
+        type.value.is_ptr++;
     }
     else if (String::is(expr.text, "*"))
     {
@@ -31,10 +31,10 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
         {
             Eval::error(self, expr.line, expr.lhs.data.span, "not a pointer", type.value.name);
 
-            return Maybe::none::<Type>();
+            return Maybe::nothing::<Type>();
         }
 
-        type.value.is_ptr = type.value.is_ptr - 1;
+        type.value.is_ptr--;
     }
 
     return type;
@@ -42,11 +42,11 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 
 static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
-    Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
+    Maybe<Type> lhs = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
+    Maybe<Type> rhs = Eval::unalias_maybe(self, Eval::expr(self, expr.rhs.data));
 
     // pointer + int
-    if (lhs.kind == MaybeKind::Some && rhs.kind == MaybeKind::Some
+    if (lhs.kind == MaybeKind::Just && rhs.kind == MaybeKind::Just
         && lhs.value.is_ptr > 0 && Type::is_number(rhs.value)
         && (String::is(expr.text, "+") || String::is(expr.text, "-")))
     {
@@ -57,16 +57,41 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (is_compare(expr.text))
     {
-        return Maybe::some::<Type>(Type::named("int"));
+        return Maybe::just::<Type>(Type::named("int"));
     }
 
     return lhs;
 }
 
+// cond ? a : b has the type of a and b
+static func Eval::cond(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Eval::expr(self, expr.lhs.data);
+
+    Maybe<Type> a = Eval::expr(self, expr.rhs.data);
+    Maybe<Type> b = Eval::expr(self, expr.other.data);
+
+    Eval::check(self, expr.line, expr.span, a, b);
+
+    if (a.kind == MaybeKind::Nothing)
+    {
+        return b;
+    }
+
+    return a;
+}
+
+// a = b, and a += b like a = a + b: p += 1 moves a pointer
 static func Eval::assign(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
     Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
+    Maybe<Type> open = Eval::unalias_maybe(self, lhs);
+
+    if (!String::is(expr.text, "=") && open.kind == MaybeKind::Just && open.value.is_ptr > 0)
+    {
+        return lhs;
+    }
 
     Eval::check(self, expr.line, expr.span, lhs, rhs);
 

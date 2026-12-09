@@ -1,4 +1,5 @@
-#module
+#module "./elcc_parser.elc"
+#include <ctype.h>
 
 static func is_alpha(char c) -> int
 inline {
@@ -10,10 +11,11 @@ inline {
     return isdigit((unsigned char)c);
 }
 
-static func is_two(char* s) -> int
+static func is_two(c_string s) -> int
 inline {
-    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||" };
-    for (int i = 0; i < 8; i++)
+    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||",
+                          "++", "--", "+=", "-=", "*=", "/=", "%=" };
+    for (int i = 0; i < 15; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {

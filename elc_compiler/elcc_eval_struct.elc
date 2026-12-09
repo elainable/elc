@@ -1,19 +1,15 @@
-#module
+#module "./elcc_eval.elc"
 
 // field types must exist; fields using the struct's own <T> are skipped
 func Eval::struct_decl(Eval* self, Decl* decl)
 {
-    int i = 0;
-
-    while (i < decl.fields_len)
+    for (int i = 0; i < decl.fields.length; i++)
     {
-        Maybe<Type> type = Type::erase(decl.fields.data[i].type, decl.generics, decl.generics_len);
+        Maybe<Type> type = Type::erase(decl.fields.data[i].type, decl.generics);
 
-        if (type.kind == MaybeKind::Some)
+        if (type.kind == MaybeKind::Just)
         {
             Eval::type_ok(self, type.value, decl.fields.data[i].line);
         }
-
-        i = i + 1;
     }
 }

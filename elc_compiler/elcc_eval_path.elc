@@ -1,11 +1,11 @@
-#module
+#module "./elcc_eval.elc"
 
 // x, Number::Even, Vector3::add
 static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    String last = expr.path.data[expr.path_len - 1];
+    String last = expr.path.data[expr.path.length - 1];
 
-    if (expr.path_len == 1)
+    if (expr.path.length == 1)
     {
         int var = Eval::find_var(self, last);
 
@@ -13,29 +13,29 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
         {
             return self.vars.data[var].type;
         }
-
-        int global = Eval::find(self, DeclKind::Var, last);
-
-        if (global >= 0)
-        {
-            return Maybe::some::<Type>(self.decls.data[global].type.data[0]);
-        }
     }
 
-    if (expr.path_len == 2 && Eval::is_enum_member(self, expr.path.data[0], last))
+    if (expr.path.length == 2 && Eval::is_enum_member(self, expr.path.data[0], last))
     {
         Type type = Type {
             .name = expr.path.data[0],
         };
 
-        return Maybe::some::<Type>(type);
+        return Maybe::just::<Type>(type);
     }
 
-    if (Eval::find_func(self, expr.path, expr.path_len) < 0)
+    // a macro: C works out the type
+    if (expr.path.length == 1 && Eval::find(self, DeclKind::Macro, last) >= 0)
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    // with a C header, a name elc does not know may be C's, like EOF: C checks it
+    if (Eval::find_func(self, expr.path) < 0 && !(self.has_c && expr.path.length == 1))
     {
         Eval::error(self, expr.line, expr.span, "unknown name", last);
     }
 
     // a func used as a value has no type yet
-    return Maybe::none::<Type>();
+    return Maybe::nothing::<Type>();
 }

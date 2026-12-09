@@ -1,4 +1,6 @@
 #header "elcl_string.h"
+#include <string.h>
+#include elcl::{C}
 
 struct String
 {
@@ -6,7 +8,7 @@ struct String
     int     len;
 }
 
-func String::from(char* text) -> String
+func String::from_c_string(c_string text) -> String
 {
     return String {
         .data = text,
@@ -37,21 +39,19 @@ func String::head(String self, int n) -> String
     return self;
 }
 
-func String::starts(String self, char* head) -> int
+func String::starts(String self, String head) -> int
 {
-    String start = String::from(head);
-
-    if (self.len < start.len)
+    if (self.len < head.len)
     {
         return 0;
     }
 
-    return String::eq(String::head(self, start.len), start);
+    return String::eq(String::head(self, head.len), head);
 }
 
 func String::ends(String self, char* tail) -> int
 {
-    String end = String::from(tail);
+    String end = String::from_c_string(tail);
 
     if (self.len < end.len)
     {

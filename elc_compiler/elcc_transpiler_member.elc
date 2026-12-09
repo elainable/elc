@@ -1,13 +1,13 @@
-#module
+#module "./elcc_transpiler.elc"
 
 // a.b, or a->b when a is a pointer
 func Transpiler::member(Transpiler* self, Expr* expr)
 {
-    Maybe<Type> owner = Eval::expr(&self.eval, expr.lhs.data);
+    Maybe<Type> owner = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs.data));
 
     Transpiler::expr(self, expr.lhs.data);
 
-    if (owner.kind == MaybeKind::Some && owner.value.is_ptr > 0)
+    if (owner.kind == MaybeKind::Just && owner.value.is_ptr > 0)
     {
         Buf::add(self.out, "->");
     }
@@ -16,31 +16,56 @@ func Transpiler::member(Transpiler* self, Expr* expr)
         Buf::add(self.out, ".");
     }
 
+    Transpiler::anon(self, owner, expr.text);
     Buf::add_str(self.out, expr.text);
+}
+
+// r.ok where ok is in a nameless union: write its field first, r.anon_1.ok
+static func Transpiler::anon(Transpiler* self, Maybe<Type> owner, String name)
+{
+    if (owner.kind == MaybeKind::Nothing)
+    {
+        return;
+    }
+
+    int index = Eval::find(&self.eval, DeclKind::Struct, owner.value.name);
+
+    if (index < 0)
+    {
+        return;
+    }
+
+    int anon = Eval::anon_of(&self.eval, &self.eval.decls.data[index], name);
+
+    if (anon >= 0)
+    {
+        Buf::add_str(self.out, self.eval.decls.data[index].fields.data[anon].name);
+        Buf::add(self.out, ".");
+    }
 }
 
 // Vector3 { .x = 1 } -> (Vector3){ .x = 1 }
 func Transpiler::struct_lit(Transpiler* self, Expr* expr)
 {
-    int i = 0;
-
     Buf::add(self.out, "(");
     Transpiler::type(self, expr.types.data[0]);
     Buf::add(self.out, "){ ");
 
-    if (expr.fields_len == 0)
+    if (expr.fields.length == 0)
     {
         Buf::add(self.out, "0 ");
     }
 
-    while (i < expr.fields_len)
+    Type type = Eval::unalias(&self.eval, expr.types.data[0]);
+
+    for (int i = 0; i < expr.fields.length; i++)
     {
         Buf::add(self.out, ".");
+        Transpiler::anon(self, Maybe::just::<Type>(type), expr.fields.data[i].name);
         Buf::add_str(self.out, expr.fields.data[i].name);
         Buf::add(self.out, " = ");
         Transpiler::expr(self, expr.fields.data[i].value.data);
         Buf::add(self.out, ", ");
-        i = i + 1;
     }
 
     Buf::add(self.out, "}");

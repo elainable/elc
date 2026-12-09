@@ -1,12 +1,9 @@
-#module
-
-func Unit::contains(char* text, char* part) -> int
-inline {
-    return strstr(text, part) != 0;
-}
+#module "./elcc_unit.elc"
+#include <ctype.h>
+#include <stdlib.h>
 
 // Ptr -> ptr
-func Unit::lower(String name) -> char*
+func Unit::lower(String name) -> c_string
 inline {
     char *out = malloc(name.len + 1);
 
@@ -18,16 +15,4 @@ inline {
     out[name.len] = 0;
 
     return out;
-}
-
-// where part is in text, or 0
-func Unit::find(char* text, char* part) -> char*
-inline {
-    return strstr(text, part);
-}
-
-// the text between the quotes at at: "a/b.elc" -> a/b.elc
-func Unit::quoted(char* at) -> String
-inline {
-    return (String){ .data = at + 1, .len = strcspn(at + 1, "\"\n") };
 }

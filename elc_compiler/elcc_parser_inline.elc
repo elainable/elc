@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 // inline { raw C }
 func Parser::inline_c(Parser* self) -> Expr

@@ -1,4 +1,6 @@
 #header "elcl_path.h"
+#include <stdlib.h>
+#include <string.h>
 #include elcl::{String, Buf}
 #include "./elcl_path_uri.elc"
 #include "./elcl_path_entry.elc"
@@ -29,7 +31,7 @@ func Path::join(char* dir, String name) -> char*
 {
     Buf path = Buf {};
 
-    if (String::starts(name, "./"))
+    if (String::starts(name, String::from_c_string("./")))
     {
         name.data = name.data + 2;
         name.len = name.len - 2;

@@ -2,28 +2,28 @@
 
 enum MaybeKind
 {
-    Some,
-    None,
+    Just,
+    Nothing,
 }
 
-// a value that may be missing; value is only set for Some
+// a value that may be missing; value is only set for Just
 struct Maybe<T>
 {
     MaybeKind   kind;
     T           value;
 }
 
-func Maybe::some<T>(T value) -> Maybe<T>
+func Maybe::just<T>(T value) -> Maybe<T>
 {
     return Maybe<T> {
-        .kind = MaybeKind::Some,
+        .kind = MaybeKind::Just,
         .value = value,
     };
 }
 
-func Maybe::none<T>() -> Maybe<T>
+func Maybe::nothing<T>() -> Maybe<T>
 {
     return Maybe<T> {
-        .kind = MaybeKind::None,
+        .kind = MaybeKind::Nothing,
     };
 }

@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // the text of a file, using the open doc when it is that file
 static func Hover::source(Doc* doc, char* file) -> char*
@@ -28,7 +28,7 @@ static func Hover::comments(char* text, int line, Buf* out)
 {
     int start = line;
 
-    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), "//"))
+    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), String::from_c_string("//")))
     {
         start = start - 1;
     }
@@ -53,7 +53,7 @@ static func Hover::code(char* text, int line, Buf* out)
     Buf::add_str(out, Hover::trim(first));
     Buf::add(out, "\n");
 
-    if (!String::starts(first, "struct") && !String::starts(first, "enum"))
+    if (!String::starts(first, String::from_c_string("struct")) && !String::starts(first, String::from_c_string("union")) && !String::starts(first, String::from_c_string("enum")))
     {
         return;
     }
@@ -67,7 +67,7 @@ static func Hover::code(char* text, int line, Buf* out)
         Buf::add_str(out, next);
         Buf::add(out, "\n");
 
-        if (next.len == 0 || String::starts(next, "}"))
+        if (next.len == 0 || String::starts(next, String::from_c_string("}")))
         {
             return;
         }

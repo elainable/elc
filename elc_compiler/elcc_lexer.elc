@@ -1,4 +1,5 @@
-#module
+#module "./elcc_parser.elc"
+#include <string.h>
 #include "./elcc_lexer_token.elc"
 #include "./elcc_lexer_char.elc"
 #include "./elcc_lexer_skip.elc"
@@ -7,15 +8,15 @@
 
 struct Lexer
 {
-    char*   src;
-    int     pos;
-    int     line;
-    char*   error;
-    int     error_line;
-    char*   error_at;
+    c_string    src;
+    int         pos;
+    int         line;
+    c_string    error;
+    int         error_line;
+    c_string    error_at;
 }
 
-func Lexer::new(char* src) -> Lexer
+func Lexer::new(c_string src) -> Lexer
 {
     return Lexer {
         .src = src,
@@ -34,7 +35,7 @@ inline {
 }
 
 // remember the first error, then stop
-func Lexer::fail(Lexer* self, char* msg)
+func Lexer::fail(Lexer* self, c_string msg)
 {
     if (self.error == 0)
     {

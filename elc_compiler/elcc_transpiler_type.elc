@@ -1,55 +1,52 @@
-#module
+#module "./elcc_transpiler.elc"
 
 func Transpiler::is_done(Transpiler* self, String name) -> int
 {
-    int i = 0;
-
-    while (i < self.done_len)
+    for (int i = 0; i < self.done.length; i++)
     {
         if (String::eq(self.done.data[i], name))
         {
             return 1;
         }
-
-        i = i + 1;
     }
 
     return 0;
 }
 
-// int, Decl*, Ptr_Decl, struct tm*; structs are written on first use
+// int, Decl*, Ptr_Decl, FILE*; structs are written on first use
 func Transpiler::ctype(Transpiler* self, Type type)
 {
+    // a typedef is written as its type
+    type = Eval::unalias(&self.eval, type);
+
     Type    base = type;
     int     index = Eval::find(&self.eval, DeclKind::Struct, type.name);
-    int     i = 0;
 
     base.is_ptr = 0;
 
-    // a C struct has its C name, and its header has the body
-    if (index >= 0 && self.eval.decls.data[index].is_c)
+    // a pointer only needs the typedef; a value needs the whole struct first
+    if (index >= 0 && type.is_ptr > 0)
     {
-        Buf::add_str(self.out, self.eval.decls.data[index].c_name);
+        Transpiler::declare(self, base);
+    }
+    else if (index >= 0)
+    {
+        Transpiler::ensure(self, base);
+    }
+
+    // a generic struct has its own name, the rest are written as they are
+    if (base.args.length > 0)
+    {
+        Type::mangle(base, self.out);
     }
     else
     {
-        // a pointer only needs the typedef; a value needs the whole struct first
-        if (index >= 0 && type.is_ptr > 0)
-        {
-            Transpiler::declare(self, base);
-        }
-        else if (index >= 0)
-        {
-            Transpiler::ensure(self, base);
-        }
-
-        Type::mangle(base, self.out);
+        Buf::add_str(self.out, base.name);
     }
 
-    while (i < type.is_ptr)
+    for (int i = 0; i < type.is_ptr; i++)
     {
         Buf::add(self.out, "*");
-        i = i + 1;
     }
 }
 
@@ -58,7 +55,7 @@ func Transpiler::type(Transpiler* self, Type type)
 {
     Maybe<Type> resolved = Eval::resolve(&self.eval, type);
 
-    if (resolved.kind == MaybeKind::None)
+    if (resolved.kind == MaybeKind::Nothing)
     {
         Buf::add_str(self.out, type.name);
 

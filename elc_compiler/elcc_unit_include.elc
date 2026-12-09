@@ -1,69 +1,34 @@
-#module
+#module "./elcc_unit.elc"
+#include <string.h>
 
-// the header was read already; its name is kept in seen like a path
-static func Unit::has_header(Unit* self, char* name) -> int
+// load path for the include decl in from; an error on the include when it is not there
+static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string path)
 {
-    int i = 0;
-
-    while (i < self.seen_len)
-    {
-        if (Path::same(self.seen.data[i], name))
-        {
-            return 1;
-        }
-
-        i = i + 1;
-    }
-
-    return 0;
-}
-
-// the decls of a C header like <stdio.h>, once
-static func Unit::header(Unit* self, String name)
-{
-    Buf key = Buf {};
-    int i = 0;
-
-    Buf::add_str(&key, name);
-
-    if (Unit::has_header(self, key.data))
+    if (Unit::open(self, path) >= 0)
     {
         return;
     }
 
-    Mem::Push::<char*>(&self.seen, &self.seen_len, key.data);
-    Mem::Push::<char*>(&self.texts, &self.texts_len, 0);
+    Diag diag = Diag {
+        .file = from,
+        .line = decl.line,
+        .msg = "no such file",
+        .name = String::from_c_string(path),
+    };
 
-    CReader reader = CReader::header(name);
-
-    while (i < reader.decls_len)
-    {
-        Decl decl = reader.decls.data[i];
-
-        // a #define has no file of its own
-        if (decl.file == 0)
-        {
-            decl.file = key.data;
-        }
-
-        Mem::Push::<Decl>(&self.decls, &self.decls_len, decl);
-        i = i + 1;
-    }
+    Dynarr::push::<Diag>(&self.diags, diag);
 }
 
 // #include "./x.elc", #include elcl::{Ptr, String} or #include <stdio.h>
-static func Unit::include(Unit* self, char* from, Decl* decl)
+static func Unit::include(Unit* self, c_string from, Decl* decl)
 {
-    int i = 0;
-
-    if (decl.path_len == 0 && String::starts(decl.name, "<"))
+    // a C header is not read: it only goes to the C file, and C checks what comes from it
+    if (decl.path.length == 0 && String::starts(decl.name, String::from_c_string("<")))
     {
-        Unit::header(self, decl.name);
-
         return;
     }
 
-    if (decl.path_len == 0)
+    if (decl.path.length == 0)
     {
         // the name keeps its quotes
         String name = String {
@@ -71,13 +36,13 @@ static func Unit::include(Unit* self, char* from, Decl* decl)
             .len = decl.name.len - 2,
         };
 
-        Unit::open(self, Path::join(Path::dir(from), name));
+        Unit::open_or_tell(self, from, decl, Path::join(Path::dir(from), name));
 
         return;
     }
 
     // elcl::{Ptr} -> <lib>/elcl_ptr.elc
-    while (i < decl.names_len)
+    for (int i = 0; i < decl.names.length; i++)
     {
         Buf path = Buf {};
 
@@ -87,7 +52,36 @@ static func Unit::include(Unit* self, char* from, Decl* decl)
         Buf::add(&path, "_");
         Buf::add(&path, Unit::lower(decl.names.data[i]));
         Buf::add(&path, ".elc");
-        Unit::open(self, path.data);
-        i = i + 1;
+        Unit::open_or_tell(self, from, decl, path.data);
     }
+}
+
+// #module "./elcc_parser.elc": load that #header file and give its unit, or 0
+static func Unit::module(Unit* self, c_string from, Decl* decl) -> c_string
+{
+    String      name = String {
+        .data = decl.name.data + 1,
+        .len = decl.name.len - 2,
+    };
+    int         at = Unit::open(self, Path::join(Path::dir(from), name));
+    c_string    unit = 0;
+
+    if (at >= 0)
+    {
+        unit = self.units.data[at];
+    }
+
+    if (unit == 0)
+    {
+        Diag diag = Diag {
+            .file = from,
+            .line = decl.line,
+            .msg = "#module needs a #header file, not",
+            .name = name,
+        };
+
+        Dynarr::push::<Diag>(&self.diags, diag);
+    }
+
+    return unit;
 }

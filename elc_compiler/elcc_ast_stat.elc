@@ -1,4 +1,4 @@
-#module
+#module "./elcc_ast.elc"
 
 enum StatKind
 {
@@ -8,8 +8,11 @@ enum StatKind
     While,
     Break,
     Continue,
-    Yield,
     Return,
+    For,
+    Switch,
+    Case,
+    Default,
 }
 
 struct Stat
@@ -17,14 +20,18 @@ struct Stat
     StatKind    kind;
     int         line;
 
-    // Expr, Yield, Return value / If, While: cond
+    // Expr, Return value / If, While, For: cond / Switch: value / Case: label
     Ptr<Expr>   expr;
 
     // Decl
     Ptr<Decl>   decl;
 
-    // If: then / While: body
+    // If: then / While, For, Switch: body
     Ptr<Expr>   body;
+
+    // For: the first part and the last part, each may be missing
+    Ptr<Stat>   init;
+    Ptr<Expr>   step;
 
     // If: else
     Ptr<Stat>   other;

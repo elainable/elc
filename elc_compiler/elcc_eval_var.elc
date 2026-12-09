@@ -1,4 +1,4 @@
-#module
+#module "./elcc_eval.elc"
 
 // a local variable or param; type is none for generic T
 struct Var
@@ -16,13 +16,13 @@ func Eval::push_var(Eval* self, Maybe<Type> type, String name, int line)
         .line = line,
     };
 
-    Mem::Push::<Var>(&self.vars, &self.vars_len, var);
+    Dynarr::push::<Var>(&self.vars, var);
 }
 
 // index of the nearest local variable, or -1
 func Eval::find_var(Eval* self, String name) -> int
 {
-    int i = self.vars_len - 1;
+    int i = self.vars.length - 1;
 
     while (i >= 0)
     {
@@ -31,7 +31,7 @@ func Eval::find_var(Eval* self, String name) -> int
             return i;
         }
 
-        i = i - 1;
+        i--;
     }
 
     return -1;
@@ -41,7 +41,7 @@ static func Eval::var(Eval* self, Decl* decl)
 {
     Maybe<Type> type = Eval::resolve(self, decl.type.data[0]);
 
-    if (type.kind == MaybeKind::Some)
+    if (type.kind == MaybeKind::Just)
     {
         Eval::type_ok(self, type.value, decl.line);
     }
@@ -57,19 +57,16 @@ static func Eval::var(Eval* self, Decl* decl)
 // keep the variables in scope up to stop_line, for completion
 func Eval::snapshot(Eval* self, int line)
 {
-    int i = 0;
-
     if (self.stop_line == 0 || line > self.stop_line)
     {
         return;
     }
 
-    self.seen = Ptr<Var> {};
-    self.seen_len = 0;
+    self.seen = Dynarr<Var> {};
+    self.seen.length = 0;
 
-    while (i < self.vars_len)
+    for (int i = 0; i < self.vars.length; i++)
     {
-        Mem::Push::<Var>(&self.seen, &self.seen_len, self.vars.data[i]);
-        i = i + 1;
+        Dynarr::push::<Var>(&self.seen, self.vars.data[i]);
     }
 }

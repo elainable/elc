@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 #include "./elcs_define_find.elc"
 
 // where a name is declared: a file and a line (from 1);
@@ -56,7 +56,7 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
     String  name = Define::name(doc, line, column);
     String  before = String::head(text, Text::word_start(text, column));
 
-    if (doc.unit.kind == MaybeKind::None || name.len == 0)
+    if (doc.unit.kind == MaybeKind::Nothing || name.len == 0)
     {
         return 0;
     }
@@ -80,11 +80,81 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
     return Define::word(&eval, doc, name, spot);
 }
 
+// the text between the first two " of a line, or an empty one
+static func Define::quoted(String text) -> String
+{
+    int start = 0;
+    int end = 0;
+
+    while (start < text.len && text.data[start] != '"')
+    {
+        start = start + 1;
+    }
+
+    end = start + 1;
+
+    while (end < text.len && text.data[end] != '"')
+    {
+        end = end + 1;
+    }
+
+    if (end >= text.len)
+    {
+        return String::from_c_string("");
+    }
+
+    return String {
+        .data = text.data + start + 1,
+        .len = end - start - 1,
+    };
+}
+
+// #include "./x.elc" and #module "./x.elc" lead to the file,
+// #include elcl::{String} to the library file of the name at column
+static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
+{
+    String  text = Text::line(doc.text, line);
+    String  quoted = Define::quoted(text);
+    Buf     path = Buf {};
+
+    if (!String::starts(text, String::from_c_string("#include")) && !String::starts(text, String::from_c_string("#module")))
+    {
+        return 0;
+    }
+
+    if (quoted.len > 0)
+    {
+        Define::location(out, Path::join(Path::dir(doc.path), quoted), 1, 0, 0);
+
+        return 1;
+    }
+
+    String name = Define::name(doc, line, column);
+
+    if (!String::has(text, '{') || name.len == 0 || String::is(name, "elcl"))
+    {
+        return 0;
+    }
+
+    Buf::add(&path, Unit::lib(doc.path));
+    Buf::add(&path, "/elcl_");
+    Buf::add(&path, Unit::lower(name));
+    Buf::add(&path, ".elc");
+    Define::location(out, path.data, 1, 0, 0);
+
+    return 1;
+}
+
 // where the name at line and column (from 0) is declared, as JSON or null
 func Define::run(Doc* doc, int line, int column) -> Buf
 {
     Buf     out = Buf {};
     Spot    spot = Spot {};
+
+    if (Define::directive(doc, line, column, &out))
+    {
+        return out;
+    }
 
     if (Define::spot(doc, line, column, &spot))
     {

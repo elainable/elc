@@ -1,21 +1,55 @@
-#module
+#module "./elcc_parser.elc"
 #include "./elcc_parser_binary.elc"
 #include "./elcc_parser_postfix.elc"
 
-func Parser::expr(Parser* self) -> Expr
+// cond ? a : b
+static func Parser::ternary(Parser* self) -> Expr
 {
-    Expr lhs = Parser::binary(self, 1);
+    Expr cond = Parser::binary(self, 1);
 
-    if (!Parser::is(self, "="))
+    if (!Parser::is(self, "?"))
     {
-        return lhs;
+        return cond;
     }
 
     int line = Parser::advance(self).line;
 
     Expr expr = Expr {
-        .kind = ExprKind::Assign,
+        .kind = ExprKind::Cond,
         .line = line,
+        .lhs = Mem::Box::<Expr>(cond),
+        .rhs = Mem::Box::<Expr>(Parser::expr(self)),
+    };
+
+    Parser::expect(self, ":");
+    expr.other = Mem::Box::<Expr>(Parser::ternary(self));
+    expr.span = Parser::span(self, cond.span.data);
+
+    return expr;
+}
+
+// = += -= *= /= %=
+static func Parser::is_assign(Parser* self) -> int
+{
+    return Parser::is(self, "=") || Parser::is(self, "+=") || Parser::is(self, "-=")
+        || Parser::is(self, "*=") || Parser::is(self, "/=") || Parser::is(self, "%=");
+}
+
+func Parser::expr(Parser* self) -> Expr
+{
+    Expr lhs = Parser::ternary(self);
+
+    if (!Parser::is_assign(self))
+    {
+        return lhs;
+    }
+
+    Token op = Parser::advance(self);
+
+    Expr expr = Expr {
+        .kind = ExprKind::Assign,
+        .line = op.line,
+        .text = op.text,
         .lhs = Mem::Box::<Expr>(lhs),
         .rhs = Mem::Box::<Expr>(Parser::expr(self)),
     };

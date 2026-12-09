@@ -1,4 +1,4 @@
-#module
+#module "./elcc_parser.elc"
 
 static func precedence(String op) -> int
 {

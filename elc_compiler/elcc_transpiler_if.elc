@@ -1,4 +1,4 @@
-#module
+#module "./elcc_transpiler.elc"
 
 static func Transpiler::if_stat(Transpiler* self, Stat* stat)
 {

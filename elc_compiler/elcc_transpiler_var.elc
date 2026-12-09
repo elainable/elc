@@ -1,4 +1,4 @@
-#module
+#module "./elcc_transpiler.elc"
 
 static func Transpiler::var(Transpiler* self, Decl* decl)
 {

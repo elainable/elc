@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // a.b: the field b in the struct of a
 func Define::member(Eval* eval, String chain, String name, Spot* spot) -> int
@@ -6,7 +6,15 @@ func Define::member(Eval* eval, String chain, String name, Spot* spot) -> int
     Decl*   decl = Look::struct_of(eval, chain);
     int     i = 0;
 
-    while (decl != 0 && i < decl.fields_len)
+    // a field of a nameless union in it
+    if (decl != 0 && Eval::anon_of(eval, decl, name) >= 0)
+    {
+        int inner = Eval::find(eval, DeclKind::Struct, decl.fields.data[Eval::anon_of(eval, decl, name)].type.name);
+
+        decl = &eval.decls.data[inner];
+    }
+
+    while (decl != 0 && i < decl.fields.length)
     {
         if (String::eq(decl.fields.data[i].name, name))
         {
@@ -25,13 +33,12 @@ func Define::member(Eval* eval, String chain, String name, Spot* spot) -> int
 // X::name: the func X::name, or the enum X for a member
 func Define::scoped(Eval* eval, String scope, String name, Spot* spot) -> int
 {
-    Ptr<String> path = Ptr<String> {};
-    int         path_len = 0;
+    Dynarr<String> path = Dynarr<String> {};
 
-    Mem::Push::<String>(&path, &path_len, scope);
-    Mem::Push::<String>(&path, &path_len, name);
+    Dynarr::push::<String>(&path, scope);
+    Dynarr::push::<String>(&path, name);
 
-    int index = Eval::find_func(eval, path, path_len);
+    int index = Eval::find_func(eval, path);
 
     if (index < 0 && Eval::is_enum_member(eval, scope, name))
     {
@@ -63,12 +70,17 @@ func Define::word(Eval* eval, Doc* doc, String name, Spot* spot) -> int
         return 1;
     }
 
-    // a struct or enum first, then a func, then a name like Mem
+    // a type first, then a func, then a name like Mem, then a macro
     i = Define::find_type(eval, name);
 
     if (i < 0)
     {
         i = Define::find_space(eval, name);
+    }
+
+    if (i < 0)
+    {
+        i = Eval::find(eval, DeclKind::Macro, name);
     }
 
     if (i < 0)
@@ -91,21 +103,25 @@ static func Define::find_type(Eval* eval, String name) -> int
         index = Eval::find(eval, DeclKind::Enum, name);
     }
 
+    if (index < 0)
+    {
+        index = Eval::find(eval, DeclKind::Alias, name);
+    }
+
     return index;
 }
 
 // the func `name`, else the first func named `name::...`
 static func Define::find_space(Eval* eval, String name) -> int
 {
-    Ptr<String> path = Ptr<String> {};
-    int         path_len = 0;
-    int         i = 0;
+    Dynarr<String>  path = Dynarr<String> {};
+    int             i = 0;
 
-    Mem::Push::<String>(&path, &path_len, name);
+    Dynarr::push::<String>(&path, name);
 
-    int index = Eval::find_func(eval, path, path_len);
+    int index = Eval::find_func(eval, path);
 
-    while (index < 0 && i < eval.decls_len)
+    while (index < 0 && i < eval.decls.length)
     {
         Decl* decl = &eval.decls.data[i];
 

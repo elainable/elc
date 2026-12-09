@@ -1,11 +1,10 @@
-#module
+#module "./elcc_transpiler.elc"
 
 // static int Vector3_add(Vector3 self, Vector3 other)
 static func Transpiler::signature(Transpiler* self, Decl* decl)
 {
-    int i = 0;
-
-    if (decl.is_static)
+    // a copy for some type args is the unit's own
+    if (decl.is_static || self.eval.args.length > 0)
     {
         Buf::add(self.out, "static ");
     }
@@ -20,15 +19,15 @@ static func Transpiler::signature(Transpiler* self, Decl* decl)
     }
 
     Buf::add(self.out, " ");
-    Transpiler::func_name(self.out, decl, self.eval.args, self.eval.args_len);
+    Transpiler::func_name(self.out, decl, self.eval.args);
     Buf::add(self.out, "(");
 
-    if (decl.fields_len == 0)
+    if (decl.fields.length == 0)
     {
         Buf::add(self.out, "void");
     }
 
-    while (i < decl.fields_len)
+    for (int i = 0; i < decl.fields.length; i++)
     {
         if (i > 0)
         {
@@ -38,7 +37,6 @@ static func Transpiler::signature(Transpiler* self, Decl* decl)
         Transpiler::type(self, decl.fields.data[i].type);
         Buf::add(self.out, " ");
         Buf::add_str(self.out, decl.fields.data[i].name);
-        i = i + 1;
     }
 
     Buf::add(self.out, ")");

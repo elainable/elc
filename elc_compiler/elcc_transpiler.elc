@@ -1,7 +1,8 @@
 #header "elcc_transpiler.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf}
+#include elcl::{C, Ptr, String, Mem, Maybe, Buf, Dynarr}
 #include "./elcc_ast.elc"
 #include "./elcc_eval.elc"
+#include "./elcc_unit.elc"
 #include "./elcc_lexer_char.elc"
 #include "./elcc_transpiler_name.elc"
 #include "./elcc_transpiler_struct.elc"
@@ -12,87 +13,85 @@
 #include "./elcc_transpiler_path.elc"
 #include "./elcc_transpiler_member.elc"
 #include "./elcc_transpiler_decl.elc"
+#include "./elcc_transpiler_unit.elc"
 
 // a generic func to write for some type args: Mem::Push<Decl>
 struct Inst
 {
-    Decl*       decl;
-    Ptr<Type>   args;
-    int         args_len;
+    Decl*           decl;
+    Dynarr<Type>    args;
 }
 
-// elc decls to one C file; the decls must pass Eval first
+// elc decls to one C file, or with unit, to the .c and .h of one #header;
+// the decls must pass Eval first
 struct Transpiler
 {
-    Eval        eval;
-    Buf         includes;
-    Buf         types;
-    Buf         structs;
-    Buf         protos;
-    Buf         bodies;
-    Buf*        out;
-    Ptr<String> done;
-    int         done_len;
-    Ptr<String> typedefs;
-    int         typedefs_len;
-    Ptr<Type>   pending;
-    int         pending_len;
-    Ptr<Inst>   insts;
-    int         insts_len;
-    int         indent;
+    Eval                eval;
+    c_string            unit;
+
+    // the headers of the other units the unit includes
+    Dynarr<c_string>    deps;
+    Buf                 includes;
+    Buf                 types;
+    Buf                 structs;
+
+    // prototypes other units can call, and static ones
+    Buf                 protos;
+    Buf                 locals;
+    Buf                 bodies;
+    Buf*                out;
+    Dynarr<String>      done;
+    Dynarr<String>      typedefs;
+    Dynarr<Type>        pending;
+    Dynarr<Inst>        insts;
+    int                 indent;
 }
 
-func Transpiler::new(Ptr<Decl> decls, int decls_len) -> Transpiler
+func Transpiler::new(Unit* unit) -> Transpiler
 {
     return Transpiler {
-        .eval = Eval::new(decls, decls_len, decls_len),
+        .eval = Eval::new(unit.decls, unit.decls.length, unit.names),
     };
+}
+
+// write every decl into the parts
+func Transpiler::write(Transpiler* self)
+{
+    for (int i = 0; i < self.eval.decls.length; i++)
+    {
+        Transpiler::decl(self, &self.eval.decls.data[i]);
+    }
+
+    // writing a generic func may ask for more of them
+
+    for (int i = 0; i < self.insts.length; i++)
+    {
+        Inst inst = self.insts.data[i];
+
+        Transpiler::func(self, inst.decl, inst.args);
+    }
+
+    // structs only used through pointers
+
+    for (int i = 0; i < self.pending.length; i++)
+    {
+        Transpiler::ensure(self, self.pending.data[i]);
+    }
 }
 
 // the whole C file: types, struct bodies, prototypes, func bodies
 func Transpiler::run(Transpiler* self) -> String
 {
     Buf c = Buf {};
-    int i = 0;
 
-    while (i < self.eval.decls_len)
-    {
-        Transpiler::decl(self, &self.eval.decls.data[i]);
-        i = i + 1;
-    }
-
-    // writing a generic func may ask for more of them
-    i = 0;
-
-    while (i < self.insts_len)
-    {
-        Inst inst = self.insts.data[i];
-
-        Transpiler::func(self, inst.decl, inst.args, inst.args_len);
-        i = i + 1;
-    }
-
-    // structs only used through pointers
-    i = 0;
-
-    while (i < self.pending_len)
-    {
-        Transpiler::ensure(self, self.pending.data[i]);
-        i = i + 1;
-    }
-
-    Buf::add(&c, "#define _GNU_SOURCE\n");
-    Buf::add(&c, "#include <ctype.h>\n");
-    Buf::add(&c, "#include <dirent.h>\n");
-    Buf::add(&c, "#include <stdio.h>\n");
-    Buf::add(&c, "#include <stdlib.h>\n");
-    Buf::add(&c, "#include <string.h>\n");
+    Transpiler::write(self);
     Buf::add_str(&c, Buf::text(self.includes));
     Buf::add(&c, "\n");
     Buf::add_str(&c, Buf::text(self.types));
     Buf::add(&c, "\n");
     Buf::add_str(&c, Buf::text(self.structs));
     Buf::add_str(&c, Buf::text(self.protos));
+    Buf::add_str(&c, Buf::text(self.locals));
     Buf::add(&c, "\n");
     Buf::add_str(&c, Buf::text(self.bodies));
 

@@ -1,4 +1,4 @@
-#module
+#module "./elcs.elc"
 
 // where a // comment starts on the line, or its length
 static func Refs::comment(String text) -> int
