@@ -1290,7 +1290,7 @@ void Buf_add_json(Buf* self, String text)
         {
             Buf_add_char(self, c);
         }
-        i = (i + 1);
+        (i++);
     }
     Buf_add_char(self, '"');
 }
