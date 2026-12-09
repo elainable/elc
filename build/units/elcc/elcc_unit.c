@@ -7,7 +7,6 @@ static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
 static void Unit_include(Unit* self, char* from, Decl* decl);
 static char* Unit_module(Unit* self, char* from, Decl* decl);
 static int Unit_has(Dynarr_charp list, char* name);
-static CReader* CReader_cache(String name, CReader* reader);
 static void CLex_push(Dynarr_PTok* toks, PTok tok);
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text);
 static char* Pre_gcc_dir(void);
@@ -60,22 +59,36 @@ static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
+static Maybe_CReader HashMap_get_CReader(HashMap_CReader* self, String key);
+static void HashMap_set_CReader(HashMap_CReader* self, String key, CReader value);
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value);
-static Ptr_int Mem_Alloc_int(int count);
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value);
 static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value);
 static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value);
-static int Names_hash(String name, int size);
+static Maybe_int HashMap_get_int(HashMap_int* self, String key);
 static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value);
-static void Dynarr_push_int(Dynarr_int* self, int value);
+static void HashMap_set_int(HashMap_int* self, String key, int value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value);
 static Ptr_Type Mem_Box_Type(Type value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static Maybe_Type Maybe_nothing_Type(void);
 static Maybe_Type Maybe_just_Type(Type value);
+static int HashMap_find_CReader(HashMap_CReader* self, String key);
+static Maybe_CReader Maybe_nothing_CReader(void);
+static Maybe_CReader Maybe_just_CReader(CReader value);
+static void HashMap_grow_CReader(HashMap_CReader* self);
+static int HashMap_hash(String key);
+static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value);
+static void Dynarr_push_int(Dynarr_int* self, int value);
+static int HashMap_find_int(HashMap_int* self, String key);
+static Maybe_int Maybe_nothing_int(void);
+static Maybe_int Maybe_just_int(int value);
+static void HashMap_grow_int(HashMap_int* self);
 static Ptr_Type Mem_Alloc_Type(int count);
+static void Dynarr_free_int(Dynarr_int* self);
 
+static HashMap_CReader readers;
 static char* Unit_lib(char* path)
 {
     char* env = (getenv("ELCL_PATH"));
@@ -355,45 +368,20 @@ Dynarr_charp Unit_deps(Unit* self, char* unit)
     return deps;
 }
 
-static CReader* CReader_cache(String name, CReader* reader)
-{
-    static char     *names[256];
-    static CReader  readers[256];
-    static int      len;
-
-    for (int i = 0; i < len; i++)
-    {
-        if (strlen(names[i]) == (size_t)name.len && memcmp(names[i], name.data, name.len) == 0)
-        {
-            return &readers[i];
-        }
-    }
-
-    if (!reader || len == 256)
-    {
-        return 0;
-    }
-
-    names[len] = strndup(name.data, name.len);
-    readers[len] = *reader;
-
-    return &readers[len++];
-}
-
 CReader CReader_header(String name)
 {
-    CReader* cached = CReader_cache(name, 0);
+    Maybe_CReader cached = HashMap_get_CReader((&readers), name);
     CReader reader = (CReader){ 0 };
-    Pre pre = Pre_new();
-    if ((cached != 0))
+    if ((cached.kind == MaybeKind_Just))
     {
-        return (*cached);
+        return cached.value;
     }
+    Pre pre = Pre_new();
     Pre_include_name((&pre), name, 0, (-1));
     reader.tokens = pre.out;
     CReader_read((&reader));
     CReader_macros((&reader), (&pre));
-    CReader_cache(name, (&reader));
+    HashMap_set_CReader((&readers), String_from_c_string(CLex_cstr(name)), reader);
     return reader;
 }
 
@@ -612,11 +600,7 @@ int Pre_exists(char* path)
 
 Pre Pre_new(void)
 {
-    Pre pre = (Pre){ .dirs = Pre_dirs(), .heads = Mem_Alloc_int(4096), };
-    for (int i = 0; (i < 4096); (i++))
-    {
-        pre.heads.data[i] = (-1);
-    }
+    Pre pre = (Pre){ .dirs = Pre_dirs(), };
     Pre_builtins((&pre));
     return pre;
 }
@@ -934,24 +918,18 @@ static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file)
 
 int Pre_macro(Pre* self, String name)
 {
-    int i = self->heads.data[Names_hash(name, 4096)];
-    while ((i >= 0))
+    Maybe_int at = HashMap_get_int((&self->names), name);
+    if (((at.kind == MaybeKind_Nothing) || self->macros.data[at.value].gone))
     {
-        if (((!self->macros.data[i].gone) && String_eq(self->macros.data[i].name, name)))
-        {
-            return i;
-        }
-        i = self->next.data[i];
+        return (-1);
     }
-    return (-1);
+    return at.value;
 }
 
 static void Pre_add(Pre* self, Macro macro)
 {
-    int h = Names_hash(macro.name, 4096);
     Dynarr_push_Macro((&self->macros), macro);
-    Dynarr_push_int((&self->next), self->heads.data[h]);
-    self->heads.data[h] = (self->macros.length - 1);
+    HashMap_set_int((&self->names), macro.name, (self->macros.length - 1));
 }
 
 void Pre_undef(Pre* self, String name)
@@ -2018,6 +1996,35 @@ static void Dynarr_push_Use(Dynarr_Use* self, Use value)
     self->data[self->length++] = value;
 }
 
+static Maybe_CReader HashMap_get_CReader(HashMap_CReader* self, String key)
+{
+    int at = HashMap_find_CReader(self, key);
+    if ((at < 0))
+    {
+        return Maybe_nothing_CReader();
+    }
+    return Maybe_just_CReader(self->values.data[at]);
+}
+
+static void HashMap_set_CReader(HashMap_CReader* self, String key, CReader value)
+{
+    int at = HashMap_find_CReader(self, key);
+    if ((at >= 0))
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (((self->keys.length * 2) >= self->heads.length))
+    {
+        HashMap_grow_CReader(self);
+    }
+    int h = (HashMap_hash(key) % self->heads.length);
+    Dynarr_push_String((&self->keys), key);
+    Dynarr_push_CReader((&self->values), value);
+    Dynarr_push_int((&self->next), self->heads.data[h]);
+    self->heads.data[h] = (self->keys.length - 1);
+}
+
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
 {
     if (self->length == self->capacity)
@@ -2027,11 +2034,6 @@ static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
     }
 
     self->data[self->length++] = value;
-}
-
-static Ptr_int Mem_Alloc_int(int count)
-{
-    return (Ptr_int){ .data = (malloc(sizeof(int) * count)), };
 }
 
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value)
@@ -2067,16 +2069,14 @@ static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value)
     self->data[self->length++] = value;
 }
 
-static int Names_hash(String name, int size)
+static Maybe_int HashMap_get_int(HashMap_int* self, String key)
 {
-    unsigned h = 2166136261u;
-
-    for (int i = 0; i < name.len; i++)
+    int at = HashMap_find_int(self, key);
+    if ((at < 0))
     {
-        h = (h ^ (unsigned char)name.data[i]) * 16777619u;
+        return Maybe_nothing_int();
     }
-
-    return h & (size - 1);
+    return Maybe_just_int(self->values.data[at]);
 }
 
 static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value)
@@ -2090,15 +2090,23 @@ static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value)
     self->data[self->length++] = value;
 }
 
-static void Dynarr_push_int(Dynarr_int* self, int value)
+static void HashMap_set_int(HashMap_int* self, String key, int value)
 {
-    if (self->length == self->capacity)
+    int at = HashMap_find_int(self, key);
+    if ((at >= 0))
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(int) * self->capacity);
+        self->values.data[at] = value;
+        return;
     }
-
-    self->data[self->length++] = value;
+    if (((self->keys.length * 2) >= self->heads.length))
+    {
+        HashMap_grow_int(self);
+    }
+    int h = (HashMap_hash(key) % self->heads.length);
+    Dynarr_push_String((&self->keys), key);
+    Dynarr_push_int((&self->values), value);
+    Dynarr_push_int((&self->next), self->heads.data[h]);
+    self->heads.data[h] = (self->keys.length - 1);
 }
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
@@ -2151,8 +2159,142 @@ static Maybe_Type Maybe_just_Type(Type value)
     return (Maybe_Type){ .kind = MaybeKind_Just, .value = value, };
 }
 
+static int HashMap_find_CReader(HashMap_CReader* self, String key)
+{
+    if ((self->heads.length == 0))
+    {
+        return (-1);
+    }
+    for (int i = self->heads.data[(HashMap_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return (-1);
+}
+
+static Maybe_CReader Maybe_nothing_CReader(void)
+{
+    return (Maybe_CReader){ .kind = MaybeKind_Nothing, };
+}
+
+static Maybe_CReader Maybe_just_CReader(CReader value)
+{
+    return (Maybe_CReader){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static void HashMap_grow_CReader(HashMap_CReader* self)
+{
+    int size = (self->heads.length * 2);
+    if ((size == 0))
+    {
+        size = 16;
+    }
+    Dynarr_free_int((&self->heads));
+    for (int i = 0; (i < size); (i++))
+    {
+        Dynarr_push_int((&self->heads), (-1));
+    }
+    for (int i = 0; (i < self->keys.length); (i++))
+    {
+        int h = (HashMap_hash(self->keys.data[i]) % size);
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
+}
+
+static int HashMap_hash(String key)
+{
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < key.len; i++)
+    {
+        h = (h ^ (unsigned char)key.data[i]) * 16777619u;
+    }
+
+    return (int)(h & 0x7fffffff);
+}
+
+static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(CReader) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static void Dynarr_push_int(Dynarr_int* self, int value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(int) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static int HashMap_find_int(HashMap_int* self, String key)
+{
+    if ((self->heads.length == 0))
+    {
+        return (-1);
+    }
+    for (int i = self->heads.data[(HashMap_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return (-1);
+}
+
+static Maybe_int Maybe_nothing_int(void)
+{
+    return (Maybe_int){ .kind = MaybeKind_Nothing, };
+}
+
+static Maybe_int Maybe_just_int(int value)
+{
+    return (Maybe_int){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static void HashMap_grow_int(HashMap_int* self)
+{
+    int size = (self->heads.length * 2);
+    if ((size == 0))
+    {
+        size = 16;
+    }
+    Dynarr_free_int((&self->heads));
+    for (int i = 0; (i < size); (i++))
+    {
+        Dynarr_push_int((&self->heads), (-1));
+    }
+    for (int i = 0; (i < self->keys.length); (i++))
+    {
+        int h = (HashMap_hash(self->keys.data[i]) % size);
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
+}
+
 static Ptr_Type Mem_Alloc_Type(int count)
 {
     return (Ptr_Type){ .data = (malloc(sizeof(Type) * count)), };
+}
+
+static void Dynarr_free_int(Dynarr_int* self)
+{
+    free(self->data);
+    self->data = 0;
+    self->length = 0;
+    self->capacity = 0;
 }
 

@@ -105,7 +105,7 @@ both are written to C as the type they name.
 ## Files
 
 - `elc_compiler/`: elcc, the compiler (lexer, parser, eval, transpiler)
-- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Arr`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
+- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Arr`, `HashMap`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
 - `elc_lsp/`: elcs, the language server (errors, completion, go to definition, hover, references, symbols, signature help)
 - `elc_vim/`: syntax highlighting for Vim and Neovim
 

@@ -13,31 +13,23 @@ struct Macro
     int             gone;
 }
 
-// index of the macro called name, or -1; the last #define wins
+// index of the macro called name, or -1; the last #define wins, and is gone after #undef
 func Pre::macro(Pre* self, String name) -> int
 {
-    int i = self.heads.data[Names::hash(name, 4096)];
+    Maybe<int> at = HashMap::get::<int>(&self.names, name);
 
-    while (i >= 0)
+    if (at.kind == MaybeKind::Nothing || self.macros.data[at.value].gone)
     {
-        if (!self.macros.data[i].gone && String::eq(self.macros.data[i].name, name))
-        {
-            return i;
-        }
-
-        i = self.next.data[i];
+        return -1;
     }
 
-    return -1;
+    return at.value;
 }
 
 static func Pre::add(Pre* self, Macro macro)
 {
-    int h = Names::hash(macro.name, 4096);
-
     Dynarr::push::<Macro>(&self.macros, macro);
-    Dynarr::push::<int>(&self.next, self.heads.data[h]);
-    self.heads.data[h] = self.macros.length - 1;
+    HashMap::set::<int>(&self.names, macro.name, self.macros.length - 1);
 }
 
 func Pre::undef(Pre* self, String name)

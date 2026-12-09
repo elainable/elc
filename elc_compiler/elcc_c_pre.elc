@@ -15,8 +15,9 @@ struct Pre
 {
     Dynarr<c_string>    dirs;
     Dynarr<Macro>       macros;
-    Ptr<int>            heads;
-    Dynarr<int>         next;
+
+    // a name to its last #define in macros
+    HashMap<int>        names;
     Dynarr<CFile>       files;
     Dynarr<CToken>      out;
     int                 depth;
@@ -35,13 +36,7 @@ func Pre::new() -> Pre
 {
     Pre pre = Pre {
         .dirs = Pre::dirs(),
-        .heads = Mem::Alloc::<int>(4096),
     };
-
-    for (int i = 0; i < 4096; i++)
-    {
-        pre.heads.data[i] = -1;
-    }
 
     Pre::builtins(&pre);
 

@@ -1,5 +1,5 @@
 #header "elcc_eval.h"
-#include elcl::{C, String, Mem, Maybe, Buf, Dynarr}
+#include elcl::{C, String, Mem, Maybe, Buf, Dynarr, HashMap}
 #include "./elcc_ast.elc"
 #include "./elcc_diag.elc"
 #include "./elcc_eval_error.elc"

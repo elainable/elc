@@ -9,6 +9,7 @@
 #include "elcl_maybe.h"
 #include "elcl_buf.h"
 #include "elcl_dynarr.h"
+#include "elcl_hashmap.h"
 #include "elcc_ast.h"
 #include "elcc_diag.h"
 
@@ -17,10 +18,21 @@ typedef struct Eval Eval;
 #define ELC_TYPEDEF_Dynarr_Decl
 typedef struct Dynarr_Decl Dynarr_Decl;
 #endif
-typedef struct Names Names;
-#ifndef ELC_TYPEDEF_Ptr_int
-#define ELC_TYPEDEF_Ptr_int
-typedef struct Ptr_int Ptr_int;
+#ifndef ELC_TYPEDEF_HashMap_Dynarr_int
+#define ELC_TYPEDEF_HashMap_Dynarr_int
+typedef struct HashMap_Dynarr_int HashMap_Dynarr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Dynarr_int
+#define ELC_TYPEDEF_Dynarr_Dynarr_int
+typedef struct Dynarr_Dynarr_int Dynarr_Dynarr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_int
+#define ELC_TYPEDEF_Dynarr_int
+typedef struct Dynarr_int Dynarr_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Var
 #define ELC_TYPEDEF_Dynarr_Var
@@ -39,10 +51,6 @@ typedef struct Dynarr_Diag Dynarr_Diag;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
-#ifndef ELC_TYPEDEF_Dynarr_String
-#define ELC_TYPEDEF_Dynarr_String
-typedef struct Dynarr_String Dynarr_String;
-#endif
 
 #ifndef ELC_STRUCT_Dynarr_Decl
 #define ELC_STRUCT_Dynarr_Decl
@@ -54,20 +62,46 @@ struct Dynarr_Decl
 };
 #endif
 
-#ifndef ELC_STRUCT_Ptr_int
-#define ELC_STRUCT_Ptr_int
-struct Ptr_int
+#ifndef ELC_STRUCT_Dynarr_String
+#define ELC_STRUCT_Dynarr_String
+struct Dynarr_String
 {
-    int* data;
+    String* data;
+    int length;
+    int capacity;
 };
 #endif
 
-struct Names
+#ifndef ELC_STRUCT_Dynarr_Dynarr_int
+#define ELC_STRUCT_Dynarr_Dynarr_int
+struct Dynarr_Dynarr_int
 {
-    Ptr_int heads;
-    Ptr_int next;
-    int size;
+    Dynarr_int* data;
+    int length;
+    int capacity;
 };
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_int
+#define ELC_STRUCT_Dynarr_int
+struct Dynarr_int
+{
+    int* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_Dynarr_int
+#define ELC_STRUCT_HashMap_Dynarr_int
+struct HashMap_Dynarr_int
+{
+    Dynarr_String keys;
+    Dynarr_Dynarr_int values;
+    Dynarr_int next;
+    Dynarr_int heads;
+};
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Var
 #define ELC_STRUCT_Dynarr_Var
@@ -102,7 +136,7 @@ struct Dynarr_Diag
 struct Eval
 {
     Dynarr_Decl decls;
-    Names names;
+    HashMap_Dynarr_int names;
     int has_c;
     Dynarr_Var vars;
     Decl* current;
@@ -123,16 +157,6 @@ struct Maybe_Type
 };
 #endif
 
-#ifndef ELC_STRUCT_Dynarr_String
-#define ELC_STRUCT_Dynarr_String
-struct Dynarr_String
-{
-    String* data;
-    int length;
-    int capacity;
-};
-#endif
-
 struct Var
 {
     Maybe_Type type;
@@ -140,7 +164,7 @@ struct Var
     int line;
 };
 
-Eval Eval_new(Dynarr_Decl decls, int check_len, Names names);
+Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_Dynarr_int names);
 int Eval_run(Eval* self);
 void Eval_error(Eval* self, int line, String span, char* msg, String name);
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
@@ -158,9 +182,8 @@ void Eval_type_ok(Eval* self, Type type, int line);
 Type Eval_unalias(Eval* self, Type type);
 Type Eval_expand(Eval* self, Type type);
 Maybe_Type Eval_unalias_maybe(Eval* self, Maybe_Type type);
-Names Names_new(Dynarr_Decl decls);
-int Names_first(Names self, String name);
-int Names_after(Names self, int index);
+HashMap_Dynarr_int Names_new(Dynarr_Decl decls);
+Dynarr_int Names_of(HashMap_Dynarr_int* names, String name);
 int Eval_find(Eval* self, DeclKind kind, String name);
 int Eval_find_func(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);

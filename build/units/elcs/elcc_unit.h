@@ -14,6 +14,7 @@
 #include "elcl_file.h"
 #include "elcl_path.h"
 #include "elcl_dynarr.h"
+#include "elcl_hashmap.h"
 #include "elcc_parser.h"
 #include "elcc_eval.h"
 
@@ -22,6 +23,22 @@ typedef struct Unit Unit;
 #ifndef ELC_TYPEDEF_Dynarr_Decl
 #define ELC_TYPEDEF_Dynarr_Decl
 typedef struct Dynarr_Decl Dynarr_Decl;
+#endif
+#ifndef ELC_TYPEDEF_HashMap_Dynarr_int
+#define ELC_TYPEDEF_HashMap_Dynarr_int
+typedef struct HashMap_Dynarr_int HashMap_Dynarr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Dynarr_int
+#define ELC_TYPEDEF_Dynarr_Dynarr_int
+typedef struct Dynarr_Dynarr_int Dynarr_Dynarr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_int
+#define ELC_TYPEDEF_Dynarr_int
+typedef struct Dynarr_int Dynarr_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Diag
 #define ELC_TYPEDEF_Dynarr_Diag
@@ -41,19 +58,27 @@ typedef struct CReader CReader;
 typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
+#ifndef ELC_TYPEDEF_HashMap_CReader
+#define ELC_TYPEDEF_HashMap_CReader
+typedef struct HashMap_CReader HashMap_CReader;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_CReader
+#define ELC_TYPEDEF_Dynarr_CReader
+typedef struct Dynarr_CReader Dynarr_CReader;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_CReader
+#define ELC_TYPEDEF_Maybe_CReader
+typedef struct Maybe_CReader Maybe_CReader;
+#endif
 typedef struct Pre Pre;
 #ifndef ELC_TYPEDEF_Dynarr_Macro
 #define ELC_TYPEDEF_Dynarr_Macro
 typedef struct Dynarr_Macro Dynarr_Macro;
 #endif
 typedef struct Macro Macro;
-#ifndef ELC_TYPEDEF_Ptr_int
-#define ELC_TYPEDEF_Ptr_int
-typedef struct Ptr_int Ptr_int;
-#endif
-#ifndef ELC_TYPEDEF_Dynarr_int
-#define ELC_TYPEDEF_Dynarr_int
-typedef struct Dynarr_int Dynarr_int;
+#ifndef ELC_TYPEDEF_HashMap_int
+#define ELC_TYPEDEF_HashMap_int
+typedef struct HashMap_int HashMap_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_CFile
 #define ELC_TYPEDEF_Dynarr_CFile
@@ -87,9 +112,9 @@ typedef enum
 #define ELC_TYPEDEF_Dynarr_Cond
 typedef struct Dynarr_Cond Dynarr_Cond;
 #endif
-#ifndef ELC_TYPEDEF_Dynarr_String
-#define ELC_TYPEDEF_Dynarr_String
-typedef struct Dynarr_String Dynarr_String;
+#ifndef ELC_TYPEDEF_Maybe_int
+#define ELC_TYPEDEF_Maybe_int
+typedef struct Maybe_int Maybe_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Dynarr_PTok
 #define ELC_TYPEDEF_Dynarr_Dynarr_PTok
@@ -121,6 +146,47 @@ struct Dynarr_Decl
     Decl* data;
     int length;
     int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_String
+#define ELC_STRUCT_Dynarr_String
+struct Dynarr_String
+{
+    String* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Dynarr_int
+#define ELC_STRUCT_Dynarr_Dynarr_int
+struct Dynarr_Dynarr_int
+{
+    Dynarr_int* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_int
+#define ELC_STRUCT_Dynarr_int
+struct Dynarr_int
+{
+    int* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_Dynarr_int
+#define ELC_STRUCT_HashMap_Dynarr_int
+struct HashMap_Dynarr_int
+{
+    Dynarr_String keys;
+    Dynarr_Dynarr_int values;
+    Dynarr_int next;
+    Dynarr_int heads;
 };
 #endif
 
@@ -157,7 +223,7 @@ struct Dynarr_Use
 struct Unit
 {
     Dynarr_Decl decls;
-    Names names;
+    HashMap_Dynarr_int names;
     int main_len;
     Dynarr_Diag diags;
     Dynarr_charp seen;
@@ -192,6 +258,36 @@ struct CToken
     int line;
 };
 
+#ifndef ELC_STRUCT_Dynarr_CReader
+#define ELC_STRUCT_Dynarr_CReader
+struct Dynarr_CReader
+{
+    CReader* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_CReader
+#define ELC_STRUCT_HashMap_CReader
+struct HashMap_CReader
+{
+    Dynarr_String keys;
+    Dynarr_CReader values;
+    Dynarr_int next;
+    Dynarr_int heads;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_CReader
+#define ELC_STRUCT_Maybe_CReader
+struct Maybe_CReader
+{
+    MaybeKind kind;
+    CReader value;
+};
+#endif
+
 #ifndef ELC_STRUCT_Dynarr_Macro
 #define ELC_STRUCT_Dynarr_Macro
 struct Dynarr_Macro
@@ -202,21 +298,14 @@ struct Dynarr_Macro
 };
 #endif
 
-#ifndef ELC_STRUCT_Ptr_int
-#define ELC_STRUCT_Ptr_int
-struct Ptr_int
+#ifndef ELC_STRUCT_HashMap_int
+#define ELC_STRUCT_HashMap_int
+struct HashMap_int
 {
-    int* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Dynarr_int
-#define ELC_STRUCT_Dynarr_int
-struct Dynarr_int
-{
-    int* data;
-    int length;
-    int capacity;
+    Dynarr_String keys;
+    Dynarr_int values;
+    Dynarr_int next;
+    Dynarr_int heads;
 };
 #endif
 
@@ -234,8 +323,7 @@ struct Pre
 {
     Dynarr_charp dirs;
     Dynarr_Macro macros;
-    Ptr_int heads;
-    Dynarr_int next;
+    HashMap_int names;
     Dynarr_CFile files;
     Dynarr_CToken out;
     int depth;
@@ -278,16 +366,6 @@ struct Dynarr_Cond
 };
 #endif
 
-#ifndef ELC_STRUCT_Dynarr_String
-#define ELC_STRUCT_Dynarr_String
-struct Dynarr_String
-{
-    String* data;
-    int length;
-    int capacity;
-};
-#endif
-
 struct Macro
 {
     String name;
@@ -299,6 +377,15 @@ struct Macro
     int line;
     int gone;
 };
+
+#ifndef ELC_STRUCT_Maybe_int
+#define ELC_STRUCT_Maybe_int
+struct Maybe_int
+{
+    MaybeKind kind;
+    int value;
+};
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Dynarr_PTok
 #define ELC_STRUCT_Dynarr_Dynarr_PTok

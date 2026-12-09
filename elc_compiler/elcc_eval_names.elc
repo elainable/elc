@@ -1,25 +1,8 @@
 #module "./elcc_eval.elc"
 
 // the decls by name, so a lookup does not read all of them: C headers bring thousands.
-// heads holds the first decl of each hash, next the one after each decl, -1 at the end
-struct Names
-{
-    Ptr<int>    heads;
-    Ptr<int>    next;
-    int         size;
-}
-
-static func Names::hash(String name, int size) -> int
-inline {
-    unsigned h = 2166136261u;
-
-    for (int i = 0; i < name.len; i++)
-    {
-        h = (h ^ (unsigned char)name.data[i]) * 16777619u;
-    }
-
-    return h & (size - 1);
-}
+// Each name has the places of its decls in the order they come
+typedef HashMap<Dynarr<int>> Names;
 
 // a func by the last part of its path, anything else by its name
 static func Names::key(Decl* decl) -> String
@@ -34,47 +17,34 @@ static func Names::key(Decl* decl) -> String
 
 func Names::new(Dynarr<Decl> decls) -> Names
 {
-    Names   names = Names {
-        .size = 1,
-    };
-    int     i = 0;
+    Names names = Names {};
 
-    while (names.size < decls.length * 2)
+    for (int i = 0; i < decls.length; i++)
     {
-        names.size *= 2;
-    }
+        String  key = Names::key(&decls.data[i]);
+        int     at = HashMap::find::<Dynarr<int>>(&names, key);
 
-    names.heads = Mem::Alloc::<int>(names.size);
-    names.next = Mem::Alloc::<int>(decls.length + 1);
+        if (at < 0)
+        {
+            HashMap::set::<Dynarr<int>>(&names, key, Dynarr<int> {});
+            at = names.keys.length - 1;
+        }
 
-    while (i < names.size)
-    {
-        names.heads.data[i] = -1;
-        i++;
-    }
-
-    // from the end, so each list goes up: the first match is the first decl
-    i = decls.length - 1;
-
-    while (i >= 0)
-    {
-        int h = Names::hash(Names::key(&decls.data[i]), names.size);
-
-        names.next.data[i] = names.heads.data[h];
-        names.heads.data[h] = i;
-        i--;
+        Dynarr::push::<int>(&names.values.data[at], i);
     }
 
     return names;
 }
 
-// the first decl that may be called name, or -1; go on with Names::after
-func Names::first(Names self, String name) -> int
+// the places of the decls called name, maybe none
+func Names::of(Names* names, String name) -> Dynarr<int>
 {
-    return self.heads.data[Names::hash(name, self.size)];
-}
+    int at = HashMap::find::<Dynarr<int>>(names, name);
 
-func Names::after(Names self, int index) -> int
-{
-    return self.next.data[index];
+    if (at < 0)
+    {
+        return Dynarr<int> {};
+    }
+
+    return names.values.data[at];
 }

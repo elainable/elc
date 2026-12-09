@@ -5,7 +5,6 @@ static void Eval_unique(Eval* self, Decl* decl, int index);
 static int Eval_is_known(Eval* self, Type type);
 static int is_number(String name);
 static Type Eval_open_alias(Eval* self, Type type, int c_too);
-static int Names_hash(String name, int size);
 static String Names_key(Decl* decl);
 static int has_name(Dynarr_String names, String name);
 static int same_path(Dynarr_String path, Dynarr_String other);
@@ -32,10 +31,17 @@ static Maybe_Type Maybe_just_Type(Type value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static Maybe_Type Maybe_nothing_Type(void);
 static void Dynarr_push_Type(Dynarr_Type* self, Type value);
-static Ptr_int Mem_Alloc_int(int count);
+static int HashMap_find_Dynarr_int(HashMap_Dynarr_int* self, String key);
+static void HashMap_set_Dynarr_int(HashMap_Dynarr_int* self, String key, Dynarr_int value);
+static void Dynarr_push_int(Dynarr_int* self, int value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
+static int HashMap_hash(String key);
+static void HashMap_grow_Dynarr_int(HashMap_Dynarr_int* self);
+static void Dynarr_push_String(Dynarr_String* self, String value);
+static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
+static void Dynarr_free_int(Dynarr_int* self);
 
-Eval Eval_new(Dynarr_Decl decls, int check_len, Names names)
+Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_Dynarr_int names)
 {
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; (i < decls.length); (i++))
@@ -364,18 +370,6 @@ Maybe_Type Eval_unalias_maybe(Eval* self, Maybe_Type type)
     return type;
 }
 
-static int Names_hash(String name, int size)
-{
-    unsigned h = 2166136261u;
-
-    for (int i = 0; i < name.len; i++)
-    {
-        h = (h ^ (unsigned char)name.data[i]) * 16777619u;
-    }
-
-    return h & (size - 1);
-}
-
 static String Names_key(Decl* decl)
 {
     if ((decl->kind == DeclKind_Func))
@@ -385,67 +379,58 @@ static String Names_key(Decl* decl)
     return decl->name;
 }
 
-Names Names_new(Dynarr_Decl decls)
+HashMap_Dynarr_int Names_new(Dynarr_Decl decls)
 {
-    Names names = (Names){ .size = 1, };
-    int i = 0;
-    while ((names.size < (decls.length * 2)))
+    HashMap_Dynarr_int names = (HashMap_Dynarr_int){ 0 };
+    for (int i = 0; (i < decls.length); (i++))
     {
-        names.size *= 2;
-    }
-    names.heads = Mem_Alloc_int(names.size);
-    names.next = Mem_Alloc_int((decls.length + 1));
-    while ((i < names.size))
-    {
-        names.heads.data[i] = (-1);
-        (i++);
-    }
-    i = (decls.length - 1);
-    while ((i >= 0))
-    {
-        int h = Names_hash(Names_key((&decls.data[i])), names.size);
-        names.next.data[i] = names.heads.data[h];
-        names.heads.data[h] = i;
-        (i--);
+        String key = Names_key((&decls.data[i]));
+        int at = HashMap_find_Dynarr_int((&names), key);
+        if ((at < 0))
+        {
+            HashMap_set_Dynarr_int((&names), key, (Dynarr_int){ 0 });
+            at = (names.keys.length - 1);
+        }
+        Dynarr_push_int((&names.values.data[at]), i);
     }
     return names;
 }
 
-int Names_first(Names self, String name)
+Dynarr_int Names_of(HashMap_Dynarr_int* names, String name)
 {
-    return self.heads.data[Names_hash(name, self.size)];
-}
-
-int Names_after(Names self, int index)
-{
-    return self.next.data[index];
+    int at = HashMap_find_Dynarr_int(names, name);
+    if ((at < 0))
+    {
+        return (Dynarr_int){ 0 };
+    }
+    return names->values.data[at];
 }
 
 int Eval_find(Eval* self, DeclKind kind, String name)
 {
-    int i = Names_first(self->names, name);
-    while ((i >= 0))
+    Dynarr_int found = Names_of((&self->names), name);
+    for (int k = 0; (k < found.length); (k++))
     {
+        int i = found.data[k];
         if (((self->decls.data[i].kind == kind) && String_eq(self->decls.data[i].name, name)))
         {
             return i;
         }
-        i = Names_after(self->names, i);
     }
     return (-1);
 }
 
 int Eval_find_func(Eval* self, Dynarr_String path)
 {
-    int i = Names_first(self->names, path.data[(path.length - 1)]);
-    while ((i >= 0))
+    Dynarr_int found = Names_of((&self->names), path.data[(path.length - 1)]);
+    for (int k = 0; (k < found.length); (k++))
     {
+        int i = found.data[k];
         Decl* decl = (&self->decls.data[i]);
         if (((decl->kind == DeclKind_Func) && same_path(decl->path, path)))
         {
             return i;
         }
-        i = Names_after(self->names, i);
     }
     return (-1);
 }
@@ -1141,9 +1126,50 @@ static void Dynarr_push_Type(Dynarr_Type* self, Type value)
     self->data[self->length++] = value;
 }
 
-static Ptr_int Mem_Alloc_int(int count)
+static int HashMap_find_Dynarr_int(HashMap_Dynarr_int* self, String key)
 {
-    return (Ptr_int){ .data = (malloc(sizeof(int) * count)), };
+    if ((self->heads.length == 0))
+    {
+        return (-1);
+    }
+    for (int i = self->heads.data[(HashMap_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return (-1);
+}
+
+static void HashMap_set_Dynarr_int(HashMap_Dynarr_int* self, String key, Dynarr_int value)
+{
+    int at = HashMap_find_Dynarr_int(self, key);
+    if ((at >= 0))
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (((self->keys.length * 2) >= self->heads.length))
+    {
+        HashMap_grow_Dynarr_int(self);
+    }
+    int h = (HashMap_hash(key) % self->heads.length);
+    Dynarr_push_String((&self->keys), key);
+    Dynarr_push_Dynarr_int((&self->values), value);
+    Dynarr_push_int((&self->next), self->heads.data[h]);
+    self->heads.data[h] = (self->keys.length - 1);
+}
+
+static void Dynarr_push_int(Dynarr_int* self, int value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(int) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
 }
 
 static void Dynarr_push_Var(Dynarr_Var* self, Var value)
@@ -1155,5 +1181,67 @@ static void Dynarr_push_Var(Dynarr_Var* self, Var value)
     }
 
     self->data[self->length++] = value;
+}
+
+static int HashMap_hash(String key)
+{
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < key.len; i++)
+    {
+        h = (h ^ (unsigned char)key.data[i]) * 16777619u;
+    }
+
+    return (int)(h & 0x7fffffff);
+}
+
+static void HashMap_grow_Dynarr_int(HashMap_Dynarr_int* self)
+{
+    int size = (self->heads.length * 2);
+    if ((size == 0))
+    {
+        size = 16;
+    }
+    Dynarr_free_int((&self->heads));
+    for (int i = 0; (i < size); (i++))
+    {
+        Dynarr_push_int((&self->heads), (-1));
+    }
+    for (int i = 0; (i < self->keys.length); (i++))
+    {
+        int h = (HashMap_hash(self->keys.data[i]) % size);
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
+}
+
+static void Dynarr_push_String(Dynarr_String* self, String value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(String) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Dynarr_int) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static void Dynarr_free_int(Dynarr_int* self)
+{
+    free(self->data);
+    self->data = 0;
+    self->length = 0;
+    self->capacity = 0;
 }
 

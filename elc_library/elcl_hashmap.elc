@@ -1,0 +1,111 @@
+#header "elcl_hashmap.h"
+#include elcl::{String, Dynarr, Maybe}
+
+// String keys to values. keys and values share their places; next and heads chain
+// the places with the same hash. HashMap<V> {} is an empty one
+struct HashMap<V>
+{
+    Dynarr<String>  keys;
+    Dynarr<V>       values;
+    Dynarr<int>     next;
+    Dynarr<int>     heads;
+}
+
+static func HashMap::hash(String key) -> int
+inline {
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < key.len; i++)
+    {
+        h = (h ^ (unsigned char)key.data[i]) * 16777619u;
+    }
+
+    return (int)(h & 0x7fffffff);
+}
+
+// the place of key in keys and values, or -1
+func HashMap::find<V>(HashMap<V>* self, String key) -> int
+{
+    if (self.heads.length == 0)
+    {
+        return -1;
+    }
+
+    for (int i = self.heads.data[HashMap::hash(key) % self.heads.length]; i >= 0; i = self.next.data[i])
+    {
+        if (String::eq(self.keys.data[i], key))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+func HashMap::has<V>(HashMap<V>* self, String key) -> int
+{
+    return HashMap::find::<V>(self, key) >= 0;
+}
+
+func HashMap::get<V>(HashMap<V>* self, String key) -> Maybe<V>
+{
+    int at = HashMap::find::<V>(self, key);
+
+    if (at < 0)
+    {
+        return Maybe::nothing::<V>();
+    }
+
+    return Maybe::just::<V>(self.values.data[at]);
+}
+
+// key gets value, in its place when it is there, else in a new one
+func HashMap::set<V>(HashMap<V>* self, String key, V value)
+{
+    int at = HashMap::find::<V>(self, key);
+
+    if (at >= 0)
+    {
+        self.values.data[at] = value;
+
+        return;
+    }
+
+    if (self.keys.length * 2 >= self.heads.length)
+    {
+        HashMap::grow::<V>(self);
+    }
+
+    int h = HashMap::hash(key) % self.heads.length;
+
+    Dynarr::push::<String>(&self.keys, key);
+    Dynarr::push::<V>(&self.values, value);
+    Dynarr::push::<int>(&self.next, self.heads.data[h]);
+    self.heads.data[h] = self.keys.length - 1;
+}
+
+// twice the heads, and every key chained again
+static func HashMap::grow<V>(HashMap<V>* self)
+{
+    int size = self.heads.length * 2;
+
+    if (size == 0)
+    {
+        size = 16;
+    }
+
+    Dynarr::free::<int>(&self.heads);
+
+    for (int i = 0; i < size; i++)
+    {
+        Dynarr::push::<int>(&self.heads, -1);
+    }
+
+    for (int i = 0; i < self.keys.length; i++)
+    {
+        int h = HashMap::hash(self.keys.data[i]) % size;
+
+        self.next.data[i] = self.heads.data[h];
+        self.heads.data[h] = i;
+    }
+}

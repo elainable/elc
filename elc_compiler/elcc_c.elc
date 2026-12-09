@@ -1,5 +1,4 @@
 #module "./elcc_unit.elc"
-#include <string.h>
 #include "./elcc_c_lex.elc"
 #include "./elcc_c_dirs.elc"
 #include "./elcc_c_pre.elc"
@@ -28,50 +27,27 @@ struct CReader
     Dynarr<Decl>    decls;
 }
 
-// the reader kept for a header name, or 0; with reader, keep it.
-// Headers do not change while the language server runs
-static func CReader::cache(String name, CReader* reader) -> CReader*
-inline {
-    static char     *names[256];
-    static CReader  readers[256];
-    static int      len;
-
-    for (int i = 0; i < len; i++)
-    {
-        if (strlen(names[i]) == (size_t)name.len && memcmp(names[i], name.data, name.len) == 0)
-        {
-            return &readers[i];
-        }
-    }
-
-    if (!reader || len == 256)
-    {
-        return 0;
-    }
-
-    names[len] = strndup(name.data, name.len);
-    readers[len] = *reader;
-
-    return &readers[len++];
-}
+// the readers made so far by header name: headers do not change while the language server runs
+static HashMap<CReader> readers;
 
 // the decls of a C header like <stdio.h>: its funcs, types, globals and macros
 func CReader::header(String name) -> CReader
 {
-    CReader*    cached = CReader::cache(name, 0);
-    CReader     reader = CReader {};
-    Pre         pre = Pre::new();
+    Maybe<CReader>  cached = HashMap::get::<CReader>(&readers, name);
+    CReader         reader = CReader {};
 
-    if (cached != 0)
+    if (cached.kind == MaybeKind::Just)
     {
-        return *cached;
+        return cached.value;
     }
+
+    Pre pre = Pre::new();
 
     Pre::include_name(&pre, name, 0, -1);
     reader.tokens = pre.out;
     CReader::read(&reader);
     CReader::macros(&reader, &pre);
-    CReader::cache(name, &reader);
+    HashMap::set::<CReader>(&readers, String::from_c_string(CLex::cstr(name)), reader);
 
     return reader;
 }

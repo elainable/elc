@@ -4,16 +4,16 @@
 // index of a struct or enum decl, or -1
 func Eval::find(Eval* self, DeclKind kind, String name) -> int
 {
-    int i = Names::first(self.names, name);
+    Dynarr<int> found = Names::of(&self.names, name);
 
-    while (i >= 0)
+    for (int k = 0; k < found.length; k++)
     {
+        int i = found.data[k];
+
         if (self.decls.data[i].kind == kind && String::eq(self.decls.data[i].name, name))
         {
             return i;
         }
-
-        i = Names::after(self.names, i);
     }
 
     return -1;
@@ -22,18 +22,17 @@ func Eval::find(Eval* self, DeclKind kind, String name) -> int
 // index of a func decl like Vector3::add, or -1
 func Eval::find_func(Eval* self, Dynarr<String> path) -> int
 {
-    int i = Names::first(self.names, path.data[path.length - 1]);
+    Dynarr<int> found = Names::of(&self.names, path.data[path.length - 1]);
 
-    while (i >= 0)
+    for (int k = 0; k < found.length; k++)
     {
-        Decl* decl = &self.decls.data[i];
+        int     i = found.data[k];
+        Decl*   decl = &self.decls.data[i];
 
         if (decl.kind == DeclKind::Func && same_path(decl.path, path))
         {
             return i;
         }
-
-        i = Names::after(self.names, i);
     }
 
     return -1;
