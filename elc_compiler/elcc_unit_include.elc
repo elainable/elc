@@ -1,6 +1,31 @@
 #module "./elcc_unit.elc"
 #include <string.h>
 
+// the decls of a C header like <stdio.h>, once; the header name is kept in seen like a path
+static func Unit::header(Unit* self, String name)
+{
+    c_string key = CLex::cstr(name);
+
+    for (int i = 0; i < self.seen.length; i++)
+    {
+        if (inline { strcmp(self->seen.data[i], key) == 0 })
+        {
+            return;
+        }
+    }
+
+    Dynarr::push::<c_string>(&self.seen, key);
+    Dynarr::push::<c_string>(&self.texts, 0);
+    Dynarr::push::<c_string>(&self.units, 0);
+
+    CReader reader = CReader::header(name);
+
+    for (int i = 0; i < reader.decls.length; i++)
+    {
+        Dynarr::push::<Decl>(&self.decls, reader.decls.data[i]);
+    }
+}
+
 // load path for the include decl in from; an error on the include when it is not there
 static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string path)
 {
@@ -19,12 +44,13 @@ static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string p
     Dynarr::push::<Diag>(&self.diags, diag);
 }
 
-// #include "./x.elc", #include elcl::{Ptr, String} or #include <stdio.h>
+// #include "./x.elc", #include elcl::{Mem, String} or #include <stdio.h>
 static func Unit::include(Unit* self, c_string from, Decl* decl)
 {
-    // a C header is not read: it only goes to the C file, and C checks what comes from it
     if (decl.path.length == 0 && String::starts(decl.name, String::from_c_string("<")))
     {
+        Unit::header(self, decl.name);
+
         return;
     }
 

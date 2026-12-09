@@ -23,6 +23,29 @@ static func Parser::primary(Parser* self) -> Expr
         return Parser::inline_c(self);
     }
 
+    // sizeof(T) or sizeof(value)
+    if (Parser::eat(self, "sizeof"))
+    {
+        expr.kind = ExprKind::Sizeof;
+
+        if (Parser::type_parens(*self) == 2)
+        {
+            Parser::expect(self, "(");
+            Dynarr::push::<Type>(&expr.types, Parser::type(self));
+            Parser::expect(self, ")");
+        }
+        else
+        {
+            Parser::expect(self, "(");
+            expr.lhs = Mem::Box::<Expr>(Parser::expr(self));
+            Parser::expect(self, ")");
+        }
+
+        expr.span = Parser::span(self, token.text.data);
+
+        return expr;
+    }
+
     if (token.kind == TokenKind::Ident && Parser::is_struct_lit(*self))
     {
         return Parser::struct_lit(self);

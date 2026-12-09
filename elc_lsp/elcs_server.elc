@@ -15,6 +15,35 @@ static func Server::respond(String id, char* result)
     Io::send(&out);
 }
 
+// the workspaceFolders of initialize, else its rootUri
+static func Server::roots(Server* self, char* body)
+{
+    Maybe<String> folders = Json::get(body, "workspaceFolders");
+
+    if (folders.kind == MaybeKind::Just && String::starts(folders.value, String::from_c_string("[")))
+    {
+        c_string    at = CLex::cstr(folders.value);
+        int         len = 0;
+
+        for (c_string uri = Json::find(at, "uri", &len); uri != 0; uri = Json::find(uri + len, "uri", &len))
+        {
+            String raw = String {
+                .data = uri,
+                .len = len,
+            };
+
+            Dynarr::push::<c_string>(&self.roots, Path::from_uri(Json::text(raw)));
+        }
+    }
+
+    Maybe<String> root = Json::get(body, "rootUri");
+
+    if (self.roots.length == 0 && root.kind == MaybeKind::Just && String::starts(root.value, String::from_c_string("\"")))
+    {
+        Dynarr::push::<c_string>(&self.roots, Path::from_uri(Json::text(root.value)));
+    }
+}
+
 func Server::handle(Server* self, char* body)
 {
     Maybe<String>   method = Json::get(body, "method");
@@ -29,9 +58,13 @@ func Server::handle(Server* self, char* body)
     {
         Buf result = Buf {};
 
+        Server::roots(self, body);
         Buf::add(&result, "{\"capabilities\":{\"textDocumentSync\":1,\"definitionProvider\":true,");
         Buf::add(&result, "\"hoverProvider\":true,\"referencesProvider\":true,\"documentSymbolProvider\":true,");
         Buf::add(&result, "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},");
+        Buf::add(&result, "\"renameProvider\":true,");
+        Buf::add(&result, "\"semanticTokensProvider\":{\"full\":true,\"legend\":{\"tokenModifiers\":[],");
+        Buf::add(&result, "\"tokenTypes\":[\"namespace\",\"type\",\"enumMember\",\"function\",\"macro\",\"variable\",\"property\"]}},");
         Buf::add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}}");
         Server::respond(id.value, result.data);
     }
@@ -63,6 +96,14 @@ func Server::handle(Server* self, char* body)
     else if (String::is(method.value, "\"textDocument/signatureHelp\""))
     {
         Server::signature(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/rename\""))
+    {
+        Server::rename(self, body, id.value);
+    }
+    else if (String::is(method.value, "\"textDocument/semanticTokens/full\""))
+    {
+        Server::semantic(self, body, id.value);
     }
     else if (String::is(method.value, "\"shutdown\""))
     {

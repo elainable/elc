@@ -1,0 +1,88 @@
+#module "./elcc_unit.elc"
+
+// a typedef name and the type it names; a func pointer is void*
+func CReader::alias(CReader* self, int name, Type type)
+{
+    Decl decl = Decl {
+        .kind = DeclKind::Alias,
+        .name = CReader::text(self, name),
+        .type = Mem::Box::<Type>(type),
+        .file = self.tokens.data[name].file,
+        .line = self.tokens.data[name].line,
+    };
+
+    CReader::add(self, decl);
+}
+
+// typedef struct X {...} Name; typedef struct X Name; typedef long size_t;
+func CReader::typedef(CReader* self, int start, int end)
+{
+    int open = CReader::find_at(self, start, end, "{");
+    int paren = CReader::find_at(self, start, end, "(");
+    int after = start;
+
+    // typedef int (*compare) (void*, void*): the name is after (*
+    if (paren >= 0 && (open < 0 || paren < open))
+    {
+        int     inner = CReader::name_at(self, paren, CReader::closing(self, paren));
+        Type    fn = Type::named("void");
+
+        fn.is_ptr = 1;
+
+        if (inner > paren)
+        {
+            CReader::alias(self, inner, fn);
+        }
+
+        return;
+    }
+
+    if (open >= 0)
+    {
+        after = CReader::closing(self, open) + 1;
+    }
+
+    int name = CReader::name_at(self, after, end);
+
+    if (name < after || CReader::find_at(self, after, end, ",") >= 0)
+    {
+        return;
+    }
+
+    if ((CReader::is(self, start, "struct") || CReader::is(self, start, "union")) && open >= 0)
+    {
+        CReader::typedef_body(self, start, open, name);
+    }
+    else
+    {
+        CReader::alias(self, name, CReader::type(self, start, name));
+    }
+}
+
+// typedef struct X { ... } Name names struct X; typedef struct { ... } Name is a struct Name
+static func CReader::typedef_body(CReader* self, int start, int open, int name)
+{
+    int tag = CReader::body(self, start, CReader::closing(self, open) + 1);
+
+    if (tag >= 0)
+    {
+        Type type = Type {
+            .name = self.decls.data[tag].name,
+        };
+
+        CReader::alias(self, name, type);
+
+        return;
+    }
+
+    Decl decl = Decl {
+        .kind = DeclKind::Struct,
+        .name = CReader::text(self, name),
+        .is_union = CReader::is(self, start, "union"),
+        .file = self.tokens.data[name].file,
+        .line = self.tokens.data[name].line,
+    };
+
+    CReader::add(self, decl);
+    CReader::fields(self, open + 1, CReader::closing(self, open), self.decls.length - 1);
+}

@@ -45,6 +45,34 @@ static func Hover::comments(char* text, int line, Buf* out)
     }
 }
 
+// C from a header: a #define and its \ lines, a struct up to its }, else the lines up to a ;
+static func Hover::c_code(char* text, int line, Buf* out)
+{
+    int is_define = String::starts(Hover::trim(Text::line(text, line)), String::from_c_string("#"));
+    int depth = 0;
+
+    for (int end = line + 30; line < end; line++)
+    {
+        String next = Text::line(text, line);
+
+        Buf::add_str(out, next);
+        Buf::add(out, "\n");
+
+        if (is_define && !String::ends(next, "\\"))
+        {
+            return;
+        }
+
+        // a struct body goes on to its }
+        depth += String::has(next, '{') - String::has(next, '}');
+
+        if (!is_define && depth <= 0 && (String::has(next, ';') || String::has(next, '}')))
+        {
+            return;
+        }
+    }
+}
+
 // the declaration line, with the body when a { line follows up to the } line
 static func Hover::code(char* text, int line, Buf* out)
 {
@@ -97,10 +125,19 @@ func Hover::run(Doc* doc, int line, int column) -> Buf
         return out;
     }
 
-    Buf::add(&value, "```elc\n");
-    Hover::code(text, spot.line - 1, &value);
-    Buf::add(&value, "```\n");
-    Hover::comments(text, spot.line - 1, &value);
+    if (String::ends(String::from_c_string(spot.file), ".elc"))
+    {
+        Buf::add(&value, "```elc\n");
+        Hover::code(text, spot.line - 1, &value);
+        Buf::add(&value, "```\n");
+        Hover::comments(text, spot.line - 1, &value);
+    }
+    else
+    {
+        Buf::add(&value, "```c\n");
+        Hover::c_code(text, spot.line - 1, &value);
+        Buf::add(&value, "```\n");
+    }
 
     Buf::add(&out, "{\"contents\":{\"kind\":\"markdown\",\"value\":");
     Buf::add_json(&out, Buf::text(value));

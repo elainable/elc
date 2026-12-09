@@ -61,6 +61,7 @@ func Transpiler::source(Transpiler* self) -> String
     Buf::add(&c, "\"\n\n");
     Buf::add_str(&c, Buf::text(self.locals));
     Buf::add(&c, "\n");
+    Buf::add_str(&c, Buf::text(self.globals));
     Buf::add_str(&c, Buf::text(self.bodies));
 
     return Buf::text(c);

@@ -9,10 +9,11 @@ struct Doc
     Maybe<Unit> unit;
 }
 
-// all open files
+// all open files, and the folders of the project from the editor
 struct Server
 {
-    Dynarr<Doc> docs;
+    Dynarr<Doc>         docs;
+    Dynarr<c_string>    roots;
 }
 
 // the doc for a uri, made when it is new
@@ -39,4 +40,22 @@ func Server::doc(Server* self, String uri) -> Doc*
     Dynarr::push::<Doc>(&self.docs, doc);
 
     return &self.docs.data[self.docs.length - 1];
+}
+
+// the file at path as a doc: the open one when it is open, else read from disk
+func Server::file(Server* self, c_string path) -> Doc
+{
+    for (int i = 0; i < self.docs.length; i++)
+    {
+        if (Path::same(Path::real(self.docs.data[i].path), path))
+        {
+            return self.docs.data[i];
+        }
+    }
+
+    return Doc {
+        .path = path,
+        .text = File::read(path),
+        .unit = Maybe::nothing::<Unit>(),
+    };
 }

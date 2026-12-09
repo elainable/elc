@@ -70,12 +70,17 @@ func Define::word(Eval* eval, Doc* doc, String name, Spot* spot) -> int
         return 1;
     }
 
-    // a type first, then a func, then a name like Mem, then a macro
+    // a type first, then a func, then a name like Mem, then a C global like EOF, then a macro
     i = Define::find_type(eval, name);
 
     if (i < 0)
     {
         i = Define::find_space(eval, name);
+    }
+
+    if (i < 0)
+    {
+        i = Eval::find(eval, DeclKind::Var, name);
     }
 
     if (i < 0)

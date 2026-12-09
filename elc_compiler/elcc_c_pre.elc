@@ -1,0 +1,462 @@
+#module "./elcc_unit.elc"
+
+// a header file read once: its tokens, and the macro that guards it, if any
+struct CFile
+{
+    c_string        path;
+    int             dir;
+    Dynarr<PTok>    toks;
+    String          guard;
+    int             once;
+}
+
+// the C preprocessor: #include, #define, #if; the tokens it lets through go to out
+struct Pre
+{
+    Dynarr<c_string>    dirs;
+    Dynarr<Macro>       macros;
+    Ptr<int>            heads;
+    Dynarr<int>         next;
+    Dynarr<CFile>       files;
+    Dynarr<CToken>      out;
+    int                 depth;
+}
+
+// #if states: skip all (the #if around is off), on, done (one branch was taken), waiting
+enum Cond
+{
+    Off,
+    On,
+    Done,
+    Waiting,
+}
+
+func Pre::new() -> Pre
+{
+    Pre pre = Pre {
+        .dirs = Pre::dirs(),
+        .heads = Mem::Alloc::<int>(4096),
+    };
+
+    for (int i = 0; i < 4096; i++)
+    {
+        pre.heads.data[i] = -1;
+    }
+
+    Pre::builtins(&pre);
+
+    return pre;
+}
+
+// <stdio.h> or "x.h"; from is the folder of the file that has the #include, next the folder
+// to look after for #include_next, else -1
+func Pre::include_name(Pre* self, String name, c_string from, int next)
+{
+    int     quoted = name.data[0] == '"';
+    String  inner = String {
+        .data = name.data + 1,
+        .len = name.len - 2,
+    };
+    int     start = next + 1;
+
+    if (quoted && from != 0 && next < 0)
+    {
+        c_string path = Path::join(from, inner);
+
+        if (Pre::exists(path))
+        {
+            Pre::run_file(self, path, -1);
+
+            return;
+        }
+    }
+
+    for (int i = start; i < self.dirs.length; i++)
+    {
+        c_string path = Path::join(self.dirs.data[i], inner);
+
+        if (Pre::exists(path))
+        {
+            Pre::run_file(self, path, i);
+
+            return;
+        }
+    }
+}
+
+// the cached file, read and split on first use
+static func Pre::file(Pre* self, c_string path, int dir) -> int
+{
+    for (int i = 0; i < self.files.length; i++)
+    {
+        if (inline { strcmp(self->files.data[i].path, path) == 0 })
+        {
+            return i;
+        }
+    }
+
+    c_string text = File::read(path);
+
+    if (text == 0)
+    {
+        text = "";
+    }
+
+    CFile file = CFile {
+        .path = path,
+        .dir = dir,
+        .toks = CLex::all(text),
+    };
+
+    file.guard = Pre::guard(file.toks);
+    Dynarr::push::<CFile>(&self.files, file);
+
+    return self.files.length - 1;
+}
+
+// X when the file starts with #ifndef X then #define X
+static func Pre::guard(Dynarr<PTok> toks) -> String
+{
+    int i = 0;
+
+    while (i < toks.length && toks.data[i].kind == PKind::Newline)
+    {
+        i++;
+    }
+
+    if (i + 6 < toks.length && String::is(toks.data[i].text, "#") && String::is(toks.data[i + 1].text, "ifndef")
+        && String::is(toks.data[i + 4].text, "#") && String::is(toks.data[i + 5].text, "define")
+        && String::eq(toks.data[i + 2].text, toks.data[i + 6].text))
+    {
+        return toks.data[i + 2].text;
+    }
+
+    return String {};
+}
+
+static func Pre::run_file(Pre* self, c_string path, int dir)
+{
+    int at = Pre::file(self, path, dir);
+
+    if (self.depth > 200 || self.files.data[at].once > 1
+        || (self.files.data[at].guard.len > 0 && Pre::macro(self, self.files.data[at].guard) >= 0))
+    {
+        return;
+    }
+
+    if (self.files.data[at].once == 1)
+    {
+        self.files.data[at].once = 2;
+    }
+
+    self.depth++;
+    Pre::run(self, at);
+    self.depth--;
+}
+
+static func Pre::active(Dynarr<Cond> conds) -> int
+{
+    return conds.length == 0 || conds.data[conds.length - 1] == Cond::On;
+}
+
+// the lines of a file: # lines are directives, the rest is expanded and kept when on
+static func Pre::run(Pre* self, int at)
+{
+    Dynarr<PTok>    toks = self.files.data[at].toks;
+    Dynarr<PTok>    text = Dynarr<PTok> {};
+    Dynarr<Cond>    conds = Dynarr<Cond> {};
+    int             start = 1;
+    int             i = 0;
+
+    while (i < toks.length)
+    {
+        PTok tok = toks.data[i];
+
+        if (tok.kind == PKind::Newline)
+        {
+            start = 1;
+            i++;
+            continue;
+        }
+
+        if (start && tok.kind == PKind::Punct && String::is(tok.text, "#"))
+        {
+            Dynarr<PTok> line = Dynarr<PTok> {};
+
+            Pre::flush(self, &text, self.files.data[at].path);
+
+            for (i++; toks.data[i].kind != PKind::Newline; i++)
+            {
+                Dynarr::push::<PTok>(&line, toks.data[i]);
+            }
+
+            Pre::directive(self, at, line, &conds);
+            continue;
+        }
+
+        start = 0;
+
+        if (Pre::active(conds))
+        {
+            Dynarr::push::<PTok>(&text, tok);
+        }
+
+        i++;
+    }
+
+    Pre::flush(self, &text, self.files.data[at].path);
+}
+
+// a part of a line from start
+static func Pre::rest(Dynarr<PTok> line, int start) -> Dynarr<PTok>
+{
+    Dynarr<PTok> rest = Dynarr<PTok> {};
+
+    for (int i = start; i < line.length; i++)
+    {
+        Dynarr::push::<PTok>(&rest, line.data[i]);
+    }
+
+    return rest;
+}
+
+static func Pre::directive(Pre* self, int at, Dynarr<PTok> line, Dynarr<Cond>* conds)
+{
+    if (line.length == 0)
+    {
+        return;
+    }
+
+    String  name = line.data[0].text;
+    int     on = Pre::active(conds[0]);
+    int     top = conds.length - 1;
+
+    if (String::is(name, "if") || String::is(name, "ifdef") || String::is(name, "ifndef"))
+    {
+        Cond state = Cond::Off;
+
+        if (on)
+        {
+            state = Pre::test(self, name, line) ? Cond::On : Cond::Waiting;
+        }
+
+        Dynarr::push::<Cond>(conds, state);
+
+        return;
+    }
+
+    if (String::is(name, "elif") && top >= 0)
+    {
+        if (conds.data[top] == Cond::On)
+        {
+            conds.data[top] = Cond::Done;
+        }
+        else if (conds.data[top] == Cond::Waiting && Pre::eval(self, Pre::rest(line, 1)))
+        {
+            conds.data[top] = Cond::On;
+        }
+
+        return;
+    }
+
+    if (String::is(name, "else") && top >= 0)
+    {
+        if (conds.data[top] == Cond::On)
+        {
+            conds.data[top] = Cond::Done;
+        }
+        else if (conds.data[top] == Cond::Waiting)
+        {
+            conds.data[top] = Cond::On;
+        }
+
+        return;
+    }
+
+    if (String::is(name, "endif") && top >= 0)
+    {
+        conds.length--;
+
+        return;
+    }
+
+    if (!on)
+    {
+        return;
+    }
+
+    if (String::is(name, "define"))
+    {
+        Pre::define(self, Pre::rest(line, 1), self.files.data[at].path);
+    }
+    else if (String::is(name, "undef") && line.length > 1)
+    {
+        Pre::undef(self, line.data[1].text);
+    }
+    else if (String::is(name, "include") || String::is(name, "include_next"))
+    {
+        Pre::include_line(self, at, Pre::rest(line, 1), String::is(name, "include_next"));
+    }
+    else if (String::is(name, "pragma") && line.length > 1 && String::is(line.data[1].text, "once"))
+    {
+        self.files.data[at].once = 1;
+    }
+}
+
+// #if expr, #ifdef X, #ifndef X
+static func Pre::test(Pre* self, String name, Dynarr<PTok> line) -> int
+{
+    if (String::is(name, "if"))
+    {
+        return Pre::eval(self, Pre::rest(line, 1));
+    }
+
+    int defined = line.length > 1 && Pre::macro(self, line.data[1].text) >= 0;
+
+    return String::is(name, "ifdef") ? defined : !defined;
+}
+
+// #include <x.h>, #include "x.h", or a macro that gives one of them
+static func Pre::include_line(Pre* self, int at, Dynarr<PTok> line, int is_next)
+{
+    if (line.length > 0 && line.data[0].kind == PKind::Ident)
+    {
+        line = Pre::expand(self, line, Dynarr<String> {});
+    }
+
+    String name = Pre::header_name(line);
+
+    if (name.len < 3)
+    {
+        return;
+    }
+
+    int next = -1;
+
+    if (is_next)
+    {
+        next = self.files.data[at].dir;
+    }
+
+    Pre::include_name(self, name, Path::dir(self.files.data[at].path), next);
+}
+
+// "x.h" as it is, < x . h > joined into <x.h>
+static func Pre::header_name(Dynarr<PTok> line) -> String
+{
+    Buf name = Buf {};
+
+    if (line.length == 0)
+    {
+        return String {};
+    }
+
+    if (line.data[0].kind == PKind::Str)
+    {
+        return line.data[0].text;
+    }
+
+    for (int i = 0; i < line.length; i++)
+    {
+        Buf::add_str(&name, line.data[i].text);
+
+        if (String::is(line.data[i].text, ">"))
+        {
+            break;
+        }
+    }
+
+    return Buf::text(name);
+}
+
+// words that say nothing about the type, they are dropped
+static func Pre::is_noise(String word) -> int
+{
+    return String::is(word, "extern") || String::is(word, "static") || String::is(word, "inline")
+        || String::is(word, "__inline") || String::is(word, "__inline__")
+        || String::is(word, "const") || String::is(word, "__const")
+        || String::is(word, "volatile") || String::is(word, "__volatile__")
+        || String::is(word, "restrict") || String::is(word, "__restrict")
+        || String::is(word, "__restrict__") || String::is(word, "__extension__")
+        || String::is(word, "register") || String::is(word, "_Noreturn")
+        || String::is(word, "_Nullable") || String::is(word, "_Nonnull");
+}
+
+// words dropped together with the (...) after them
+static func Pre::is_wrapper(String word) -> int
+{
+    return String::is(word, "__attribute__") || String::is(word, "__asm__")
+        || String::is(word, "__asm") || String::is(word, "asm") || String::is(word, "__declspec");
+}
+
+static func Pre::token_kind(PTok tok) -> TokenKind
+{
+    switch (tok.kind)
+    {
+        case PKind::Ident:
+            return TokenKind::Ident;
+        case PKind::Number:
+            return String::has(tok.text, '.') ? TokenKind::FloatLit : TokenKind::IntLit;
+        case PKind::Str:
+            return TokenKind::StringLit;
+        case PKind::Char:
+            return TokenKind::CharLit;
+        default:
+            return TokenKind::Symbol;
+    }
+}
+
+// the text kept so far, expanded, as C tokens for the declaration reader
+static func Pre::flush(Pre* self, Dynarr<PTok>* text, c_string file)
+{
+    Dynarr<PTok> toks = Pre::expand(self, text[0], Dynarr<String> {});
+
+    for (int i = 0; i < toks.length; i++)
+    {
+        PTok tok = toks.data[i];
+
+        if (tok.kind == PKind::Ident && Pre::is_noise(tok.text))
+        {
+            continue;
+        }
+
+        // __attribute__ ((x)): skip to the end of the group
+        if (tok.kind == PKind::Ident && Pre::is_wrapper(tok.text))
+        {
+            int depth = 0;
+
+            for (i++; i < toks.length; i++)
+            {
+                if (String::is(toks.data[i].text, "("))
+                {
+                    depth++;
+                }
+                else if (String::is(toks.data[i].text, ")"))
+                {
+                    depth--;
+                }
+
+                if (depth == 0)
+                {
+                    break;
+                }
+            }
+
+            continue;
+        }
+
+        CToken ctoken = CToken {
+            .token = Token {
+                .kind = Pre::token_kind(tok),
+                .text = tok.text,
+                .line = tok.line,
+            },
+            .file = file,
+            .line = tok.line,
+        };
+
+        Dynarr::push::<CToken>(&self.out, ctoken);
+    }
+
+    text.length = 0;
+}

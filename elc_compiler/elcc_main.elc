@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include elcl::{C, Ptr, String, Mem, Maybe, Buf, File, Dynarr}
+#include elcl::{C, String, Mem, Maybe, Buf, File, Dynarr}
 #include "./elcc_unit.elc"
 #include "./elcc_transpiler.elc"
 

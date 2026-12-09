@@ -33,7 +33,7 @@ func Buf::add_json(Buf* self, String text)
             Buf::add_char(self, c);
         }
 
-        i = i + 1;
+        i++;
     }
 
     Buf::add_char(self, '"');

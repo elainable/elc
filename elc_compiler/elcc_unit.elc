@@ -1,12 +1,13 @@
 #header "elcc_unit.h"
 #include <stdlib.h>
-#include elcl::{C, Ptr, String, Mem, Maybe, Buf, File, Path, Dynarr}
+#include elcl::{C, String, Mem, Maybe, Buf, File, Path, Dynarr}
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit_text.elc"
 #include "./elcc_unit_load.elc"
 #include "./elcc_unit_include.elc"
 #include "./elcc_unit_deps.elc"
+#include "./elcc_c.elc"
 
 // a #header file and the #modules it includes become one C file; from uses to
 struct Use

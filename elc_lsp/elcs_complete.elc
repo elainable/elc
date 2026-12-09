@@ -6,7 +6,7 @@
 #include "./elcs_complete_decl.elc"
 
 // writes {"label":"name","kind":3 and leaves it open; kinds: 3 func, 5 field,
-// 6 var, 9 module, 13 enum, 14 keyword, 15 snippet, 17 file, 20 enum member, 22 struct
+// 6 var, 9 module, 13 enum, 14 keyword, 15 snippet, 17 file, 20 enum member, 21 constant, 22 struct
 static func Complete::open(Buf* out, String label, int kind)
 {
     if (out.len > 1)

@@ -49,6 +49,25 @@ func Define::name(Doc* doc, int line, int column) -> String
     };
 }
 
+// "struct " and tm -> struct tm
+static func Define::tagged(String before, String name) -> String
+{
+    Buf tagged = Buf {};
+
+    if (String::ends(before, "struct "))
+    {
+        Buf::add(&tagged, "struct ");
+    }
+    else
+    {
+        Buf::add(&tagged, "union ");
+    }
+
+    Buf::add_str(&tagged, name);
+
+    return Buf::text(tagged);
+}
+
 // where the name at line and column (from 0) is declared; 0 when not found
 func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
 {
@@ -75,6 +94,12 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         before.len = before.len - 2;
 
         return Define::scoped(&eval, Text::chain(before), name, spot);
+    }
+
+    // struct tm: the C struct is called `struct tm`
+    if (String::ends(before, "struct ") || String::ends(before, "union "))
+    {
+        name = Define::tagged(before, name);
     }
 
     return Define::word(&eval, doc, name, spot);

@@ -1,5 +1,5 @@
 #header "elcc_transpiler.h"
-#include elcl::{C, Ptr, String, Mem, Maybe, Buf, Dynarr}
+#include elcl::{C, String, Mem, Maybe, Buf, Dynarr}
 #include "./elcc_ast.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit.elc"
@@ -38,6 +38,9 @@ struct Transpiler
     // prototypes other units can call, and static ones
     Buf                 protos;
     Buf                 locals;
+
+    // global variables, then func bodies
+    Buf                 globals;
     Buf                 bodies;
     Buf*                out;
     Dynarr<String>      done;
@@ -93,6 +96,7 @@ func Transpiler::run(Transpiler* self) -> String
     Buf::add_str(&c, Buf::text(self.protos));
     Buf::add_str(&c, Buf::text(self.locals));
     Buf::add(&c, "\n");
+    Buf::add_str(&c, Buf::text(self.globals));
     Buf::add_str(&c, Buf::text(self.bodies));
 
     return Buf::text(c);

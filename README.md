@@ -80,16 +80,22 @@ func main() -> int
 - In a struct, `union { T ok; E err; };` lets `r.ok` read the union; as C99 has no
   nameless unions, C gets a field `anon_1` and `r.anon_1.ok`. With a name,
   `union { ... } value;` is read as `r.value.ok`. `struct { ... }` works the same.
-- `if`/`else`, `while`, `for (;;)`, `break`, `continue`, `return`; `+ - * / %`, comparisons,
-  `&& || !`, `& *` on pointers, `a ? b : c`; `.` also reads through pointers.
+- `if`/`else`, `while`, `for (int i = 0; i < n; i++)`, `switch`/`case`/`default`, `break`,
+  `continue`, `return`; `+ - * / %`, `++ --`, `+= -= *= /= %=`, comparisons, `&& || !`,
+  `a ? b : c`, `(T)x`, `sizeof(T)`, `sizeof(x)`.
+- Pointers: `&x`, `*p`, `p[i]`, `p + n`, `n + p`, `p - n`, `p - q` (a `long`); `.` also reads
+  through pointers.
+- Globals at the top level: `int count = 0;`, `static int hidden;`.
 
 ## C headers
 
-`#include <stdio.h>` goes to the C output as it is; elc does not read the header. In a
-program that includes a C header, names elc does not know are left to C, which checks them:
-`printf(...)`, `EOF`, `MAX(a, b)`, `FILE*`, `size_t`. C types are written as in C:
-`unsigned long`, `struct tm*`. Raw C still goes in `inline { }`.
-The C output only has the headers you `#include`, so `inline { }` code needs them too.
+`#include <stdio.h>` reads the header with elc's own C preprocessor (no `cpp` is run), so
+its funcs, types, globals and macros are known and checked: `printf(...)`, `FILE*`,
+`size_t`, `struct tm*`, `EOF`, `MAX(a, b)`. It looks in `$ELC_INCLUDE` (folders split by
+`:`), else in gcc's folder, `/usr/local/include` and `/usr/include`, as C99 on 64-bit Linux.
+A name it still does not know is left to C. C types are written as in C: `unsigned long`,
+`struct tm*`. Raw C still goes in `inline { }`; the C output only has the headers you
+`#include`, so `inline { }` code needs them too.
 
 `#define SQUARE(x) ((x) * (x))` in elc goes to the C output as it is; the rest of the
 line is C, and a `\` at the end goes on to the next line. `a > b ? a : b` works like C.
@@ -99,7 +105,7 @@ both are written to C as the type they name.
 ## Files
 
 - `elc_compiler/`: elcc, the compiler (lexer, parser, eval, transpiler)
-- `elc_library/`: elcl, the library (`Ptr`, `Dynarr`, `String`, `Mem`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
+- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Arr`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
 - `elc_lsp/`: elcs, the language server (errors, completion, go to definition, hover, references, symbols, signature help)
 - `elc_vim/`: syntax highlighting for Vim and Neovim
 
@@ -107,6 +113,11 @@ both are written to C as the type they name.
 
 `.nvim.lua` turns on the syntax highlighting and the language server.
 Run `:trust .nvim.lua` once, then `make`.
+
+The language server has diagnostics, hover, go to definition, completion, signature help,
+document symbols and semantic tokens, also for names from C headers; references and rename
+look in every `.elc` file of the editor's workspace folders (else the open file's folder),
+leaving out `build` and hidden folders, and in the files the open one includes.
 
 ## License
 

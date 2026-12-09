@@ -38,6 +38,9 @@ struct Decl
 
     // the #header it is part of, like elcc_parser.h
     c_string        unit;
+
+    // from a C header: not checked or written, C has it
+    int             is_c;
     int             is_static;
 
     Dynarr<Attr>    attrs;

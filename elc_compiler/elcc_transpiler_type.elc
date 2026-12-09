@@ -17,7 +17,7 @@ func Transpiler::is_done(Transpiler* self, String name) -> int
 func Transpiler::ctype(Transpiler* self, Type type)
 {
     // a typedef is written as its type
-    type = Eval::unalias(&self.eval, type);
+    type = Eval::expand(&self.eval, type);
 
     Type    base = type;
     int     index = Eval::find(&self.eval, DeclKind::Struct, type.name);

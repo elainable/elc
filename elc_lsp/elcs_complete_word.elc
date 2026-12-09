@@ -24,16 +24,25 @@ static func Complete::words(Eval* eval, Buf* out)
     Dynarr<String>  spaces = Dynarr<String> {};
     int             i = 0;
 
-    Complete::list(out, "func struct union enum typedef static return if else while for switch case default break continue inline ", 14);
+    Complete::list(out, "func struct union enum typedef static return if else while for switch case default break continue inline sizeof ", 14);
     Complete::list(out, "int char long float double void ", 22);
 
     while (i < eval.decls.length)
     {
         Decl* decl = &eval.decls.data[i];
 
-        if (decl.kind == DeclKind::Struct || decl.kind == DeclKind::Alias)
+        // struct tm is written with its struct
+        if ((decl.kind == DeclKind::Struct || decl.kind == DeclKind::Alias) && !String::has(decl.name, ' '))
         {
             Complete::item(out, decl.name, 22);
+        }
+        else if (decl.kind == DeclKind::Var)
+        {
+            Complete::item(out, decl.name, 6);
+        }
+        else if (decl.kind == DeclKind::Macro)
+        {
+            Complete::item(out, decl.name, 21);
         }
         else if (decl.kind == DeclKind::Enum)
         {

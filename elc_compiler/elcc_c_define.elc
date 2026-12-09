@@ -1,0 +1,147 @@
+#module "./elcc_unit.elc"
+
+// #define NAME body or #define NAME(a, b, ...) body; gone after #undef
+struct Macro
+{
+    String          name;
+    Dynarr<String>  params;
+    int             has_params;
+    int             is_variadic;
+    Dynarr<PTok>    body;
+    c_string        file;
+    int             line;
+    int             gone;
+}
+
+// index of the macro called name, or -1; the last #define wins
+func Pre::macro(Pre* self, String name) -> int
+{
+    int i = self.heads.data[Names::hash(name, 4096)];
+
+    while (i >= 0)
+    {
+        if (!self.macros.data[i].gone && String::eq(self.macros.data[i].name, name))
+        {
+            return i;
+        }
+
+        i = self.next.data[i];
+    }
+
+    return -1;
+}
+
+static func Pre::add(Pre* self, Macro macro)
+{
+    int h = Names::hash(macro.name, 4096);
+
+    Dynarr::push::<Macro>(&self.macros, macro);
+    Dynarr::push::<int>(&self.next, self.heads.data[h]);
+    self.heads.data[h] = self.macros.length - 1;
+}
+
+func Pre::undef(Pre* self, String name)
+{
+    int i = Pre::macro(self, name);
+
+    if (i >= 0)
+    {
+        self.macros.data[i].gone = 1;
+    }
+}
+
+// the tokens after #define; NAME( right after the name takes params, NAME ( is a body
+func Pre::define(Pre* self, Dynarr<PTok> line, c_string file)
+{
+    if (line.length == 0 || line.data[0].kind != PKind::Ident)
+    {
+        return;
+    }
+
+    Macro   macro = Macro {
+        .name = line.data[0].text,
+        .file = file,
+        .line = line.data[0].line,
+    };
+    int     i = 1;
+
+    if (line.length > 1 && String::is(line.data[1].text, "(")
+        && line.data[1].text.data == macro.name.data + macro.name.len)
+    {
+        macro.has_params = 1;
+
+        for (i = 2; i < line.length && !String::is(line.data[i].text, ")"); i++)
+        {
+            if (String::is(line.data[i].text, "..."))
+            {
+                macro.is_variadic = 1;
+                Dynarr::push::<String>(&macro.params, String::from_c_string("__VA_ARGS__"));
+            }
+            else if (line.data[i].kind == PKind::Ident)
+            {
+                Dynarr::push::<String>(&macro.params, line.data[i].text);
+            }
+        }
+
+        i++;
+    }
+
+    macro.body = Pre::rest(line, i);
+    Pre::add(self, macro);
+}
+
+// what a C compiler defines before any header: C99 on 64-bit Linux. __GNUC__ is left out,
+// so glibc gives plain C declarations without GNU extensions
+static func Pre::builtins(Pre* self)
+{
+    CFile file = CFile {
+        .path = "<built-in>",
+        .dir = -1,
+        .toks = CLex::all(inline {
+            "#define __STDC__ 1\n"
+            "#define __STDC_VERSION__ 199901L\n"
+            "#define __STDC_HOSTED__ 1\n"
+            "#define __x86_64__ 1\n"
+            "#define __x86_64 1\n"
+            "#define __amd64__ 1\n"
+            "#define __linux__ 1\n"
+            "#define __linux 1\n"
+            "#define __unix__ 1\n"
+            "#define __unix 1\n"
+            "#define __ELF__ 1\n"
+            "#define __LP64__ 1\n"
+            "#define _LP64 1\n"
+            "#define __CHAR_BIT__ 8\n"
+            "#define __SIZEOF_SHORT__ 2\n"
+            "#define __SIZEOF_INT__ 4\n"
+            "#define __SIZEOF_LONG__ 8\n"
+            "#define __SIZEOF_LONG_LONG__ 8\n"
+            "#define __SIZEOF_POINTER__ 8\n"
+            "#define __SIZEOF_FLOAT__ 4\n"
+            "#define __SIZEOF_DOUBLE__ 8\n"
+            "#define __SIZEOF_SIZE_T__ 8\n"
+            "#define __SIZEOF_WCHAR_T__ 4\n"
+            "#define __SIZE_TYPE__ long unsigned int\n"
+            "#define __PTRDIFF_TYPE__ long int\n"
+            "#define __WCHAR_TYPE__ int\n"
+            "#define __WINT_TYPE__ unsigned int\n"
+            "#define __INTMAX_TYPE__ long int\n"
+            "#define __UINTMAX_TYPE__ long unsigned int\n"
+            "#define __SCHAR_MAX__ 0x7f\n"
+            "#define __SHRT_MAX__ 0x7fff\n"
+            "#define __INT_MAX__ 0x7fffffff\n"
+            "#define __LONG_MAX__ 0x7fffffffffffffffL\n"
+            "#define __LONG_LONG_MAX__ 0x7fffffffffffffffLL\n"
+            "#define __WCHAR_MAX__ 0x7fffffff\n"
+            "#define __WCHAR_MIN__ (-__WCHAR_MAX__ - 1)\n"
+            "#define __SIZE_MAX__ 0xffffffffffffffffUL\n"
+            "#define __PTRDIFF_MAX__ 0x7fffffffffffffffL\n"
+            "#define __ORDER_LITTLE_ENDIAN__ 1234\n"
+            "#define __ORDER_BIG_ENDIAN__ 4321\n"
+            "#define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__\n"
+        }),
+    };
+
+    Dynarr::push::<CFile>(&self.files, file);
+    Pre::run(self, self.files.length - 1);
+}

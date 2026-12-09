@@ -45,12 +45,26 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
     Maybe<Type> lhs = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
     Maybe<Type> rhs = Eval::unalias_maybe(self, Eval::expr(self, expr.rhs.data));
 
-    // pointer + int
-    if (lhs.kind == MaybeKind::Just && rhs.kind == MaybeKind::Just
-        && lhs.value.is_ptr > 0 && Type::is_number(rhs.value)
+    int both = lhs.kind == MaybeKind::Just && rhs.kind == MaybeKind::Just;
+
+    // pointer - pointer: how far apart they are, a long like C's ptrdiff_t
+    if (both && lhs.value.is_ptr > 0 && rhs.value.is_ptr > 0 && String::is(expr.text, "-"))
+    {
+        Eval::check(self, expr.line, expr.span, lhs, rhs);
+
+        return Maybe::just::<Type>(Type::named("long"));
+    }
+
+    // pointer + int, pointer - int, int + pointer
+    if (both && lhs.value.is_ptr > 0 && Type::is_number(rhs.value)
         && (String::is(expr.text, "+") || String::is(expr.text, "-")))
     {
         return lhs;
+    }
+
+    if (both && Type::is_number(lhs.value) && rhs.value.is_ptr > 0 && String::is(expr.text, "+"))
+    {
+        return rhs;
     }
 
     Eval::check(self, expr.line, expr.span, lhs, rhs);

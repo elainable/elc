@@ -4,8 +4,8 @@
 
 struct String
 {
-    char*   data;
-    int     len;
+    c_string    data;
+    int         len;
 }
 
 func String::from_c_string(c_string text) -> String

@@ -1,10 +1,15 @@
 #module "./elcc_transpiler.elc"
 #include "./elcc_transpiler_enum.elc"
 
-// a struct of another unit is in its header already
+// a struct of C or of another unit is in its header already
 static func Transpiler::is_outside(Transpiler* self, Type type) -> int
 {
     int index = Eval::find(&self.eval, DeclKind::Struct, type.name);
+
+    if (index >= 0 && self.eval.decls.data[index].is_c)
+    {
+        return 1;
+    }
 
     return self.unit != 0 && index >= 0 && type.args.length == 0
         && self.eval.decls.data[index].unit != self.unit;

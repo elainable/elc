@@ -1,0 +1,251 @@
+#module "./elcc_unit.elc"
+#include <stdlib.h>
+#include <string.h>
+
+// #if expr: defined X and __has_include(<x.h>) first, then macros; names left are 0
+func Pre::eval(Pre* self, Dynarr<PTok> line) -> int
+{
+    Dynarr<PTok>    toks = Dynarr<PTok> {};
+    int             at = 0;
+
+    for (int i = 0; i < line.length; i++)
+    {
+        String text = line.data[i].text;
+
+        if (String::is(text, "defined"))
+        {
+            int paren = i + 1 < line.length && String::is(line.data[i + 1].text, "(");
+            int name = i + 1 + paren;
+
+            if (name < line.length)
+            {
+                Dynarr::push::<PTok>(&toks, Pre::number(Pre::macro(self, line.data[name].text) >= 0));
+            }
+
+            i = name + paren;
+        }
+        else if (String::is(text, "__has_include") || String::is(text, "__has_include_next"))
+        {
+            Dynarr<PTok>    inner = Dynarr<PTok> {};
+            int             k = i + 2;
+
+            for (; k < line.length && !String::is(line.data[k].text, ")"); k++)
+            {
+                Dynarr::push::<PTok>(&inner, line.data[k]);
+            }
+
+            Dynarr::push::<PTok>(&toks, Pre::number(Pre::found(self, Pre::header_name(inner))));
+            i = k;
+        }
+        else
+        {
+            Dynarr::push::<PTok>(&toks, line.data[i]);
+        }
+    }
+
+    toks = Pre::expand(self, toks, Dynarr<String> {});
+
+    return If::cond(toks, &at) != 0;
+}
+
+// a header like <x.h> can be found
+static func Pre::found(Pre* self, String name) -> int
+{
+    String inner = String {
+        .data = name.data + 1,
+        .len = name.len - 2,
+    };
+
+    for (int i = 0; i < self.dirs.length && name.len > 2; i++)
+    {
+        if (Pre::exists(Path::join(self.dirs.data[i], inner)))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static func Pre::number(int value) -> PTok
+{
+    return PTok {
+        .kind = PKind::Number,
+        .text = String::from_c_string(value ? "1" : "0"),
+    };
+}
+
+static func If::is(Dynarr<PTok> toks, int at, c_string text) -> int
+{
+    return at < toks.length && toks.data[at].kind == PKind::Punct && String::is(toks.data[at].text, text);
+}
+
+// a ? b : c
+func If::cond(Dynarr<PTok> toks, int* at) -> long
+{
+    long value = If::binary(toks, at, 1);
+
+    if (!If::is(toks, at[0], "?"))
+    {
+        return value;
+    }
+
+    at[0]++;
+
+    long yes = If::cond(toks, at);
+
+    at[0]++;
+
+    long no = If::cond(toks, at);
+
+    return value ? yes : no;
+}
+
+// how tightly an operator binds, 0 when it is not one
+static func If::precedence(String op) -> int
+inline {
+    static const char   *ops[] = { "||", "&&", "|", "^", "&", "==", "!=", "<", ">", "<=", ">=",
+                                   "<<", ">>", "+", "-", "*", "/", "%" };
+    static const int    levels[] = { 1, 2, 3, 4, 5, 6, 6, 7, 7, 7, 7, 8, 8, 9, 9, 10, 10, 10 };
+
+    for (int i = 0; i < 18; i++)
+    {
+        if (strlen(ops[i]) == (size_t)op.len && strncmp(ops[i], op.data, op.len) == 0)
+        {
+            return levels[i];
+        }
+    }
+
+    return 0;
+}
+
+static func If::binary(Dynarr<PTok> toks, int* at, int min) -> long
+{
+    long lhs = If::unary(toks, at);
+
+    while (at[0] < toks.length && toks.data[at[0]].kind == PKind::Punct
+        && If::precedence(toks.data[at[0]].text) >= min)
+    {
+        String  op = toks.data[at[0]].text;
+        int     level = If::precedence(op);
+
+        at[0]++;
+
+        long rhs = If::binary(toks, at, level + 1);
+
+        lhs = If::apply(op, lhs, rhs);
+    }
+
+    return lhs;
+}
+
+static func If::apply(String op, long a, long b) -> long
+inline {
+    char *o = CLex_cstr(op);
+
+    if (!strcmp(o, "||")) return a || b;
+    if (!strcmp(o, "&&")) return a && b;
+    if (!strcmp(o, "|")) return a | b;
+    if (!strcmp(o, "^")) return a ^ b;
+    if (!strcmp(o, "&")) return a & b;
+    if (!strcmp(o, "==")) return a == b;
+    if (!strcmp(o, "!=")) return a != b;
+    if (!strcmp(o, "<")) return a < b;
+    if (!strcmp(o, ">")) return a > b;
+    if (!strcmp(o, "<=")) return a <= b;
+    if (!strcmp(o, ">=")) return a >= b;
+    if (!strcmp(o, "<<")) return a << b;
+    if (!strcmp(o, ">>")) return a >> b;
+    if (!strcmp(o, "+")) return a + b;
+    if (!strcmp(o, "-")) return a - b;
+    if (!strcmp(o, "*")) return a * b;
+    if (!strcmp(o, "/")) return b ? a / b : 0;
+    if (!strcmp(o, "%")) return b ? a % b : 0;
+
+    return 0;
+}
+
+// ! ~ - + (expr), a number, a 'c'; any name left is 0
+static func If::unary(Dynarr<PTok> toks, int* at) -> long
+{
+    if (at[0] >= toks.length)
+    {
+        return 0;
+    }
+
+    PTok tok = toks.data[at[0]];
+
+    at[0]++;
+
+    if (tok.kind == PKind::Number)
+    {
+        return If::number(tok.text);
+    }
+
+    if (tok.kind == PKind::Char)
+    {
+        return If::char_value(tok.text);
+    }
+
+    if (tok.kind != PKind::Punct)
+    {
+        return 0;
+    }
+
+    if (String::is(tok.text, "("))
+    {
+        long value = If::cond(toks, at);
+
+        at[0]++;
+
+        return value;
+    }
+
+    long value = If::unary(toks, at);
+
+    if (String::is(tok.text, "!"))
+    {
+        return !value;
+    }
+
+    if (String::is(tok.text, "~"))
+    {
+        return inline { ~value };
+    }
+
+    if (String::is(tok.text, "-"))
+    {
+        return -value;
+    }
+
+    return value;
+}
+
+// 10, 0x1F, 017, 1UL
+static func If::number(String text) -> long
+inline {
+    return (long)strtoull(CLex_cstr(text), 0, 0);
+}
+
+// 'a', '\n', '\0'
+static func If::char_value(String text) -> long
+inline {
+    if (text.len < 3)
+    {
+        return 0;
+    }
+
+    if (text.data[1] != '\\')
+    {
+        return (unsigned char)text.data[1];
+    }
+
+    switch (text.data[2])
+    {
+        case 'n': return '\n';
+        case 't': return '\t';
+        case 'r': return '\r';
+        case '0': return 0;
+        default: return (unsigned char)text.data[2];
+    }
+}

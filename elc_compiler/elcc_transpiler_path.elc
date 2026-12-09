@@ -35,7 +35,7 @@ static func Transpiler::func_ref(Transpiler* self, Expr* expr, Decl* decl)
     {
         Maybe<Type> arg = Eval::resolve(&self.eval, expr.types.data[i]);
 
-        Dynarr::push::<Type>(&args, Eval::unalias(&self.eval, arg.value));
+        Dynarr::push::<Type>(&args, Eval::expand(&self.eval, arg.value));
     }
 
     // a static func of another unit cannot be seen from here: the unit gets a copy

@@ -1,6 +1,7 @@
 #header "elcl_mem.h"
 #include <stdlib.h>
-#include elcl::{Ptr}
+#include "./elcl_mem_ptr.elc"
+#include "./elcl_mem_addr.elc"
 
 func Mem::Alloc<T>(int count) -> Ptr<T>
 {

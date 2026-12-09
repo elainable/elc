@@ -1,5 +1,5 @@
 #header "elcc_parser.h"
-#include elcl::{C, Ptr, String, Mem, Dynarr}
+#include elcl::{C, String, Mem, Dynarr}
 #include "./elcc_ast.elc"
 #include "./elcc_diag.elc"
 #include "./elcc_lexer.elc"

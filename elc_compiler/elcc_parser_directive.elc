@@ -45,7 +45,7 @@ static func Parser::directive(Parser* self, Decl decl) -> Decl
     return decl;
 }
 
-// #include "./file.elc", #include elcl::{Ptr, String} or #include <stdio.h>
+// #include "./file.elc", #include elcl::{Mem, String} or #include <stdio.h>
 static func Parser::include(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Include;

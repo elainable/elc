@@ -1,0 +1,300 @@
+#module "./elcc_unit.elc"
+
+static func Pre::has(Dynarr<String> names, String name) -> int
+{
+    for (int i = 0; i < names.length; i++)
+    {
+        if (String::eq(names.data[i], name))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static func Pre::with(Dynarr<String> names, String name) -> Dynarr<String>
+{
+    Dynarr<String> more = Dynarr<String> {};
+
+    for (int i = 0; i < names.length; i++)
+    {
+        Dynarr::push::<String>(&more, names.data[i]);
+    }
+
+    Dynarr::push::<String>(&more, name);
+
+    return more;
+}
+
+// the macros in toks replaced by their bodies; a name in active is being expanded,
+// so it is painted and stays as it is
+func Pre::expand(Pre* self, Dynarr<PTok> toks, Dynarr<String> active) -> Dynarr<PTok>
+{
+    Dynarr<PTok>    out = Dynarr<PTok> {};
+    int             i = 0;
+
+    while (i < toks.length)
+    {
+        PTok    tok = toks.data[i];
+        int     at = -1;
+
+        if (tok.kind == PKind::Ident && !tok.painted)
+        {
+            at = Pre::macro(self, tok.text);
+        }
+
+        if (at >= 0 && Pre::has(active, tok.text))
+        {
+            tok.painted = 1;
+            at = -1;
+        }
+
+        if (at < 0)
+        {
+            Dynarr::push::<PTok>(&out, tok);
+            i++;
+            continue;
+        }
+
+        Macro           macro = self.macros.data[at];
+        Dynarr<PTok>    body = Dynarr<PTok> {};
+
+        if (!macro.has_params)
+        {
+            body = Pre::at_line(macro.body, tok.line);
+            i++;
+        }
+        else if (i + 1 < toks.length && String::is(toks.data[i + 1].text, "("))
+        {
+            Dynarr<Dynarr<PTok>> args = Dynarr<Dynarr<PTok>> {};
+
+            i = Pre::args(toks, i + 1, &args);
+            body = Pre::at_line(Pre::subst(self, macro, args, active), tok.line);
+        }
+        else
+        {
+            // a func-like macro without ( is only a name
+            Dynarr::push::<PTok>(&out, tok);
+            i++;
+            continue;
+        }
+
+        Dynarr<PTok> done = Pre::expand(self, body, Pre::with(active, macro.name));
+
+        for (int k = 0; k < done.length; k++)
+        {
+            Dynarr::push::<PTok>(&out, done.data[k]);
+        }
+    }
+
+    return out;
+}
+
+// the body with the line it is used on
+static func Pre::at_line(Dynarr<PTok> body, int line) -> Dynarr<PTok>
+{
+    Dynarr<PTok> out = Dynarr<PTok> {};
+
+    for (int i = 0; i < body.length; i++)
+    {
+        PTok tok = body.data[i];
+
+        tok.line = line;
+        Dynarr::push::<PTok>(&out, tok);
+    }
+
+    return out;
+}
+
+// the args between the ( at open and its ), split by commas outside (); gives the place after )
+static func Pre::args(Dynarr<PTok> toks, int open, Dynarr<Dynarr<PTok>>* args) -> int
+{
+    Dynarr<PTok>    arg = Dynarr<PTok> {};
+    int             depth = 0;
+    int             i = open + 1;
+
+    for (; i < toks.length; i++)
+    {
+        String text = toks.data[i].text;
+
+        if (depth == 0 && (String::is(text, ",") || String::is(text, ")")))
+        {
+            Dynarr::push::<Dynarr<PTok>>(args, arg);
+            arg = Dynarr<PTok> {};
+
+            if (String::is(text, ")"))
+            {
+                return i + 1;
+            }
+
+            continue;
+        }
+
+        if (String::is(text, "("))
+        {
+            depth++;
+        }
+        else if (String::is(text, ")"))
+        {
+            depth--;
+        }
+
+        Dynarr::push::<PTok>(&arg, toks.data[i]);
+    }
+
+    return i;
+}
+
+// the place of name among the params, or -1
+static func Pre::param(Macro macro, String name) -> int
+{
+    for (int i = 0; i < macro.params.length; i++)
+    {
+        if (String::eq(macro.params.data[i], name))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+// the arg for a param; the variadic one also takes the args after it, with their commas
+static func Pre::arg(Macro macro, Dynarr<Dynarr<PTok>> args, int param) -> Dynarr<PTok>
+{
+    Dynarr<PTok> arg = Dynarr<PTok> {};
+
+    if (param >= args.length)
+    {
+        return arg;
+    }
+
+    if (!(macro.is_variadic && param == macro.params.length - 1))
+    {
+        return args.data[param];
+    }
+
+    for (int i = param; i < args.length; i++)
+    {
+        if (i > param)
+        {
+            PTok comma = CLex::make(String::from_c_string(","), 0);
+
+            Dynarr::push::<PTok>(&arg, comma);
+        }
+
+        for (int k = 0; k < args.data[i].length; k++)
+        {
+            Dynarr::push::<PTok>(&arg, args.data[i].data[k]);
+        }
+    }
+
+    return arg;
+}
+
+// the body with params replaced: #x makes a string, x next to ## is used as written,
+// any other x is expanded first; then a ## b are joined
+static func Pre::subst(Pre* self, Macro macro, Dynarr<Dynarr<PTok>> args, Dynarr<String> active) -> Dynarr<PTok>
+{
+    Dynarr<PTok>    out = Dynarr<PTok> {};
+    Dynarr<PTok>    body = macro.body;
+
+    for (int i = 0; i < body.length; i++)
+    {
+        PTok    tok = body.data[i];
+        int     param = Pre::param(macro, tok.text);
+
+        if (String::is(tok.text, "#") && i + 1 < body.length && Pre::param(macro, body.data[i + 1].text) >= 0)
+        {
+            Dynarr::push::<PTok>(&out, Pre::stringify(Pre::arg(macro, args, Pre::param(macro, body.data[i + 1].text))));
+            i++;
+            continue;
+        }
+
+        if (param < 0 || tok.kind != PKind::Ident)
+        {
+            Dynarr::push::<PTok>(&out, tok);
+            continue;
+        }
+
+        int             pasted = (i > 0 && String::is(body.data[i - 1].text, "##"))
+            || (i + 1 < body.length && String::is(body.data[i + 1].text, "##"));
+        Dynarr<PTok>    arg = Pre::arg(macro, args, param);
+
+        if (!pasted)
+        {
+            arg = Pre::expand(self, arg, active);
+        }
+
+        for (int k = 0; k < arg.length; k++)
+        {
+            Dynarr::push::<PTok>(&out, arg.data[k]);
+        }
+    }
+
+    return Pre::paste(out);
+}
+
+// a ## b -> ab
+static func Pre::paste(Dynarr<PTok> toks) -> Dynarr<PTok>
+{
+    Dynarr<PTok> out = Dynarr<PTok> {};
+
+    for (int i = 0; i < toks.length; i++)
+    {
+        if (String::is(toks.data[i].text, "##") && out.length > 0 && i + 1 < toks.length)
+        {
+            PTok    left = out.data[out.length - 1];
+            Buf     text = Buf {};
+
+            Buf::add_str(&text, left.text);
+            Buf::add_str(&text, toks.data[i + 1].text);
+            out.data[out.length - 1] = CLex::make(Buf::text(text), left.line);
+            i++;
+            continue;
+        }
+
+        if (!String::is(toks.data[i].text, "##"))
+        {
+            Dynarr::push::<PTok>(&out, toks.data[i]);
+        }
+    }
+
+    return out;
+}
+
+// #x: the tokens of x as a "string"
+static func Pre::stringify(Dynarr<PTok> toks) -> PTok
+{
+    Buf text = Buf {};
+
+    Buf::add(&text, "\"");
+
+    for (int i = 0; i < toks.length; i++)
+    {
+        if (i > 0)
+        {
+            Buf::add(&text, " ");
+        }
+
+        for (int k = 0; k < toks.data[i].text.len; k++)
+        {
+            char c = toks.data[i].text.data[k];
+
+            if (c == '"' || c == '\\')
+            {
+                Buf::add_char(&text, '\\');
+            }
+
+            Buf::add_char(&text, c);
+        }
+    }
+
+    Buf::add(&text, "\"");
+
+    return PTok {
+        .kind = PKind::Str,
+        .text = Buf::text(text),
+    };
+}

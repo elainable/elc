@@ -1,0 +1,95 @@
+#module "./elcc_unit.elc"
+
+// int printf (char *format, ...): the name is just before paren
+func CReader::func(CReader* self, int start, int paren)
+{
+    int     name = paren - 1;
+    int     close = CReader::closing(self, paren);
+    Decl    decl = Decl {
+        .kind = DeclKind::Func,
+        .file = self.tokens.data[name].file,
+        .line = self.tokens.data[name].line,
+    };
+
+    Dynarr::push::<String>(&decl.path, CReader::text(self, name));
+
+    Type ret = CReader::type(self, start, name);
+
+    if (!String::is(ret.name, "void") || ret.is_ptr > 0)
+    {
+        decl.type = Mem::Box::<Type>(ret);
+    }
+
+    CReader::params(self, paren + 1, close, &decl);
+    CReader::add(self, decl);
+}
+
+// the params between ( and ), split by commas
+static func CReader::params(CReader* self, int start, int end, Decl* decl)
+{
+    int i = start;
+
+    while (i < end)
+    {
+        int stop = CReader::find_at(self, i, end, ",");
+
+        if (stop < 0)
+        {
+            stop = end;
+        }
+
+        CReader::param(self, i, stop, decl);
+        i = stop + 1;
+    }
+}
+
+// one param: `int x`, `const char *`, `void`, `...` or a func pointer
+static func CReader::param(CReader* self, int start, int end, Decl* decl)
+{
+    if (start >= end)
+    {
+        return;
+    }
+
+    if (CReader::is(self, start, "..."))
+    {
+        decl.is_variadic = 1;
+
+        return;
+    }
+
+    if (end - start == 1 && CReader::is(self, start, "void"))
+    {
+        return;
+    }
+
+    int     name = CReader::name_at(self, start, end);
+    Field   param = Field {
+        .name = String::from_c_string("arg"),
+        .line = decl.line,
+    };
+
+    // a func pointer is only a pointer here
+    if (CReader::find_at(self, start, end, "(") >= 0)
+    {
+        param.type = Type::named("void");
+        param.type.is_ptr = 1;
+    }
+    else if (name > start && name == end - 1 && !C::is_number_word(CReader::text(self, name)))
+    {
+        param.type = CReader::type(self, start, name);
+        param.name = CReader::text(self, name);
+    }
+    else if (name > start && CReader::is(self, name + 1, "["))
+    {
+        param.type = CReader::type(self, start, name);
+        param.type.is_ptr++;
+        param.name = CReader::text(self, name);
+    }
+    else
+    {
+        param.type = CReader::type(self, start, end);
+    }
+
+    Dynarr::push::<Field>(&decl.fields, param);
+}

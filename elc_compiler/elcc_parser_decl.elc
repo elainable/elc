@@ -46,6 +46,18 @@ func Parser::decl(Parser* self) -> Decl
         return Parser::typedef_decl(self, decl);
     }
 
+    // a global variable: int count = 0;
+    if (Parser::is_var(*self))
+    {
+        Stat    stat = Parser::var(self, Stat { .line = decl.line });
+        Decl    var = stat.decl.data[0];
+
+        var.is_static = decl.is_static;
+        Parser::expect(self, ";");
+
+        return var;
+    }
+
     Parser::fail(self, "a declaration");
 
     return decl;

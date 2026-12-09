@@ -1,0 +1,156 @@
+#module "./elcs.elc"
+
+// kinds, in the order of the legend the server sends:
+// 0 namespace, 1 type, 2 enumMember, 3 function, 4 macro, 5 variable, 6 property
+
+static func Semantic::is_keyword(String name) -> int
+{
+    return String::is(name, "if") || String::is(name, "while") || String::is(name, "for")
+        || String::is(name, "switch") || String::is(name, "return") || String::is(name, "func")
+        || String::is(name, "struct") || String::is(name, "union") || String::is(name, "enum")
+        || String::is(name, "typedef") || String::is(name, "static") || String::is(name, "inline")
+        || String::is(name, "case") || String::is(name, "default") || String::is(name, "else")
+        || String::is(name, "break") || String::is(name, "continue") || String::is(name, "true")
+        || String::is(name, "false") || String::is(name, "sizeof");
+}
+
+// the kind of the name tok from the tokens around it, or -1 to leave it to the syntax colors
+static func Semantic::kind(Eval* eval, Token before, Token prev, Token tok, Token next) -> int
+{
+    String name = tok.text;
+
+    if (Semantic::is_keyword(name))
+    {
+        return -1;
+    }
+
+    // struct tm
+    if (String::is(prev.text, "struct") || String::is(prev.text, "union"))
+    {
+        return 1;
+    }
+
+    if (String::is(prev.text, "."))
+    {
+        return 6;
+    }
+
+    if (String::is(next.text, "::"))
+    {
+        return Eval::find(eval, DeclKind::Struct, name) >= 0 || Eval::find(eval, DeclKind::Enum, name) >= 0
+            ? 1 : 0;
+    }
+
+    if (String::is(prev.text, "::"))
+    {
+        return Eval::is_enum_member(eval, before.text, name) ? 2 : 3;
+    }
+
+    if (Eval::find(eval, DeclKind::Macro, name) >= 0)
+    {
+        return 4;
+    }
+
+    if (String::is(next.text, "("))
+    {
+        return 3;
+    }
+
+    if (Eval::find(eval, DeclKind::Struct, name) >= 0 || Eval::find(eval, DeclKind::Enum, name) >= 0
+        || Eval::find(eval, DeclKind::Alias, name) >= 0 || is_number(name) || String::is(name, "void"))
+    {
+        return 1;
+    }
+
+    if (Eval::find(eval, DeclKind::Var, name) >= 0)
+    {
+        return 5;
+    }
+
+    return -1;
+}
+
+// the column of at in its line
+static func Semantic::column(c_string text, c_string at) -> int
+inline {
+    const char *start = at;
+
+    while (start > text && start[-1] != '\n')
+    {
+        start--;
+    }
+
+    return (int)(at - start);
+}
+
+// {"data":[...]}: five numbers for each name: line and column after the last one, length, kind, 0
+func Semantic::run(Doc* doc) -> Buf
+{
+    Buf out = Buf {};
+
+    Buf::add(&out, "{\"data\":[");
+
+    if (doc.unit.kind == MaybeKind::Nothing)
+    {
+        Buf::add(&out, "]}");
+
+        return out;
+    }
+
+    Eval    eval = Eval::new(doc.unit.value.decls, 0, doc.unit.value.names);
+    Lexer   lexer = Lexer::new(doc.text);
+    Token   before = Token {};
+    Token   prev = Token {};
+    Token   tok = Lexer::next(&lexer);
+    int     last_line = 0;
+    int     last_column = 0;
+    int     count = 0;
+    int     directive = 0;
+
+    while (tok.kind != TokenKind::End)
+    {
+        Token   next = Lexer::next(&lexer);
+        int     kind = -1;
+
+        // #include <stdio.h> and the like are left alone
+        if (tok.kind == TokenKind::Symbol && String::is(tok.text, "#") && prev.line != tok.line)
+        {
+            directive = tok.line;
+        }
+
+        if (tok.kind == TokenKind::Ident && tok.line != directive)
+        {
+            kind = Semantic::kind(&eval, before, prev, tok, next);
+        }
+
+        if (kind >= 0)
+        {
+            int line = tok.line - 1;
+            int column = Semantic::column(doc.text, tok.text.data);
+
+            if (count++ > 0)
+            {
+                Buf::add(&out, ",");
+            }
+
+            Buf::add_int(&out, line - last_line);
+            Buf::add(&out, ",");
+            Buf::add_int(&out, line == last_line ? column - last_column : column);
+            Buf::add(&out, ",");
+            Buf::add_int(&out, tok.text.len);
+            Buf::add(&out, ",");
+            Buf::add_int(&out, kind);
+            Buf::add(&out, ",0");
+            last_line = line;
+            last_column = column;
+        }
+
+        before = prev;
+        prev = tok;
+        tok = next;
+    }
+
+    Buf::add(&out, "]}");
+
+    return out;
+}

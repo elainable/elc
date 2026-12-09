@@ -54,10 +54,44 @@ static func Transpiler::macro(Transpiler* self, Decl* decl)
     Buf::add(&self.includes, "\n");
 }
 
+// int count = 0; other units see it through `extern int count;` in the header
+static func Transpiler::global(Transpiler* self, Decl* decl)
+{
+    self.eval.current = decl;
+    self.out = &self.globals;
+
+    if (decl.is_static)
+    {
+        Buf::add(self.out, "static ");
+    }
+
+    Transpiler::type(self, decl.type.data[0]);
+    Buf::add(self.out, " ");
+    Buf::add_str(self.out, decl.name);
+
+    if (decl.body.data != 0)
+    {
+        Buf::add(self.out, " = ");
+        Transpiler::expr(self, decl.body.data);
+    }
+
+    Buf::add(self.out, ";\n");
+
+    if (!decl.is_static)
+    {
+        self.out = &self.protos;
+        Buf::add(self.out, "extern ");
+        Transpiler::type(self, decl.type.data[0]);
+        Buf::add(self.out, " ");
+        Buf::add_str(self.out, decl.name);
+        Buf::add(self.out, ";\n");
+    }
+}
+
 static func Transpiler::decl(Transpiler* self, Decl* decl)
 {
-    // other units' decls are in their headers
-    if (self.unit != 0 && decl.unit != self.unit)
+    // C decls are in their header, other units' decls in theirs
+    if (decl.is_c || (self.unit != 0 && decl.unit != self.unit))
     {
         return;
     }
@@ -81,6 +115,10 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
     else if (decl.kind == DeclKind::Func && decl.generics.length == 0)
     {
         Transpiler::func(self, decl, Dynarr<Type> {});
+    }
+    else if (decl.kind == DeclKind::Var)
+    {
+        Transpiler::global(self, decl);
     }
     else if (decl.kind == DeclKind::Macro)
     {

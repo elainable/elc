@@ -1,0 +1,106 @@
+#module "./elcc_unit.elc"
+
+// the type of a #define body: int for numbers, char* for strings, void* for ((void *) 0);
+// nothing when it uses names, like #define errno (*__errno_location ())
+static func C::macro_type(Dynarr<PTok> body) -> Maybe<Type>
+{
+    Type    type = Type::named("int");
+    int     numbers = 0;
+    int     strings = 0;
+    int     voids = 0;
+
+    for (int i = 0; i < body.length; i++)
+    {
+        PTok tok = body.data[i];
+
+        if (tok.kind == PKind::Number || tok.kind == PKind::Char)
+        {
+            numbers++;
+        }
+        else if (tok.kind == PKind::Str)
+        {
+            strings++;
+        }
+        else if (String::is(tok.text, "void"))
+        {
+            voids++;
+        }
+        else if (tok.kind == PKind::Ident)
+        {
+            return Maybe::nothing::<Type>();
+        }
+    }
+
+    if (strings > 0)
+    {
+        type = Type::named("char");
+    }
+    else if (voids > 0)
+    {
+        type = Type::named("void");
+    }
+    else if (numbers == 0)
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    if (strings > 0 || voids > 0)
+    {
+        type.is_ptr = 1;
+    }
+
+    return Maybe::just::<Type>(type);
+}
+
+// the params without __VA_ARGS__, as for an elc #define
+static func C::params(Macro macro) -> Dynarr<String>
+{
+    Dynarr<String> params = Dynarr<String> {};
+
+    for (int i = 0; i < macro.params.length; i++)
+    {
+        if (!String::is(macro.params.data[i], "__VA_ARGS__"))
+        {
+            Dynarr::push::<String>(&params, macro.params.data[i]);
+        }
+    }
+
+    return params;
+}
+
+// the #defines that are left as decls: typed globals like EOF, untyped macros like MAX(a, b);
+// names with _ first and the compiler's own are left out
+func CReader::macros(CReader* self, Pre* pre)
+{
+    for (int i = 0; i < pre.macros.length; i++)
+    {
+        Macro macro = pre.macros.data[i];
+
+        if (Pre::macro(pre, macro.name) != i || macro.name.data[0] == '_'
+            || String::is(String::from_c_string(macro.file), "<built-in>")
+            || CReader::find(self, DeclKind::Var, macro.name) >= 0)
+        {
+            continue;
+        }
+
+        Decl decl = Decl {
+            .kind = DeclKind::Macro,
+            .name = macro.name,
+            .has_params = macro.has_params,
+            .is_variadic = macro.is_variadic,
+            .names = C::params(macro),
+            .file = macro.file,
+            .line = macro.line,
+        };
+
+        Maybe<Type> type = C::macro_type(macro.body);
+
+        if (!macro.has_params && type.kind == MaybeKind::Just)
+        {
+            decl.kind = DeclKind::Var;
+            decl.type = Mem::Box::<Type>(type.value);
+        }
+
+        CReader::add(self, decl);
+    }
+}

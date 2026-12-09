@@ -1,0 +1,167 @@
+#module "./elcc_unit.elc"
+#include <ctype.h>
+#include <string.h>
+
+enum PKind
+{
+    Ident,
+    Number,
+    Str,
+    Char,
+    Punct,
+    Newline,
+}
+
+// a preprocessor token; painted when it is a macro name that must not be expanded again
+struct PTok
+{
+    PKind   kind;
+    String  text;
+    int     line;
+    int     painted;
+}
+
+static func CLex::push(Dynarr<PTok>* toks, PTok tok)
+{
+    Dynarr::push::<PTok>(toks, tok);
+}
+
+// C source to tokens with a Newline at each line end; comments and \ line ends are dropped
+func CLex::all(c_string text) -> Dynarr<PTok>
+inline {
+    static const char   *three[] = { "...", "<<=", ">>=" };
+    static const char   *two[] = { "->", "++", "--", "<<", ">>", "<=", ">=", "==", "!=", "&&",
+                                   "||", "*=", "/=", "%=", "+=", "-=", "&=", "^=", "|=", "##" };
+    Dynarr_PTok         toks = { 0 };
+    char                *p = text;
+    int                 line = 1;
+
+    while (*p)
+    {
+        char    *s = p;
+        PKind   kind = PKind_Punct;
+
+        if (p[0] == '\\' && (p[1] == '\n' || (p[1] == '\r' && p[2] == '\n')))
+        {
+            p += p[1] == '\n' ? 2 : 3;
+            line++;
+            continue;
+        }
+
+        if (*p == '\n')
+        {
+            CLex_push(&toks, (PTok){ PKind_Newline, { p, 1 }, line, 0 });
+            p++;
+            line++;
+            continue;
+        }
+
+        if (isspace((unsigned char)*p))
+        {
+            p++;
+            continue;
+        }
+
+        if (p[0] == '/' && p[1] == '*')
+        {
+            for (p += 2; *p && !(p[0] == '*' && p[1] == '/'); p++)
+            {
+                line += *p == '\n';
+            }
+
+            p += *p ? 2 : 0;
+            continue;
+        }
+
+        if (p[0] == '/' && p[1] == '/')
+        {
+            while (*p && *p != '\n')
+            {
+                p++;
+            }
+
+            continue;
+        }
+
+        if (isalpha((unsigned char)*p) || *p == '_')
+        {
+            kind = PKind_Ident;
+
+            while (isalnum((unsigned char)*p) || *p == '_')
+            {
+                p++;
+            }
+        }
+        else if (isdigit((unsigned char)*p) || (*p == '.' && isdigit((unsigned char)p[1])))
+        {
+            kind = PKind_Number;
+
+            for (p++; isalnum((unsigned char)*p) || *p == '.' || *p == '_'
+                || ((*p == '+' || *p == '-') && strchr("eEpP", p[-1])); p++)
+            {
+            }
+        }
+        else if (*p == '"' || *p == '\'')
+        {
+            char quote = *p++;
+
+            kind = quote == '"' ? PKind_Str : PKind_Char;
+
+            while (*p && *p != quote && *p != '\n')
+            {
+                p += p[0] == '\\' && p[1] ? 2 : 1;
+            }
+
+            p += *p == quote;
+        }
+        else
+        {
+            int len = 1;
+
+            for (int i = 0; i < 3 && len == 1; i++)
+            {
+                len = strncmp(p, three[i], 3) == 0 ? 3 : 1;
+            }
+
+            for (int i = 0; i < 20 && len == 1; i++)
+            {
+                len = strncmp(p, two[i], 2) == 0 ? 2 : 1;
+            }
+
+            p += len;
+        }
+
+        CLex_push(&toks, (PTok){ kind, { s, (int)(p - s) }, line, 0 });
+    }
+
+    CLex_push(&toks, (PTok){ PKind_Newline, { p, 0 }, line, 0 });
+
+    return toks;
+}
+
+// a copy of text that ends with 0
+func CLex::cstr(String text) -> c_string
+inline {
+    return strndup(text.data, text.len);
+}
+
+// a token made from text, like a pasted a##b
+func CLex::make(String text, int line) -> PTok
+{
+    Dynarr<PTok> toks = CLex::all(CLex::cstr(text));
+
+    if (toks.length > 1)
+    {
+        PTok tok = toks.data[0];
+
+        tok.line = line;
+
+        return tok;
+    }
+
+    return PTok {
+        .kind = PKind::Punct,
+        .text = text,
+        .line = line,
+    };
+}

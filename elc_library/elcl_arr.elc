@@ -1,0 +1,7 @@
+#header "elcl_arr.h"
+#include elcl::{Mem}
+
+struct Arr<T>
+{
+    Ptr<T> data;
+}

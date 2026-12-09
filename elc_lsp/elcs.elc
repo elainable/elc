@@ -1,5 +1,5 @@
 #header "elcs.h"
-#include elcl::{Ptr, String, Mem, Maybe, Buf, File, Path, Dynarr}
+#include elcl::{String, Mem, Maybe, Buf, File, Path, Dynarr}
 #include "../elc_compiler/elcc_unit.elc"
 #include "./elcs_io.elc"
 #include "./elcs_json.elc"
@@ -13,6 +13,8 @@
 #include "./elcs_refs.elc"
 #include "./elcs_symbols.elc"
 #include "./elcs_signature.elc"
+#include "./elcs_rename.elc"
+#include "./elcs_semantic.elc"
 #include "./elcs_server.elc"
 
 // elc language server: JSON-RPC over stdin and stdout

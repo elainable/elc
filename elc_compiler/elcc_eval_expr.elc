@@ -40,6 +40,10 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::struct_lit(self, expr);
         case ExprKind::Block:
             return Eval::block(self, expr);
+        case ExprKind::Cast:
+            return Eval::cast(self, expr);
+        case ExprKind::Sizeof:
+            return Eval::sizeof_expr(self, expr);
         case ExprKind::Inline:
             Eval::inline_value(self, expr);
             break;
@@ -49,4 +53,54 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
 
     // StringLit, Inline: the type is not known
     return Maybe::nothing::<Type>();
+}
+
+// a name that is a type, like Decl, int or the T of a generic func: sizeof(Decl) takes it
+func Eval::type_path(Eval* self, Expr* expr) -> int
+{
+    if (expr.kind != ExprKind::Path || expr.path.length != 1)
+    {
+        return 0;
+    }
+
+    String name = expr.path.data[0];
+
+    return is_number(name) || String::is(name, "void") || Eval::find(self, DeclKind::Struct, name) >= 0
+        || Eval::find(self, DeclKind::Enum, name) >= 0 || Eval::find(self, DeclKind::Alias, name) >= 0
+        || (self.current != 0 && has_name(self.current.generics, name));
+}
+
+// (T)x has the type T
+static func Eval::cast(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
+
+    Eval::expr(self, expr.lhs.data);
+
+    if (type.kind == MaybeKind::Just)
+    {
+        Eval::type_ok(self, type.value, expr.line);
+    }
+
+    return type;
+}
+
+// sizeof is an unsigned long, like C's size_t
+static func Eval::sizeof_expr(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    if (expr.types.length > 0)
+    {
+        Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
+
+        if (type.kind == MaybeKind::Just)
+        {
+            Eval::type_ok(self, type.value, expr.line);
+        }
+    }
+    else if (!Eval::type_path(self, expr.lhs.data))
+    {
+        Eval::expr(self, expr.lhs.data);
+    }
+
+    return Maybe::just::<Type>(Type::named("unsigned long"));
 }

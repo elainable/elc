@@ -1,0 +1,89 @@
+#module "./elcs.elc"
+
+// "range":{...} on a line (from 0), from column start to end
+static func Rename::range(Buf* out, int line, int start, int end)
+{
+    Buf::add(out, "\"range\":{\"start\":{\"line\":");
+    Buf::add_int(out, line);
+    Buf::add(out, ",\"character\":");
+    Buf::add_int(out, start);
+    Buf::add(out, "},\"end\":{\"line\":");
+    Buf::add_int(out, line);
+    Buf::add(out, ",\"character\":");
+    Buf::add_int(out, end);
+    Buf::add(out, "}}");
+}
+
+// the edits of one file: "file:///x.elc":[{"range":...,"newText":"name"},...]
+static func Rename::file(Buf* out, Dynarr<Place> places, c_string path, String name)
+{
+    Buf uri = Buf {};
+    int first = 1;
+
+    Buf::add(&uri, "file://");
+    Buf::add(&uri, Path::real(path));
+    Buf::add_json(out, Buf::text(uri));
+    Buf::add(out, ":[");
+
+    for (int i = 0; i < places.length; i++)
+    {
+        if (!Path::same(places.data[i].path, path))
+        {
+            continue;
+        }
+
+        if (!first)
+        {
+            Buf::add(out, ",");
+        }
+
+        first = 0;
+        Buf::add(out, "{");
+        Rename::range(out, places.data[i].line, places.data[i].start, places.data[i].end);
+        Buf::add(out, ",\"newText\":");
+        Buf::add_json(out, name);
+        Buf::add(out, "}");
+    }
+
+    Buf::add(out, "]");
+}
+
+// every use of the name at line and column (from 0) gets name, as a WorkspaceEdit;
+// null when it is not declared in an elc file, like printf
+func Rename::run(Server* server, Doc* doc, int line, int column, String name) -> Buf
+{
+    Buf                 out = Buf {};
+    Spot                target = Spot {};
+    Dynarr<c_string>    paths = Dynarr<c_string> {};
+
+    if (!Define::spot(doc, line, column, &target) || !String::ends(String::from_c_string(target.file), ".elc"))
+    {
+        Buf::add(&out, "null");
+
+        return out;
+    }
+
+    Dynarr<Place> places = Refs::places(server, doc, line, column);
+
+    Buf::add(&out, "{\"changes\":{");
+
+    for (int i = 0; i < places.length; i++)
+    {
+        if (Refs::has(paths, places.data[i].path))
+        {
+            continue;
+        }
+
+        if (paths.length > 0)
+        {
+            Buf::add(&out, ",");
+        }
+
+        Dynarr::push::<c_string>(&paths, places.data[i].path);
+        Rename::file(&out, places, places.data[i].path, name);
+    }
+
+    Buf::add(&out, "}}");
+
+    return out;
+}

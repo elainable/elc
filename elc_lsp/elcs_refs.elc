@@ -1,21 +1,30 @@
 #module "./elcs.elc"
+#include <dirent.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+
+// a use of a name: the file, the line (from 0) and its columns
+struct Place
+{
+    c_string    path;
+    int         line;
+    int         start;
+    int         end;
+}
 
 // where a // comment starts on the line, or its length
 static func Refs::comment(String text) -> int
 {
-    int i = 0;
-
-    while (i + 1 < text.len && !(text.data[i] == '/' && text.data[i + 1] == '/'))
+    for (int i = 0; i + 1 < text.len; i++)
     {
-        i = i + 1;
+        if (text.data[i] == '/' && text.data[i + 1] == '/')
+        {
+            return i;
+        }
     }
 
-    if (i + 1 >= text.len)
-    {
-        return text.len;
-    }
-
-    return i;
+    return text.len;
 }
 
 // name is a whole word at column
@@ -35,66 +44,203 @@ static func Refs::is_at(String text, int column, String name) -> int
         && (column + name.len == text.len || !Text::is_word(text.data[column + name.len]));
 }
 
-// the uses of name on a line (from 0) that are declared at target
-static func Refs::line(Doc* doc, int line, String name, Spot target, Buf* out)
+// the uses in doc of name that are declared at target
+static func Refs::doc(Doc* doc, String name, Spot target, Dynarr<Place>* places)
 {
-    String  text = Text::line(doc.text, line);
-    int     end = Refs::comment(text);
-    int     column = 0;
+    int lines = 1;
 
-    while (column < end)
+    for (int i = 0; doc.text[i] != 0; i++)
     {
-        Spot spot = Spot {};
+        lines += doc.text[i] == '\n';
+    }
 
-        if (Refs::is_at(text, column, name) && Define::spot(doc, line, column, &spot)
-            && Spot::same(spot, target))
+    for (int line = 0; line < lines; line++)
+    {
+        String  text = Text::line(doc.text, line);
+        int     end = Refs::comment(text);
+
+        for (int column = 0; column < end; column++)
         {
-            if (out.len > 1)
+            Spot spot = Spot {};
+
+            if (Refs::is_at(text, column, name) && Define::spot(doc, line, column, &spot)
+                && Spot::same(spot, target))
             {
-                Buf::add(out, ",");
+                Place place = Place {
+                    .path = doc.path,
+                    .line = line,
+                    .start = column,
+                    .end = column + name.len,
+                };
+
+                Dynarr::push::<Place>(places, place);
             }
-
-            Define::location(out, doc.path, line + 1, column, column + name.len);
         }
-
-        column = column + 1;
     }
 }
 
-// the uses in the doc of the name at line and column (from 0), as a JSON array
-func Refs::run(Doc* doc, int line, int column) -> Buf
+static func Refs::push_file(Dynarr<c_string>* files, c_string path)
 {
-    Buf     out = Buf {};
-    Spot    target = Spot {};
-    String  name = Define::name(doc, line, column);
-    int     lines = 1;
-    int     i = 0;
+    Dynarr::push::<c_string>(files, path);
+}
 
-    Buf::add(&out, "[");
+// the .elc files under dir; folders like .git and build are left out
+static func Refs::walk(Dynarr<c_string>* files, c_string dir, int depth)
+inline {
+    DIR             *d = depth < 8 ? opendir(dir) : 0;
+    struct dirent   *entry;
+
+    while (d && (entry = readdir(d)))
+    {
+        char        path[4096];
+        struct stat info;
+        size_t      len = strlen(entry->d_name);
+
+        if (entry->d_name[0] == '.' || strcmp(entry->d_name, "build") == 0)
+        {
+            continue;
+        }
+
+        snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
+
+        if (stat(path, &info) != 0)
+        {
+            continue;
+        }
+
+        if (S_ISDIR(info.st_mode))
+        {
+            Refs_walk(files, path, depth + 1);
+        }
+        else if (len > 4 && strcmp(entry->d_name + len - 4, ".elc") == 0)
+        {
+            Refs_push_file(files, Path_real(path));
+        }
+    }
+
+    if (d)
+    {
+        closedir(d);
+    }
+}
+
+// the files to look in: all .elc files of the project folders, else the ones next to doc;
+// and the ones doc loads, like the library; each once
+static func Refs::files(Server* server, Doc* doc) -> Dynarr<c_string>
+{
+    Dynarr<c_string>    files = Dynarr<c_string> {};
+    c_string            dir = Path::dir(doc.path);
+
+    for (int i = 0; i < server.roots.length; i++)
+    {
+        Refs::walk(&files, server.roots.data[i], 0);
+    }
+
+    for (int i = 0; server.roots.length == 0 && Path::entry(dir, ".elc", i) != 0; i++)
+    {
+        Dynarr::push::<c_string>(&files, Path::real(Path::entry(dir, ".elc", i)));
+    }
+
+    for (int i = 0; i < doc.unit.value.seen.length; i++)
+    {
+        c_string path = doc.unit.value.seen.data[i];
+
+        if (doc.unit.value.texts.data[i] != 0 && !Refs::has(files, path))
+        {
+            Dynarr::push::<c_string>(&files, path);
+        }
+    }
+
+    return files;
+}
+
+static func Refs::has(Dynarr<c_string> files, c_string path) -> int
+{
+    for (int i = 0; i < files.length; i++)
+    {
+        if (Path::same(files.data[i], path))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// the uses of the name at line and column (from 0): in doc, and for a name that is not a
+// variable, in the other files too. An open file is read as it is in the editor
+func Refs::places(Server* server, Doc* doc, int line, int column) -> Dynarr<Place>
+{
+    Dynarr<Place>   places = Dynarr<Place> {};
+    Spot            target = Spot {};
+    String          name = Define::name(doc, line, column);
 
     if (!Define::spot(doc, line, column, &target))
     {
-        Buf::add(&out, "]");
-
-        return out;
+        return places;
     }
 
-    while (doc.text[i] != 0)
+    Refs::doc(doc, name, target, &places);
+
+    if (target.is_var)
     {
-        if (doc.text[i] == '\n')
+        return places;
+    }
+
+    Dynarr<c_string> files = Refs::files(server, doc);
+
+    for (int i = 0; i < files.length; i++)
+    {
+        if (Path::same(files.data[i], Path::real(doc.path)))
         {
-            lines = lines + 1;
+            continue;
         }
 
-        i = i + 1;
+        Doc other = Server::file(server, files.data[i]);
+
+        // a file without the word has no use of it
+        if (other.text == 0 || !inline { strstr(other.text, CLex_cstr(name)) != 0 })
+        {
+            continue;
+        }
+
+        if (other.unit.kind == MaybeKind::Nothing)
+        {
+            Unit unit = Unit::check(other.path, other.text);
+
+            if (unit.parsed)
+            {
+                other.unit = Maybe::just::<Unit>(unit);
+            }
+        }
+
+        if (other.unit.kind == MaybeKind::Just)
+        {
+            Refs::doc(&other, name, target, &places);
+        }
     }
 
-    i = 0;
+    return places;
+}
 
-    while (i < lines)
+// the uses of the name at line and column (from 0), as a JSON array of locations
+func Refs::run(Server* server, Doc* doc, int line, int column) -> Buf
+{
+    Buf             out = Buf {};
+    Dynarr<Place>   places = Refs::places(server, doc, line, column);
+
+    Buf::add(&out, "[");
+
+    for (int i = 0; i < places.length; i++)
     {
-        Refs::line(doc, i, name, target, &out);
-        i = i + 1;
+        Place place = places.data[i];
+
+        if (i > 0)
+        {
+            Buf::add(&out, ",");
+        }
+
+        Define::location(&out, place.path, place.line + 1, place.start, place.end);
     }
 
     Buf::add(&out, "]");

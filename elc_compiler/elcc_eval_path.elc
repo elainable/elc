@@ -13,6 +13,14 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
         {
             return self.vars.data[var].type;
         }
+
+        // a C global like stdin, EOF or an enum member
+        int global = Eval::find(self, DeclKind::Var, last);
+
+        if (global >= 0)
+        {
+            return Maybe::just::<Type>(self.decls.data[global].type.data[0]);
+        }
     }
 
     if (expr.path.length == 2 && Eval::is_enum_member(self, expr.path.data[0], last))

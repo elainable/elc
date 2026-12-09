@@ -20,6 +20,8 @@ enum ExprKind
     Inline,
     Cond,
     Postfix,
+    Cast,
+    Sizeof,
 }
 
 struct FieldInit
@@ -51,7 +53,7 @@ struct Expr
     // Path: a::b
     Dynarr<String>      path;
 
-    // Path: ::<T> / StructLit: type
+    // Path: ::<T> / StructLit, Cast: type / Sizeof: the type, or lhs is the value
     Dynarr<Type>        types;
 
     // Call

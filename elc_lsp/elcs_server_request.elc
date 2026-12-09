@@ -107,7 +107,7 @@ static func Server::refs(Server* self, char* body, String id)
         return;
     }
 
-    Server::respond(id, Refs::run(doc, line, column).data);
+    Server::respond(id, Refs::run(self, doc, line, column).data);
 }
 
 static func Server::signature(Server* self, char* body, String id)
@@ -139,4 +139,36 @@ static func Server::symbols(Server* self, char* body, String id)
     }
 
     Server::respond(id, Symbols::run(Server::doc(self, uri.value)).data);
+}
+
+static func Server::rename(Server* self, char* body, String id)
+{
+    int             line = 0;
+    int             column = 0;
+    Doc*            doc = Server::at(self, body, &line, &column);
+    Maybe<String>   name = Json::get(body, "newName");
+
+    if (doc == 0 || name.kind == MaybeKind::Nothing)
+    {
+        Server::respond(id, "null");
+
+        return;
+    }
+
+    Server::respond(id, Rename::run(self, doc, line, column, String::from_c_string(Json::text(name.value))).data);
+}
+
+// the request has no cursor, only the uri
+static func Server::semantic(Server* self, char* body, String id)
+{
+    Maybe<String> uri = Json::get(body, "uri");
+
+    if (uri.kind == MaybeKind::Nothing)
+    {
+        Server::respond(id, "null");
+
+        return;
+    }
+
+    Server::respond(id, Semantic::run(Server::doc(self, uri.value)).data);
 }

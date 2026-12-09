@@ -1,4 +1,4 @@
-#header "elcl_ptr.h"
+#module "./elcl_mem.elc"
 #include elcl::{C}
 
 struct Ptr<T>
@@ -6,7 +6,7 @@ struct Ptr<T>
     T* data;
 }
 
-func from_c_ptr<T>(c_ptr<T> data) -> Ptr<T>
+func Ptr::from<T>(c_ptr<T> data) -> Ptr<T>
 {
     return Ptr<T>{
         .data = data,

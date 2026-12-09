@@ -1,0 +1,110 @@
+#module "./elcc_unit.elc"
+
+// int, char, long, ... and the words that make them
+static func C::is_number_word(String word) -> int
+{
+    return String::is(word, "int") || String::is(word, "char") || String::is(word, "short")
+        || String::is(word, "long") || String::is(word, "signed") || String::is(word, "unsigned")
+        || String::is(word, "float") || String::is(word, "double") || String::is(word, "void")
+        || String::is(word, "_Bool");
+}
+
+static func C::is_tag_word(String word) -> int
+{
+    return String::is(word, "struct") || String::is(word, "union") || String::is(word, "enum");
+}
+
+// struct tm -> the C struct decl `struct tm`, made when new; gives its name
+func CReader::tag(CReader* self, int keyword) -> String
+{
+    Buf name = Buf {};
+
+    Buf::add_str(&name, CReader::text(self, keyword));
+    Buf::add(&name, " ");
+    Buf::add_str(&name, CReader::text(self, keyword + 1));
+
+    if (CReader::find(self, DeclKind::Struct, Buf::text(name)) >= 0)
+    {
+        return Buf::text(name);
+    }
+
+    Decl decl = Decl {
+        .kind = DeclKind::Struct,
+        .name = Buf::text(name),
+        .is_union = CReader::is(self, keyword, "union"),
+        .file = self.tokens.data[keyword + 1].file,
+        .line = self.tokens.data[keyword + 1].line,
+    };
+
+    CReader::add(self, decl);
+
+    return decl.name;
+}
+
+// the elc type of C type words, written as C: unsigned long, struct tm*, FILE*; enums are int
+func CReader::type(CReader* self, int start, int end) -> Type
+{
+    Type    type = Type::named("int");
+    Buf     number = Buf {};
+    String  name = String {};
+
+    for (int i = start; i < end; i++)
+    {
+        String word = CReader::text(self, i);
+
+        if (CReader::is(self, i, "*") || CReader::is(self, i, "["))
+        {
+            type.is_ptr++;
+            i = CReader::closing(self, i);
+        }
+        else if (String::is(word, "enum") && CReader::is_ident(self, i + 1))
+        {
+            i++;
+        }
+        else if (C::is_tag_word(word) && CReader::is_ident(self, i + 1))
+        {
+            name = CReader::tag(self, i);
+            i++;
+        }
+        else if (C::is_number_word(word))
+        {
+            if (number.len > 0)
+            {
+                Buf::add(&number, " ");
+            }
+
+            Buf::add_str(&number, word);
+        }
+        else if (CReader::is_ident(self, i))
+        {
+            name = word;
+        }
+    }
+
+    if (name.len > 0)
+    {
+        type.name = name;
+    }
+    else if (number.len > 0 && !String::is(Buf::text(number), "_Bool"))
+    {
+        type.name = Buf::text(number);
+    }
+
+    return type;
+}
+
+// the name in a declarator: the last name before `[`, or -1
+func CReader::name_at(CReader* self, int start, int end) -> int
+{
+    int name = -1;
+
+    for (int i = start; i < end && !CReader::is(self, i, "["); i++)
+    {
+        if (CReader::is_ident(self, i))
+        {
+            name = i;
+        }
+    }
+
+    return name;
+}
