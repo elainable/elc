@@ -1,0 +1,181 @@
+#ifndef ELC_ELCC_EVAL_H
+#define ELC_ELCC_EVAL_H
+
+#include <ctype.h>
+#include <string.h>
+#include "elcl_c.h"
+#include "elcl_string.h"
+#include "elcl_mem.h"
+#include "elcl_maybe.h"
+#include "elcl_buf.h"
+#include "elcl_dynarr.h"
+#include "elcc_ast.h"
+#include "elcc_diag.h"
+
+typedef struct Eval Eval;
+#ifndef ELC_TYPEDEF_Dynarr_Decl
+#define ELC_TYPEDEF_Dynarr_Decl
+typedef struct Dynarr_Decl Dynarr_Decl;
+#endif
+typedef struct Names Names;
+#ifndef ELC_TYPEDEF_Ptr_int
+#define ELC_TYPEDEF_Ptr_int
+typedef struct Ptr_int Ptr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Var
+#define ELC_TYPEDEF_Dynarr_Var
+typedef struct Dynarr_Var Dynarr_Var;
+#endif
+typedef struct Var Var;
+#ifndef ELC_TYPEDEF_Dynarr_Type
+#define ELC_TYPEDEF_Dynarr_Type
+typedef struct Dynarr_Type Dynarr_Type;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Diag
+#define ELC_TYPEDEF_Dynarr_Diag
+typedef struct Dynarr_Diag Dynarr_Diag;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_Type
+#define ELC_TYPEDEF_Maybe_Type
+typedef struct Maybe_Type Maybe_Type;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Decl
+#define ELC_STRUCT_Dynarr_Decl
+struct Dynarr_Decl
+{
+    Decl* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Ptr_int
+#define ELC_STRUCT_Ptr_int
+struct Ptr_int
+{
+    int* data;
+};
+#endif
+
+struct Names
+{
+    Ptr_int heads;
+    Ptr_int next;
+    int size;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Var
+#define ELC_STRUCT_Dynarr_Var
+struct Dynarr_Var
+{
+    Var* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Type
+#define ELC_STRUCT_Dynarr_Type
+struct Dynarr_Type
+{
+    Type* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Diag
+#define ELC_STRUCT_Dynarr_Diag
+struct Dynarr_Diag
+{
+    Diag* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Eval
+{
+    Dynarr_Decl decls;
+    Names names;
+    int has_c;
+    Dynarr_Var vars;
+    Decl* current;
+    char* file;
+    Dynarr_Type args;
+    int check_len;
+    Dynarr_Diag diags;
+    int stop_line;
+    Dynarr_Var seen;
+};
+
+#ifndef ELC_STRUCT_Maybe_Type
+#define ELC_STRUCT_Maybe_Type
+struct Maybe_Type
+{
+    MaybeKind kind;
+    Type value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_String
+#define ELC_STRUCT_Dynarr_String
+struct Dynarr_String
+{
+    String* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Var
+{
+    Maybe_Type type;
+    String name;
+    int line;
+};
+
+Eval Eval_new(Dynarr_Decl decls, int check_len, Names names);
+int Eval_run(Eval* self);
+void Eval_error(Eval* self, int line, String span, char* msg, String name);
+void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
+void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got);
+Type Type_named(char* name);
+int Type_is_number(Type self);
+int Type_is_void_ptr(Type self);
+int Type_same(Type self, Type other);
+void Type_add_text(Type self, Buf* out);
+String Type_text(Type self);
+Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args);
+Maybe_Type Type_erase(Type self, Dynarr_String names);
+Maybe_Type Eval_resolve(Eval* self, Type type);
+void Eval_type_ok(Eval* self, Type type, int line);
+Type Eval_unalias(Eval* self, Type type);
+Type Eval_expand(Eval* self, Type type);
+Maybe_Type Eval_unalias_maybe(Eval* self, Maybe_Type type);
+Names Names_new(Dynarr_Decl decls);
+int Names_first(Names self, String name);
+int Names_after(Names self, int index);
+int Eval_find(Eval* self, DeclKind kind, String name);
+int Eval_find_func(Eval* self, Dynarr_String path);
+int Eval_is_enum_member(Eval* self, String name, String member);
+String Inline_value(String code);
+void Eval_inline_value(Eval* self, Expr* expr);
+void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);
+int Eval_find_var(Eval* self, String name);
+void Eval_snapshot(Eval* self, int line);
+Maybe_Type Eval_expr(Eval* self, Expr* expr);
+int Eval_type_path(Eval* self, Expr* expr);
+Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line);
+int Eval_anon_of(Eval* self, Decl* decl, String name);
+Maybe_Type Eval_block(Eval* self, Expr* expr);
+Maybe_Type Eval_stat(Eval* self, Stat* stat);
+void Eval_struct_decl(Eval* self, Decl* decl);
+void Eval_func(Eval* self, Decl* decl);
+
+#endif

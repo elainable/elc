@@ -1,0 +1,382 @@
+#ifndef ELC_ELCC_UNIT_H
+#define ELC_ELCC_UNIT_H
+
+#include <stdlib.h>
+#include <ctype.h>
+#include <string.h>
+#include <glob.h>
+#include <unistd.h>
+#include "elcl_c.h"
+#include "elcl_string.h"
+#include "elcl_mem.h"
+#include "elcl_maybe.h"
+#include "elcl_buf.h"
+#include "elcl_file.h"
+#include "elcl_path.h"
+#include "elcl_dynarr.h"
+#include "elcc_parser.h"
+#include "elcc_eval.h"
+
+typedef struct Use Use;
+typedef struct Unit Unit;
+#ifndef ELC_TYPEDEF_Dynarr_Decl
+#define ELC_TYPEDEF_Dynarr_Decl
+typedef struct Dynarr_Decl Dynarr_Decl;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Diag
+#define ELC_TYPEDEF_Dynarr_Diag
+typedef struct Dynarr_Diag Dynarr_Diag;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_charp
+#define ELC_TYPEDEF_Dynarr_charp
+typedef struct Dynarr_charp Dynarr_charp;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Use
+#define ELC_TYPEDEF_Dynarr_Use
+typedef struct Dynarr_Use Dynarr_Use;
+#endif
+typedef struct CReader CReader;
+#ifndef ELC_TYPEDEF_Dynarr_CToken
+#define ELC_TYPEDEF_Dynarr_CToken
+typedef struct Dynarr_CToken Dynarr_CToken;
+#endif
+typedef struct CToken CToken;
+typedef struct Pre Pre;
+#ifndef ELC_TYPEDEF_Dynarr_Macro
+#define ELC_TYPEDEF_Dynarr_Macro
+typedef struct Dynarr_Macro Dynarr_Macro;
+#endif
+typedef struct Macro Macro;
+#ifndef ELC_TYPEDEF_Ptr_int
+#define ELC_TYPEDEF_Ptr_int
+typedef struct Ptr_int Ptr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_int
+#define ELC_TYPEDEF_Dynarr_int
+typedef struct Dynarr_int Dynarr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_CFile
+#define ELC_TYPEDEF_Dynarr_CFile
+typedef struct Dynarr_CFile Dynarr_CFile;
+#endif
+typedef struct CFile CFile;
+typedef enum
+{
+    PKind_Ident,
+    PKind_Number,
+    PKind_Str,
+    PKind_Char,
+    PKind_Punct,
+    PKind_Newline,
+} PKind;
+
+typedef struct PTok PTok;
+#ifndef ELC_TYPEDEF_Dynarr_PTok
+#define ELC_TYPEDEF_Dynarr_PTok
+typedef struct Dynarr_PTok Dynarr_PTok;
+#endif
+typedef enum
+{
+    Cond_Off,
+    Cond_On,
+    Cond_Done,
+    Cond_Waiting,
+} Cond;
+
+#ifndef ELC_TYPEDEF_Dynarr_Cond
+#define ELC_TYPEDEF_Dynarr_Cond
+typedef struct Dynarr_Cond Dynarr_Cond;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Dynarr_PTok
+#define ELC_TYPEDEF_Dynarr_Dynarr_PTok
+typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_Type
+#define ELC_TYPEDEF_Maybe_Type
+typedef struct Maybe_Type Maybe_Type;
+#endif
+#ifndef ELC_TYPEDEF_Ptr_Type
+#define ELC_TYPEDEF_Ptr_Type
+typedef struct Ptr_Type Ptr_Type;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Field
+#define ELC_TYPEDEF_Dynarr_Field
+typedef struct Dynarr_Field Dynarr_Field;
+#endif
+
+struct Use
+{
+    char* from;
+    char* to;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Decl
+#define ELC_STRUCT_Dynarr_Decl
+struct Dynarr_Decl
+{
+    Decl* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Diag
+#define ELC_STRUCT_Dynarr_Diag
+struct Dynarr_Diag
+{
+    Diag* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_charp
+#define ELC_STRUCT_Dynarr_charp
+struct Dynarr_charp
+{
+    char** data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Use
+#define ELC_STRUCT_Dynarr_Use
+struct Dynarr_Use
+{
+    Use* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Unit
+{
+    Dynarr_Decl decls;
+    Names names;
+    int main_len;
+    Dynarr_Diag diags;
+    Dynarr_charp seen;
+    Dynarr_charp texts;
+    Dynarr_charp units;
+    char* unit;
+    Dynarr_Use uses;
+    char* lib;
+    int parsed;
+};
+
+#ifndef ELC_STRUCT_Dynarr_CToken
+#define ELC_STRUCT_Dynarr_CToken
+struct Dynarr_CToken
+{
+    CToken* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct CReader
+{
+    Dynarr_CToken tokens;
+    Dynarr_Decl decls;
+};
+
+struct CToken
+{
+    Token token;
+    char* file;
+    int line;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Macro
+#define ELC_STRUCT_Dynarr_Macro
+struct Dynarr_Macro
+{
+    Macro* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Ptr_int
+#define ELC_STRUCT_Ptr_int
+struct Ptr_int
+{
+    int* data;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_int
+#define ELC_STRUCT_Dynarr_int
+struct Dynarr_int
+{
+    int* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_CFile
+#define ELC_STRUCT_Dynarr_CFile
+struct Dynarr_CFile
+{
+    CFile* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Pre
+{
+    Dynarr_charp dirs;
+    Dynarr_Macro macros;
+    Ptr_int heads;
+    Dynarr_int next;
+    Dynarr_CFile files;
+    Dynarr_CToken out;
+    int depth;
+};
+
+struct PTok
+{
+    PKind kind;
+    String text;
+    int line;
+    int painted;
+};
+
+#ifndef ELC_STRUCT_Dynarr_PTok
+#define ELC_STRUCT_Dynarr_PTok
+struct Dynarr_PTok
+{
+    PTok* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct CFile
+{
+    char* path;
+    int dir;
+    Dynarr_PTok toks;
+    String guard;
+    int once;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Cond
+#define ELC_STRUCT_Dynarr_Cond
+struct Dynarr_Cond
+{
+    Cond* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_String
+#define ELC_STRUCT_Dynarr_String
+struct Dynarr_String
+{
+    String* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Macro
+{
+    String name;
+    Dynarr_String params;
+    int has_params;
+    int is_variadic;
+    Dynarr_PTok body;
+    char* file;
+    int line;
+    int gone;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Dynarr_PTok
+#define ELC_STRUCT_Dynarr_Dynarr_PTok
+struct Dynarr_Dynarr_PTok
+{
+    Dynarr_PTok* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_Type
+#define ELC_STRUCT_Maybe_Type
+struct Maybe_Type
+{
+    MaybeKind kind;
+    Type value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Ptr_Type
+#define ELC_STRUCT_Ptr_Type
+struct Ptr_Type
+{
+    Type* data;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Field
+#define ELC_STRUCT_Dynarr_Field
+struct Dynarr_Field
+{
+    Field* data;
+    int length;
+    int capacity;
+};
+#endif
+
+char* Unit_text(Unit* self, char* path);
+Unit Unit_check(char* path, char* text);
+char* Unit_lower(String name);
+void Unit_load(Unit* self, char* path, char* text, int is_main);
+int Unit_open(Unit* self, char* path);
+Dynarr_charp Unit_names(Unit* self);
+Dynarr_charp Unit_deps(Unit* self, char* unit);
+CReader CReader_header(String name);
+void CReader_add(CReader* self, Decl decl);
+int CReader_find(CReader* self, DeclKind kind, String name);
+Dynarr_PTok CLex_all(char* text);
+char* CLex_cstr(String text);
+PTok CLex_make(String text, int line);
+Dynarr_charp Pre_dirs(void);
+int Pre_exists(char* path);
+Pre Pre_new(void);
+void Pre_include_name(Pre* self, String name, char* from, int next);
+int Pre_macro(Pre* self, String name);
+void Pre_undef(Pre* self, String name);
+void Pre_define(Pre* self, Dynarr_PTok line, char* file);
+Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active);
+int Pre_eval(Pre* self, Dynarr_PTok line);
+long If_cond(Dynarr_PTok toks, int* at);
+String CReader_text(CReader* self, int i);
+int CReader_is(CReader* self, int i, char* text);
+int CReader_is_ident(CReader* self, int i);
+int CReader_find_at(CReader* self, int start, int end, char* text);
+int CReader_closing(CReader* self, int open);
+void CReader_read(CReader* self);
+String CReader_tag(CReader* self, int keyword);
+Type CReader_type(CReader* self, int start, int end);
+int CReader_name_at(CReader* self, int start, int end);
+void CReader_decl(CReader* self, int start, int end);
+int CReader_body(CReader* self, int start, int end);
+void CReader_members(CReader* self, int open, int close);
+void CReader_global(CReader* self, int name, Type type);
+void CReader_fields(CReader* self, int start, int end, int index);
+void CReader_func(CReader* self, int start, int paren);
+void CReader_alias(CReader* self, int name, Type type);
+void CReader_typedef(CReader* self, int start, int end);
+void CReader_macros(CReader* self, Pre* pre);
+
+#endif

@@ -1,0 +1,2152 @@
+#include "elcs.h"
+
+static char* Json_find(char* json, char* key, int* len);
+static void Publish_position(Buf* out, int line, int column);
+static void Publish_range(Buf* out, Diag diag, char* text);
+static void Publish_diag(Buf* out, Diag diag, char* text);
+static void Complete_open(Buf* out, String label, int kind);
+static void Complete_item(Buf* out, String label, int kind);
+static int Complete_directive(Doc* doc, String before, Buf* out);
+static void Complete_items(Doc* doc, int line, String before, Buf* out);
+static void Complete_members(Eval* eval, String chain, Buf* out);
+static void Complete_fields(Decl* decl, Buf* out);
+static void Complete_scoped(Eval* eval, String name, Buf* out);
+static void Complete_list(Buf* out, char* words, int kind);
+static void Complete_words(Eval* eval, Buf* out);
+static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int headers, Buf* out);
+static void Complete_snippet(Buf* out, char* label, char* text);
+static String Define_tagged(String before, String name);
+static String Define_quoted(String text);
+static int Define_directive(Doc* doc, int line, int column, Buf* out);
+static int Define_find_type(Eval* eval, String name);
+static int Define_find_space(Eval* eval, String name);
+static char* Hover_source(Doc* doc, char* file);
+static String Hover_trim(String self);
+static void Hover_comments(char* text, int line, Buf* out);
+static void Hover_c_code(char* text, int line, Buf* out);
+static void Hover_code(char* text, int line, Buf* out);
+static int Refs_comment(String text);
+static int Refs_is_at(String text, int column, String name);
+static void Refs_doc(Doc* doc, String name, Spot target, Dynarr_Place* places);
+static void Refs_push_file(Dynarr_charp* files, char* path);
+static void Refs_walk(Dynarr_charp* files, char* dir, int depth);
+static Dynarr_charp Refs_files(Server* server, Doc* doc);
+static int Refs_has(Dynarr_charp files, char* path);
+static int Symbols_kind(Decl* decl);
+static String Symbols_name(Decl* decl);
+static void Symbols_item(Buf* out, Decl* decl, int kind);
+static int Signature_open(String before, int* active);
+static Dynarr_String Signature_path(String callee);
+static void Signature_label(Decl* decl, Buf* label, Buf* params);
+static void Rename_range(Buf* out, int line, int start, int end);
+static void Rename_file(Buf* out, Dynarr_Place places, char* path, String name);
+static int Semantic_is_keyword(String name);
+static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next);
+static int Semantic_column(char* text, char* at);
+static void Server_respond(String id, char* result);
+static void Server_roots(Server* self, char* body);
+static void Server_changed(Server* self, char* body);
+static Doc* Server_at(Server* self, char* body, int* line, int* column);
+static void Server_complete(Server* self, char* body, String id);
+static void Server_define(Server* self, char* body, String id);
+static void Server_hover(Server* self, char* body, String id);
+static void Server_refs(Server* self, char* body, String id);
+static void Server_signature(Server* self, char* body, String id);
+static void Server_symbols(Server* self, char* body, String id);
+static void Server_rename(Server* self, char* body, String id);
+static void Server_semantic(Server* self, char* body, String id);
+static Maybe_String Maybe_nothing_String(void);
+static Maybe_String Maybe_just_String(String value);
+static Maybe_Unit Maybe_nothing_Unit(void);
+static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value);
+static Maybe_Type Maybe_nothing_Type(void);
+static int has_name(Dynarr_String names, String name);
+static void Dynarr_push_String(Dynarr_String* self, String value);
+static char* Unit_lib(char* path);
+static void Dynarr_push_Place(Dynarr_Place* self, Place value);
+static void Dynarr_push_charp(Dynarr_charp* self, char* value);
+static Maybe_Unit Maybe_just_Unit(Unit value);
+static int is_number(String name);
+
+int main(void)
+{
+    Server server = (Server){ 0 };
+    for (;;)
+    {
+        char* body = Io_read();
+        if ((body == 0))
+        {
+            return 0;
+        }
+        Server_handle((&server), body);
+    }
+}
+
+char* Io_read(void)
+{
+    char    line[256];
+    int     len = -1;
+
+    while (fgets(line, sizeof(line), stdin))
+    {
+        if (strncmp(line, "Content-Length:", 15) == 0)
+        {
+            len = atoi(line + 15);
+        }
+
+        if (strcmp(line, "\r\n") == 0 || strcmp(line, "\n") == 0)
+        {
+            break;
+        }
+    }
+
+    if (len < 0)
+    {
+        return 0;
+    }
+
+    char *body = calloc(len + 1, 1);
+
+    if (fread(body, 1, len, stdin) != (size_t)len)
+    {
+        free(body);
+        return 0;
+    }
+
+    return body;
+}
+
+void Io_send(Buf* body)
+{
+    printf("Content-Length: %d\r\n\r\n", body->len);
+    fwrite(body->data, 1, body->len, stdout);
+    fflush(stdout);
+}
+
+Maybe_String Json_get(char* json, char* key)
+{
+    int len = 0;
+    char* value = Json_find(json, key, (&len));
+    if ((value == 0))
+    {
+        return Maybe_nothing_String();
+    }
+    String raw = (String){ .data = value, .len = len, };
+    return Maybe_just_String(raw);
+}
+
+static char* Json_find(char* json, char* key, int* len)
+{
+    char    pattern[64];
+    char    *at = json;
+
+    snprintf(pattern, sizeof(pattern), "\"%s\"", key);
+
+    while ((at = strstr(at, pattern)))
+    {
+        char *value = at + strlen(pattern);
+
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n')
+        {
+            value++;
+        }
+
+        if (*value != ':')
+        {
+            at++;
+            continue;
+        }
+
+        value++;
+
+        while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n')
+        {
+            value++;
+        }
+
+        char    *end = value;
+        int     depth = 0;
+
+        do
+        {
+            if (*end == '"')
+            {
+                for (end++; *end && *end != '"'; end++)
+                {
+                    end += *end == '\\';
+                }
+            }
+            else if (*end == '{' || *end == '[')
+            {
+                depth++;
+            }
+            else if (*end == '}' || *end == ']')
+            {
+                depth--;
+            }
+
+            if (*end)
+            {
+                end++;
+            }
+        }
+        while (*end && depth > 0);
+
+        if (*value != '"' && *value != '{' && *value != '[')
+        {
+            end = value + strcspn(value, ",}] \t\r\n");
+        }
+
+        *len = end - value;
+        return value;
+    }
+
+    return 0;
+}
+
+char* Json_text(String raw)
+{
+    char    *out = malloc(raw.len + 1);
+    int     n = 0;
+
+    for (int i = 1; i < raw.len - 1; i++)
+    {
+        char c = raw.data[i];
+
+        if (c != '\\')
+        {
+            out[n++] = c;
+            continue;
+        }
+
+        c = raw.data[++i];
+
+        switch (c)
+        {
+        case 'n':
+            out[n++] = '\n';
+            break;
+        case 't':
+            out[n++] = '\t';
+            break;
+        case 'r':
+            out[n++] = '\r';
+            break;
+        case 'u':
+        {
+            unsigned code = 0;
+
+            sscanf(raw.data + i + 1, "%4x", &code);
+            i += 4;
+
+            if (code < 0x80)
+            {
+                out[n++] = code;
+            }
+            else if (code < 0x800)
+            {
+                out[n++] = 0xc0 | (code >> 6);
+                out[n++] = 0x80 | (code & 0x3f);
+            }
+            else
+            {
+                out[n++] = 0xe0 | (code >> 12);
+                out[n++] = 0x80 | ((code >> 6) & 0x3f);
+                out[n++] = 0x80 | (code & 0x3f);
+            }
+
+            break;
+        }
+        default:
+            out[n++] = c;
+            break;
+        }
+    }
+
+    out[n] = 0;
+
+    return out;
+}
+
+static void Publish_position(Buf* out, int line, int column)
+{
+    Buf_add(out, "{\"line\":");
+    Buf_add_int(out, (line - 1));
+    Buf_add(out, ",\"character\":");
+    Buf_add_int(out, (column - 1));
+    Buf_add(out, "}");
+}
+
+static void Publish_range(Buf* out, Diag diag, char* text)
+{
+    int line = diag.line;
+    int start = 1;
+    int end_line = diag.line;
+    int end = 1001;
+    if ((Diag_column(diag, text) > 0))
+    {
+        Diag_where(text, diag.span.data, (&line), (&start));
+        Diag_where(text, (diag.span.data + diag.span.len), (&end_line), (&end));
+    }
+    Buf_add(out, "{\"start\":");
+    Publish_position(out, line, start);
+    Buf_add(out, ",\"end\":");
+    Publish_position(out, end_line, end);
+    Buf_add(out, "}");
+}
+
+static void Publish_diag(Buf* out, Diag diag, char* text)
+{
+    Buf_add(out, "{\"range\":");
+    Publish_range(out, diag, text);
+    Buf_add(out, ",\"severity\":1,\"source\":\"elc\",\"message\":");
+    Buf_add_json(out, Diag_message(diag));
+    Buf_add(out, "}");
+}
+
+void Publish_diags(Doc* doc, Dynarr_Diag diags)
+{
+    Buf out = (Buf){ 0 };
+    char* path = Path_real(doc->path);
+    int sent = 0;
+    int i = 0;
+    Buf_add((&out), "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",");
+    Buf_add((&out), "\"params\":{\"uri\":");
+    Buf_add_str((&out), doc->uri);
+    Buf_add((&out), ",\"diagnostics\":[");
+    while ((i < diags.length))
+    {
+        if (Path_same(Path_real(diags.data[i].file), path))
+        {
+            if ((sent > 0))
+            {
+                Buf_add((&out), ",");
+            }
+            Publish_diag((&out), diags.data[i], doc->text);
+            sent = (sent + 1);
+        }
+        i = (i + 1);
+    }
+    Buf_add((&out), "]}}");
+    Io_send((&out));
+}
+
+String Text_line(char* text, int line)
+{
+    while (line > 0 && *text)
+    {
+        line -= *text++ == '\n';
+    }
+
+    return (String){ .data = text, .len = strcspn(text, "\n") };
+}
+
+int Text_int(String raw)
+{
+    return atoi(raw.data);
+}
+
+int Text_is_word(char c)
+{
+    return isalnum((unsigned char)c) || c == '_';
+}
+
+String Text_drop_word(String self)
+{
+    while (((self.len > 0) && Text_is_word(self.data[(self.len - 1)])))
+    {
+        self.len = (self.len - 1);
+    }
+    return self;
+}
+
+int Text_word_start(String self, int column)
+{
+    if ((column > self.len))
+    {
+        column = self.len;
+    }
+    while (((column > 0) && Text_is_word(self.data[(column - 1)])))
+    {
+        column = (column - 1);
+    }
+    return column;
+}
+
+int Text_word_end(String self, int column)
+{
+    if ((column > self.len))
+    {
+        column = self.len;
+    }
+    while (((column < self.len) && Text_is_word(self.data[column])))
+    {
+        column = (column + 1);
+    }
+    return column;
+}
+
+String Text_chain(String self)
+{
+    int start = self.len;
+    while (((start > 0) && (Text_is_word(self.data[(start - 1)]) || (self.data[(start - 1)] == '.'))))
+    {
+        start = (start - 1);
+    }
+    return (String){ .data = (self.data + start), .len = (self.len - start), };
+}
+
+String Text_part(String self, int index)
+{
+    int start = 0;
+    int end = 0;
+    while ((end <= self.len))
+    {
+        if (((end == self.len) || (self.data[end] == '.')))
+        {
+            if ((index == 0))
+            {
+                return (String){ .data = (self.data + start), .len = (end - start), };
+            }
+            index = (index - 1);
+            start = (end + 1);
+        }
+        end = (end + 1);
+    }
+    return (String){ .data = self.data, .len = 0, };
+}
+
+Doc* Server_doc(Server* self, String uri)
+{
+    int i = 0;
+    while ((i < self->docs.length))
+    {
+        if (String_eq(self->docs.data[i].uri, uri))
+        {
+            return (&self->docs.data[i]);
+        }
+        i = (i + 1);
+    }
+    Doc doc = (Doc){ .uri = uri, .path = Path_from_uri(Json_text(uri)), .unit = Maybe_nothing_Unit(), };
+    Dynarr_push_Doc((&self->docs), doc);
+    return (&self->docs.data[(self->docs.length - 1)]);
+}
+
+Doc Server_file(Server* self, char* path)
+{
+    for (int i = 0; (i < self->docs.length); (i++))
+    {
+        if (Path_same(Path_real(self->docs.data[i].path), path))
+        {
+            return self->docs.data[i];
+        }
+    }
+    return (Doc){ .path = path, .text = File_read(path), .unit = Maybe_nothing_Unit(), };
+}
+
+Eval Look_eval(Doc* doc, int line)
+{
+    Unit unit = doc->unit.value;
+    Eval eval = Eval_new(unit.decls, unit.main_len, unit.names);
+    eval.stop_line = (line + 1);
+    Eval_run((&eval));
+    return eval;
+}
+
+int Look_var(Eval* eval, String name)
+{
+    int i = (eval->seen.length - 1);
+    while (((i >= 0) && (!String_eq(eval->seen.data[i].name, name))))
+    {
+        i = (i - 1);
+    }
+    return i;
+}
+
+Maybe_Type Look_chain(Eval* eval, String chain)
+{
+    int index = Look_var(eval, Text_part(chain, 0));
+    int i = 1;
+    if ((index < 0))
+    {
+        return Maybe_nothing_Type();
+    }
+    Maybe_Type type = eval->seen.data[index].type;
+    while (((type.kind == MaybeKind_Just) && (Text_part(chain, i).len > 0)))
+    {
+        type = Eval_field_type(eval, type.value, Text_part(chain, i), 0);
+        i = (i + 1);
+    }
+    return type;
+}
+
+Decl* Look_struct_of(Eval* eval, String chain)
+{
+    Maybe_Type type = Look_chain(eval, chain);
+    if ((type.kind == MaybeKind_Nothing))
+    {
+        return 0;
+    }
+    int index = Eval_find(eval, DeclKind_Struct, type.value.name);
+    if ((index < 0))
+    {
+        return 0;
+    }
+    return (&eval->decls.data[index]);
+}
+
+static void Complete_open(Buf* out, String label, int kind)
+{
+    if ((out->len > 1))
+    {
+        Buf_add(out, ",");
+    }
+    Buf_add(out, "{\"label\":");
+    Buf_add_json(out, label);
+    Buf_add(out, ",\"kind\":");
+    Buf_add_int(out, kind);
+}
+
+static void Complete_item(Buf* out, String label, int kind)
+{
+    Complete_open(out, label, kind);
+    Buf_add(out, "}");
+}
+
+static int Complete_directive(Doc* doc, String before, Buf* out)
+{
+    if ((!String_starts(before, String_from_c_string("#"))))
+    {
+        return 0;
+    }
+    if ((before.len == 1))
+    {
+        Complete_list(out, "header module include inline define ", 14);
+    }
+    else if (String_is(before, "#include "))
+    {
+        Complete_snippet(out, "elcl::{}", "elcl::{$1}");
+        Complete_some_files(doc, "\"./", "\"", 0, out);
+    }
+    else if (String_is(before, "#module "))
+    {
+        Complete_some_files(doc, "\"./", "\"", 1, out);
+    }
+    else if ((String_starts(before, String_from_c_string("#include")) && String_ends(before, "::")))
+    {
+        Complete_libs(doc, "{", "}", out);
+    }
+    else if ((String_starts(before, String_from_c_string("#include")) && String_ends(before, "\"./")))
+    {
+        Complete_files(doc, "", out);
+    }
+    else if ((String_starts(before, String_from_c_string("#include")) && String_ends(before, "\"")))
+    {
+        Complete_files(doc, "./", out);
+    }
+    else if ((String_starts(before, String_from_c_string("#module")) && String_ends(before, "\"./")))
+    {
+        Complete_headers(doc, "", out);
+    }
+    else if ((String_starts(before, String_from_c_string("#module")) && String_ends(before, "\"")))
+    {
+        Complete_headers(doc, "./", out);
+    }
+    else if ((String_starts(before, String_from_c_string("#include")) && String_has(before, '{')))
+    {
+        Complete_libs(doc, "", "", out);
+    }
+    return 1;
+}
+
+static void Complete_items(Doc* doc, int line, String before, Buf* out)
+{
+    if (Complete_directive(doc, before, out))
+    {
+        return;
+    }
+    if ((before.len == 0))
+    {
+        Complete_decls(out);
+        return;
+    }
+    if ((doc->unit.kind == MaybeKind_Nothing))
+    {
+        return;
+    }
+    Eval eval = Look_eval(doc, line);
+    if (String_ends(before, "."))
+    {
+        before.len = (before.len - 1);
+        Complete_members((&eval), Text_chain(before), out);
+    }
+    else if (String_ends(before, "::"))
+    {
+        before.len = (before.len - 2);
+        Complete_scoped((&eval), Text_chain(before), out);
+    }
+    else
+    {
+        Complete_words((&eval), out);
+    }
+}
+
+Buf Complete_run(Doc* doc, int line, int column)
+{
+    Buf out = (Buf){ 0 };
+    String before = Text_drop_word(String_head(Text_line(doc->text, line), column));
+    Buf_add((&out), "[");
+    Complete_items(doc, line, before, (&out));
+    Buf_add((&out), "]");
+    return out;
+}
+
+static void Complete_members(Eval* eval, String chain, Buf* out)
+{
+    Decl* decl = Look_struct_of(eval, chain);
+    int i = 0;
+    while (((decl != 0) && (i < decl->fields.length)))
+    {
+        Field field = decl->fields.data[i];
+        int inner = Eval_find(eval, DeclKind_Struct, field.type.name);
+        if ((field.is_anon && (inner >= 0)))
+        {
+            Complete_fields((&eval->decls.data[inner]), out);
+        }
+        else
+        {
+            Complete_item(out, field.name, 5);
+        }
+        i = (i + 1);
+    }
+}
+
+static void Complete_fields(Decl* decl, Buf* out)
+{
+    int i = 0;
+    while ((i < decl->fields.length))
+    {
+        Complete_item(out, decl->fields.data[i].name, 5);
+        i = (i + 1);
+    }
+}
+
+static void Complete_scoped(Eval* eval, String name, Buf* out)
+{
+    int index = Eval_find(eval, DeclKind_Enum, name);
+    int i = 0;
+    while (((index >= 0) && (i < eval->decls.data[index].names.length)))
+    {
+        Complete_item(out, eval->decls.data[index].names.data[i], 20);
+        i = (i + 1);
+    }
+    i = 0;
+    while ((i < eval->decls.length))
+    {
+        Decl* decl = (&eval->decls.data[i]);
+        if ((((decl->kind == DeclKind_Func) && (decl->path.length > 1)) && String_eq(decl->path.data[0], name)))
+        {
+            Complete_item(out, decl->path.data[1], 3);
+        }
+        i = (i + 1);
+    }
+}
+
+static void Complete_list(Buf* out, char* words, int kind)
+{
+    int i = 0;
+    int start = 0;
+    while ((words[i] != 0))
+    {
+        if ((words[i] == ' '))
+        {
+            Complete_item(out, (String){ .data = (words + start), .len = (i - start), }, kind);
+            start = (i + 1);
+        }
+        i = (i + 1);
+    }
+}
+
+static void Complete_words(Eval* eval, Buf* out)
+{
+    Dynarr_String spaces = (Dynarr_String){ 0 };
+    int i = 0;
+    Complete_list(out, "func struct union enum typedef static return if else while for switch case default break continue inline sizeof ", 14);
+    Complete_list(out, "int char long float double void ", 22);
+    while ((i < eval->decls.length))
+    {
+        Decl* decl = (&eval->decls.data[i]);
+        if ((((decl->kind == DeclKind_Struct) || (decl->kind == DeclKind_Alias)) && (!String_has(decl->name, ' '))))
+        {
+            Complete_item(out, decl->name, 22);
+        }
+        else if ((decl->kind == DeclKind_Var))
+        {
+            Complete_item(out, decl->name, 6);
+        }
+        else if ((decl->kind == DeclKind_Macro))
+        {
+            Complete_item(out, decl->name, 21);
+        }
+        else if ((decl->kind == DeclKind_Enum))
+        {
+            Complete_item(out, decl->name, 13);
+        }
+        else if (((decl->kind == DeclKind_Func) && (decl->path.length == 1)))
+        {
+            Complete_item(out, decl->path.data[0], 3);
+        }
+        else if ((((decl->kind == DeclKind_Func) && (!has_name(spaces, decl->path.data[0]))) && (Eval_find(eval, DeclKind_Struct, decl->path.data[0]) < 0)))
+        {
+            Dynarr_push_String((&spaces), decl->path.data[0]);
+            Complete_item(out, decl->path.data[0], 9);
+        }
+        i = (i + 1);
+    }
+    i = 0;
+    while ((i < eval->seen.length))
+    {
+        Complete_item(out, eval->seen.data[i].name, 6);
+        i = (i + 1);
+    }
+}
+
+void Complete_files(Doc* doc, char* prefix, Buf* out)
+{
+    Complete_some_files(doc, prefix, "", 0, out);
+}
+
+void Complete_headers(Doc* doc, char* prefix, Buf* out)
+{
+    Complete_some_files(doc, prefix, "", 1, out);
+}
+
+static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int headers, Buf* out)
+{
+    char* dir = Path_dir(doc->path);
+    char* self_name = Path_base(doc->path);
+    int i = 0;
+    for (;;)
+    {
+        char* entry = Path_entry(dir, ".elc", i);
+        if ((entry == 0))
+        {
+            return;
+        }
+        char* name = Path_base(entry);
+        Buf label = (Buf){ 0 };
+        Buf_add((&label), prefix);
+        Buf_add((&label), name);
+        Buf_add((&label), suffix);
+        char* text = 0;
+        if (headers)
+        {
+            text = File_read(entry);
+        }
+        if (((!Path_same(name, self_name)) && ((!headers) || ((text != 0) && String_starts(String_from_c_string(text), String_from_c_string("#header"))))))
+        {
+            Complete_item(out, Buf_text(label), 17);
+        }
+        i = (i + 1);
+    }
+}
+
+char* Complete_lib_name(char* file)
+{
+    size_t len = strlen(file);
+
+    if (strncmp(file, "elcl_", 5) != 0 || len < 10 || strcmp(file + len - 4, ".elc") != 0)
+    {
+        return 0;
+    }
+
+    char *name = strndup(file + 5, len - 9);
+
+    if (strchr(name, '_'))
+    {
+        free(name);
+        return 0;
+    }
+
+    name[0] = toupper((unsigned char)name[0]);
+
+    return name;
+}
+
+void Complete_libs(Doc* doc, char* open, char* close, Buf* out)
+{
+    char* lib = Unit_lib(doc->path);
+    int i = 0;
+    for (;;)
+    {
+        char* entry = Path_entry(lib, ".elc", i);
+        if ((entry == 0))
+        {
+            return;
+        }
+        char* name = Complete_lib_name(Path_base(entry));
+        if ((name != 0))
+        {
+            Buf label = (Buf){ 0 };
+            Buf_add((&label), open);
+            Buf_add((&label), name);
+            Buf_add((&label), close);
+            Complete_item(out, Buf_text(label), 9);
+        }
+        i = (i + 1);
+    }
+}
+
+static void Complete_snippet(Buf* out, char* label, char* text)
+{
+    Complete_open(out, String_from_c_string(label), 15);
+    Buf_add(out, ",\"insertTextFormat\":2,\"insertText\":");
+    Buf_add_json(out, String_from_c_string(text));
+    Buf_add(out, "}");
+}
+
+void Complete_decls(Buf* out)
+{
+    Complete_snippet(out, "struct", "struct ${1:Name}\n{\n    ${2:int} ${3:field};\n}");
+    Complete_snippet(out, "union", "union ${1:Name}\n{\n    ${2:int} ${3:field};\n}");
+    Complete_snippet(out, "enum", "enum ${1:Name}\n{\n    ${2:Member},\n}");
+    Complete_snippet(out, "func", "func ${1:Name}::${2:name}(${3}) -> ${4:int}\n{\n    $0\n}");
+    Complete_list(out, "static ", 14);
+}
+
+int Spot_same(Spot self, Spot other)
+{
+    return (((self.line == other.line) && (self.is_var == other.is_var)) && Path_same(Path_real(self.file), Path_real(other.file)));
+}
+
+void Define_location(Buf* out, char* path, int line, int start, int end)
+{
+    Buf uri = (Buf){ 0 };
+    Buf_add((&uri), "file://");
+    Buf_add((&uri), Path_real(path));
+    Buf_add(out, "{\"uri\":");
+    Buf_add_json(out, Buf_text(uri));
+    Buf_add(out, ",\"range\":{\"start\":{\"line\":");
+    Buf_add_int(out, (line - 1));
+    Buf_add(out, ",\"character\":");
+    Buf_add_int(out, start);
+    Buf_add(out, "},\"end\":{\"line\":");
+    Buf_add_int(out, (line - 1));
+    Buf_add(out, ",\"character\":");
+    Buf_add_int(out, end);
+    Buf_add(out, "}}}");
+}
+
+String Define_name(Doc* doc, int line, int column)
+{
+    String text = Text_line(doc->text, line);
+    int start = Text_word_start(text, column);
+    return (String){ .data = (text.data + start), .len = (Text_word_end(text, column) - start), };
+}
+
+static String Define_tagged(String before, String name)
+{
+    Buf tagged = (Buf){ 0 };
+    if (String_ends(before, "struct "))
+    {
+        Buf_add((&tagged), "struct ");
+    }
+    else
+    {
+        Buf_add((&tagged), "union ");
+    }
+    Buf_add_str((&tagged), name);
+    return Buf_text(tagged);
+}
+
+int Define_spot(Doc* doc, int line, int column, Spot* spot)
+{
+    String text = Text_line(doc->text, line);
+    String name = Define_name(doc, line, column);
+    String before = String_head(text, Text_word_start(text, column));
+    if (((doc->unit.kind == MaybeKind_Nothing) || (name.len == 0)))
+    {
+        return 0;
+    }
+    Eval eval = Look_eval(doc, line);
+    if (String_ends(before, "."))
+    {
+        before.len = (before.len - 1);
+        return Define_member((&eval), Text_chain(before), name, spot);
+    }
+    if (String_ends(before, "::"))
+    {
+        before.len = (before.len - 2);
+        return Define_scoped((&eval), Text_chain(before), name, spot);
+    }
+    if ((String_ends(before, "struct ") || String_ends(before, "union ")))
+    {
+        name = Define_tagged(before, name);
+    }
+    return Define_word((&eval), doc, name, spot);
+}
+
+static String Define_quoted(String text)
+{
+    int start = 0;
+    int end = 0;
+    while (((start < text.len) && (text.data[start] != '"')))
+    {
+        start = (start + 1);
+    }
+    end = (start + 1);
+    while (((end < text.len) && (text.data[end] != '"')))
+    {
+        end = (end + 1);
+    }
+    if ((end >= text.len))
+    {
+        return String_from_c_string("");
+    }
+    return (String){ .data = ((text.data + start) + 1), .len = ((end - start) - 1), };
+}
+
+static int Define_directive(Doc* doc, int line, int column, Buf* out)
+{
+    String text = Text_line(doc->text, line);
+    String quoted = Define_quoted(text);
+    Buf path = (Buf){ 0 };
+    if (((!String_starts(text, String_from_c_string("#include"))) && (!String_starts(text, String_from_c_string("#module")))))
+    {
+        return 0;
+    }
+    if ((quoted.len > 0))
+    {
+        Define_location(out, Path_join(Path_dir(doc->path), quoted), 1, 0, 0);
+        return 1;
+    }
+    String name = Define_name(doc, line, column);
+    if ((((!String_has(text, '{')) || (name.len == 0)) || String_is(name, "elcl")))
+    {
+        return 0;
+    }
+    Buf_add((&path), Unit_lib(doc->path));
+    Buf_add((&path), "/elcl_");
+    Buf_add((&path), Unit_lower(name));
+    Buf_add((&path), ".elc");
+    Define_location(out, path.data, 1, 0, 0);
+    return 1;
+}
+
+Buf Define_run(Doc* doc, int line, int column)
+{
+    Buf out = (Buf){ 0 };
+    Spot spot = (Spot){ 0 };
+    if (Define_directive(doc, line, column, (&out)))
+    {
+        return out;
+    }
+    if (Define_spot(doc, line, column, (&spot)))
+    {
+        Define_location((&out), spot.file, spot.line, 0, 0);
+    }
+    else
+    {
+        Buf_add((&out), "null");
+    }
+    return out;
+}
+
+int Define_member(Eval* eval, String chain, String name, Spot* spot)
+{
+    Decl* decl = Look_struct_of(eval, chain);
+    int i = 0;
+    if (((decl != 0) && (Eval_anon_of(eval, decl, name) >= 0)))
+    {
+        int inner = Eval_find(eval, DeclKind_Struct, decl->fields.data[Eval_anon_of(eval, decl, name)].type.name);
+        decl = (&eval->decls.data[inner]);
+    }
+    while (((decl != 0) && (i < decl->fields.length)))
+    {
+        if (String_eq(decl->fields.data[i].name, name))
+        {
+            spot->file = decl->file;
+            spot->line = decl->fields.data[i].line;
+            return 1;
+        }
+        i = (i + 1);
+    }
+    return 0;
+}
+
+int Define_scoped(Eval* eval, String scope, String name, Spot* spot)
+{
+    Dynarr_String path = (Dynarr_String){ 0 };
+    Dynarr_push_String((&path), scope);
+    Dynarr_push_String((&path), name);
+    int index = Eval_find_func(eval, path);
+    if (((index < 0) && Eval_is_enum_member(eval, scope, name)))
+    {
+        index = Eval_find(eval, DeclKind_Enum, scope);
+    }
+    if ((index < 0))
+    {
+        return 0;
+    }
+    spot->file = eval->decls.data[index].file;
+    spot->line = eval->decls.data[index].line;
+    return 1;
+}
+
+int Define_word(Eval* eval, Doc* doc, String name, Spot* spot)
+{
+    int i = Look_var(eval, name);
+    if ((i >= 0))
+    {
+        spot->file = doc->path;
+        spot->line = eval->seen.data[i].line;
+        spot->is_var = 1;
+        return 1;
+    }
+    i = Define_find_type(eval, name);
+    if ((i < 0))
+    {
+        i = Define_find_space(eval, name);
+    }
+    if ((i < 0))
+    {
+        i = Eval_find(eval, DeclKind_Var, name);
+    }
+    if ((i < 0))
+    {
+        i = Eval_find(eval, DeclKind_Macro, name);
+    }
+    if ((i < 0))
+    {
+        return 0;
+    }
+    spot->file = eval->decls.data[i].file;
+    spot->line = eval->decls.data[i].line;
+    return 1;
+}
+
+static int Define_find_type(Eval* eval, String name)
+{
+    int index = Eval_find(eval, DeclKind_Struct, name);
+    if ((index < 0))
+    {
+        index = Eval_find(eval, DeclKind_Enum, name);
+    }
+    if ((index < 0))
+    {
+        index = Eval_find(eval, DeclKind_Alias, name);
+    }
+    return index;
+}
+
+static int Define_find_space(Eval* eval, String name)
+{
+    Dynarr_String path = (Dynarr_String){ 0 };
+    int i = 0;
+    Dynarr_push_String((&path), name);
+    int index = Eval_find_func(eval, path);
+    while (((index < 0) && (i < eval->decls.length)))
+    {
+        Decl* decl = (&eval->decls.data[i]);
+        if (((decl->kind == DeclKind_Func) && String_eq(decl->path.data[0], name)))
+        {
+            index = i;
+        }
+        i = (i + 1);
+    }
+    return index;
+}
+
+static char* Hover_source(Doc* doc, char* file)
+{
+    if (Path_same(Path_real(doc->path), Path_real(file)))
+    {
+        return doc->text;
+    }
+    return File_read(file);
+}
+
+static String Hover_trim(String self)
+{
+    while (((self.len > 0) && ((self.data[0] == ' ') || (self.data[0] == '\t'))))
+    {
+        self.data = (self.data + 1);
+        self.len = (self.len - 1);
+    }
+    return self;
+}
+
+static void Hover_comments(char* text, int line, Buf* out)
+{
+    int start = line;
+    while (((start > 0) && String_starts(Hover_trim(Text_line(text, (start - 1))), String_from_c_string("//"))))
+    {
+        start = (start - 1);
+    }
+    while ((start < line))
+    {
+        String comment = Hover_trim(Text_line(text, start));
+        comment.data = (comment.data + 2);
+        comment.len = (comment.len - 2);
+        Buf_add_str(out, Hover_trim(comment));
+        Buf_add(out, "\n");
+        start = (start + 1);
+    }
+}
+
+static void Hover_c_code(char* text, int line, Buf* out)
+{
+    int is_define = String_starts(Hover_trim(Text_line(text, line)), String_from_c_string("#"));
+    int depth = 0;
+    for (int end = (line + 30); (line < end); (line++))
+    {
+        String next = Text_line(text, line);
+        Buf_add_str(out, next);
+        Buf_add(out, "\n");
+        if ((is_define && (!String_ends(next, "\\"))))
+        {
+            return;
+        }
+        depth += (String_has(next, '{') - String_has(next, '}'));
+        if ((((!is_define) && (depth <= 0)) && (String_has(next, ';') || String_has(next, '}'))))
+        {
+            return;
+        }
+    }
+}
+
+static void Hover_code(char* text, int line, Buf* out)
+{
+    String first = Text_line(text, line);
+    Buf_add_str(out, Hover_trim(first));
+    Buf_add(out, "\n");
+    if ((((!String_starts(first, String_from_c_string("struct"))) && (!String_starts(first, String_from_c_string("union")))) && (!String_starts(first, String_from_c_string("enum")))))
+    {
+        return;
+    }
+    for (;;)
+    {
+        line = (line + 1);
+        String next = Text_line(text, line);
+        Buf_add_str(out, next);
+        Buf_add(out, "\n");
+        if (((next.len == 0) || String_starts(next, String_from_c_string("}"))))
+        {
+            return;
+        }
+    }
+}
+
+Buf Hover_run(Doc* doc, int line, int column)
+{
+    Buf out = (Buf){ 0 };
+    Buf value = (Buf){ 0 };
+    Spot spot = (Spot){ 0 };
+    if ((!Define_spot(doc, line, column, (&spot))))
+    {
+        Buf_add((&out), "null");
+        return out;
+    }
+    char* text = Hover_source(doc, spot.file);
+    if ((text == 0))
+    {
+        Buf_add((&out), "null");
+        return out;
+    }
+    if (String_ends(String_from_c_string(spot.file), ".elc"))
+    {
+        Buf_add((&value), "```elc\n");
+        Hover_code(text, (spot.line - 1), (&value));
+        Buf_add((&value), "```\n");
+        Hover_comments(text, (spot.line - 1), (&value));
+    }
+    else
+    {
+        Buf_add((&value), "```c\n");
+        Hover_c_code(text, (spot.line - 1), (&value));
+        Buf_add((&value), "```\n");
+    }
+    Buf_add((&out), "{\"contents\":{\"kind\":\"markdown\",\"value\":");
+    Buf_add_json((&out), Buf_text(value));
+    Buf_add((&out), "}}");
+    return out;
+}
+
+static int Refs_comment(String text)
+{
+    for (int i = 0; ((i + 1) < text.len); (i++))
+    {
+        if (((text.data[i] == '/') && (text.data[(i + 1)] == '/')))
+        {
+            return i;
+        }
+    }
+    return text.len;
+}
+
+static int Refs_is_at(String text, int column, String name)
+{
+    String word = (String){ .data = (text.data + column), .len = name.len, };
+    if ((((column + name.len) > text.len) || (!String_eq(word, name))))
+    {
+        return 0;
+    }
+    return (((column == 0) || (!Text_is_word(text.data[(column - 1)]))) && (((column + name.len) == text.len) || (!Text_is_word(text.data[(column + name.len)]))));
+}
+
+static void Refs_doc(Doc* doc, String name, Spot target, Dynarr_Place* places)
+{
+    int lines = 1;
+    for (int i = 0; (doc->text[i] != 0); (i++))
+    {
+        lines += (doc->text[i] == '\n');
+    }
+    for (int line = 0; (line < lines); (line++))
+    {
+        String text = Text_line(doc->text, line);
+        int end = Refs_comment(text);
+        for (int column = 0; (column < end); (column++))
+        {
+            Spot spot = (Spot){ 0 };
+            if (((Refs_is_at(text, column, name) && Define_spot(doc, line, column, (&spot))) && Spot_same(spot, target)))
+            {
+                Place place = (Place){ .path = doc->path, .line = line, .start = column, .end = (column + name.len), };
+                Dynarr_push_Place(places, place);
+            }
+        }
+    }
+}
+
+static void Refs_push_file(Dynarr_charp* files, char* path)
+{
+    Dynarr_push_charp(files, path);
+}
+
+static void Refs_walk(Dynarr_charp* files, char* dir, int depth)
+{
+    DIR             *d = depth < 8 ? opendir(dir) : 0;
+    struct dirent   *entry;
+
+    while (d && (entry = readdir(d)))
+    {
+        char        path[4096];
+        struct stat info;
+        size_t      len = strlen(entry->d_name);
+
+        if (entry->d_name[0] == '.' || strcmp(entry->d_name, "build") == 0)
+        {
+            continue;
+        }
+
+        snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
+
+        if (stat(path, &info) != 0)
+        {
+            continue;
+        }
+
+        if (S_ISDIR(info.st_mode))
+        {
+            Refs_walk(files, path, depth + 1);
+        }
+        else if (len > 4 && strcmp(entry->d_name + len - 4, ".elc") == 0)
+        {
+            Refs_push_file(files, Path_real(path));
+        }
+    }
+
+    if (d)
+    {
+        closedir(d);
+    }
+}
+
+static Dynarr_charp Refs_files(Server* server, Doc* doc)
+{
+    Dynarr_charp files = (Dynarr_charp){ 0 };
+    char* dir = Path_dir(doc->path);
+    for (int i = 0; (i < server->roots.length); (i++))
+    {
+        Refs_walk((&files), server->roots.data[i], 0);
+    }
+    for (int i = 0; ((server->roots.length == 0) && (Path_entry(dir, ".elc", i) != 0)); (i++))
+    {
+        Dynarr_push_charp((&files), Path_real(Path_entry(dir, ".elc", i)));
+    }
+    for (int i = 0; (i < doc->unit.value.seen.length); (i++))
+    {
+        char* path = doc->unit.value.seen.data[i];
+        if (((doc->unit.value.texts.data[i] != 0) && (!Refs_has(files, path))))
+        {
+            Dynarr_push_charp((&files), path);
+        }
+    }
+    return files;
+}
+
+static int Refs_has(Dynarr_charp files, char* path)
+{
+    for (int i = 0; (i < files.length); (i++))
+    {
+        if (Path_same(files.data[i], path))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+Dynarr_Place Refs_places(Server* server, Doc* doc, int line, int column)
+{
+    Dynarr_Place places = (Dynarr_Place){ 0 };
+    Spot target = (Spot){ 0 };
+    String name = Define_name(doc, line, column);
+    if ((!Define_spot(doc, line, column, (&target))))
+    {
+        return places;
+    }
+    Refs_doc(doc, name, target, (&places));
+    if (target.is_var)
+    {
+        return places;
+    }
+    Dynarr_charp files = Refs_files(server, doc);
+    for (int i = 0; (i < files.length); (i++))
+    {
+        if (Path_same(files.data[i], Path_real(doc->path)))
+        {
+            continue;
+        }
+        Doc other = Server_file(server, files.data[i]);
+        if (((other.text == 0) || (!(strstr(other.text, CLex_cstr(name)) != 0))))
+        {
+            continue;
+        }
+        if ((other.unit.kind == MaybeKind_Nothing))
+        {
+            Unit unit = Unit_check(other.path, other.text);
+            if (unit.parsed)
+            {
+                other.unit = Maybe_just_Unit(unit);
+            }
+        }
+        if ((other.unit.kind == MaybeKind_Just))
+        {
+            Refs_doc((&other), name, target, (&places));
+        }
+    }
+    return places;
+}
+
+Buf Refs_run(Server* server, Doc* doc, int line, int column)
+{
+    Buf out = (Buf){ 0 };
+    Dynarr_Place places = Refs_places(server, doc, line, column);
+    Buf_add((&out), "[");
+    for (int i = 0; (i < places.length); (i++))
+    {
+        Place place = places.data[i];
+        if ((i > 0))
+        {
+            Buf_add((&out), ",");
+        }
+        Define_location((&out), place.path, (place.line + 1), place.start, place.end);
+    }
+    Buf_add((&out), "]");
+    return out;
+}
+
+static int Symbols_kind(Decl* decl)
+{
+    if ((decl->kind == DeclKind_Func))
+    {
+        return 12;
+    }
+    if ((decl->kind == DeclKind_Enum))
+    {
+        return 10;
+    }
+    if ((decl->kind == DeclKind_Var))
+    {
+        return 13;
+    }
+    if ((decl->kind == DeclKind_Struct))
+    {
+        return 23;
+    }
+    if ((decl->kind == DeclKind_Alias))
+    {
+        return 5;
+    }
+    if ((decl->kind == DeclKind_Macro))
+    {
+        return 14;
+    }
+    return 0;
+}
+
+static String Symbols_name(Decl* decl)
+{
+    Buf name = (Buf){ 0 };
+    int i = 0;
+    if ((decl->kind != DeclKind_Func))
+    {
+        return decl->name;
+    }
+    while ((i < decl->path.length))
+    {
+        if ((i > 0))
+        {
+            Buf_add((&name), "::");
+        }
+        Buf_add_str((&name), decl->path.data[i]);
+        i = (i + 1);
+    }
+    return Buf_text(name);
+}
+
+static void Symbols_item(Buf* out, Decl* decl, int kind)
+{
+    if ((out->len > 1))
+    {
+        Buf_add(out, ",");
+    }
+    Buf_add(out, "{\"name\":");
+    Buf_add_json(out, Symbols_name(decl));
+    Buf_add(out, ",\"kind\":");
+    Buf_add_int(out, kind);
+    Buf_add(out, ",\"location\":");
+    Define_location(out, decl->file, decl->line, 0, 0);
+    Buf_add(out, "}");
+}
+
+Buf Symbols_run(Doc* doc)
+{
+    Buf out = (Buf){ 0 };
+    int i = 0;
+    Buf_add((&out), "[");
+    while (((doc->unit.kind == MaybeKind_Just) && (i < doc->unit.value.main_len)))
+    {
+        Decl* decl = (&doc->unit.value.decls.data[i]);
+        int kind = Symbols_kind(decl);
+        if ((kind > 0))
+        {
+            Symbols_item((&out), decl, kind);
+        }
+        i = (i + 1);
+    }
+    Buf_add((&out), "]");
+    return out;
+}
+
+static int Signature_open(String before, int* active)
+{
+    int i = (before.len - 1);
+    int depth = 0;
+    active[0] = 0;
+    while ((i >= 0))
+    {
+        char c = before.data[i];
+        if (((c == ')') || (c == ']')))
+        {
+            depth = (depth + 1);
+        }
+        else if ((((c == '(') || (c == '[')) && (depth > 0)))
+        {
+            depth = (depth - 1);
+        }
+        else if ((c == '('))
+        {
+            return i;
+        }
+        else if (((c == ',') && (depth == 0)))
+        {
+            active[0] = (active[0] + 1);
+        }
+        i = (i - 1);
+    }
+    return (-1);
+}
+
+static Dynarr_String Signature_path(String callee)
+{
+    Dynarr_String path = (Dynarr_String){ 0 };
+    if (String_ends(callee, ">"))
+    {
+        while (((callee.len > 0) && (callee.data[(callee.len - 1)] != '<')))
+        {
+            callee.len = (callee.len - 1);
+        }
+        callee.len = (callee.len - 3);
+    }
+    while ((callee.len > 0))
+    {
+        String rest = Text_drop_word(callee);
+        String part = (String){ .data = (callee.data + rest.len), .len = (callee.len - rest.len), };
+        Dynarr_push_String((&path), part);
+        callee = rest;
+        if ((!String_ends(callee, "::")))
+        {
+            break;
+        }
+        callee.len = (callee.len - 2);
+    }
+    int i = 0;
+    while ((i < (path.length / 2)))
+    {
+        String part = path.data[i];
+        path.data[i] = path.data[((path.length - 1) - i)];
+        path.data[((path.length - 1) - i)] = part;
+        i = (i + 1);
+    }
+    return path;
+}
+
+static void Signature_label(Decl* decl, Buf* label, Buf* params)
+{
+    int i = 0;
+    while ((i < decl->path.length))
+    {
+        if ((i > 0))
+        {
+            Buf_add(label, "::");
+        }
+        Buf_add_str(label, decl->path.data[i]);
+        i = (i + 1);
+    }
+    i = 0;
+    while ((i < decl->generics.length))
+    {
+        if ((i == 0))
+        {
+            Buf_add(label, "<");
+        }
+        else
+        {
+            Buf_add(label, ", ");
+        }
+        Buf_add_str(label, decl->generics.data[i]);
+        i = (i + 1);
+    }
+    if ((decl->generics.length > 0))
+    {
+        Buf_add(label, ">");
+    }
+    Buf_add(label, "(");
+    i = 0;
+    while ((i < decl->fields.length))
+    {
+        if ((i > 0))
+        {
+            Buf_add(label, ", ");
+            Buf_add(params, ",");
+        }
+        Buf_add(params, "{\"label\":[");
+        Buf_add_int(params, label->len);
+        Type_add_text(decl->fields.data[i].type, label);
+        Buf_add(label, " ");
+        Buf_add_str(label, decl->fields.data[i].name);
+        Buf_add(params, ",");
+        Buf_add_int(params, label->len);
+        Buf_add(params, "]}");
+        i = (i + 1);
+    }
+    Buf_add(label, ")");
+    if ((decl->type.data != 0))
+    {
+        Buf_add(label, " -> ");
+        Type_add_text(decl->type.data[0], label);
+    }
+}
+
+Buf Signature_run(Doc* doc, int line, int column)
+{
+    Buf out = (Buf){ 0 };
+    Buf label = (Buf){ 0 };
+    Buf params = (Buf){ 0 };
+    String before = String_head(Text_line(doc->text, line), column);
+    int active = 0;
+    int open = Signature_open(before, (&active));
+    int index = (-1);
+    if (((open >= 0) && (doc->unit.kind == MaybeKind_Just)))
+    {
+        Unit unit = doc->unit.value;
+        Eval eval = Eval_new(unit.decls, 0, unit.names);
+        Dynarr_String path = Signature_path(String_head(before, open));
+        index = Eval_find_func((&eval), path);
+    }
+    if ((index < 0))
+    {
+        Buf_add((&out), "null");
+        return out;
+    }
+    Signature_label((&doc->unit.value.decls.data[index]), (&label), (&params));
+    Buf_add((&out), "{\"signatures\":[{\"label\":");
+    Buf_add_json((&out), Buf_text(label));
+    Buf_add((&out), ",\"parameters\":[");
+    Buf_add_str((&out), Buf_text(params));
+    Buf_add((&out), "]}],\"activeSignature\":0,\"activeParameter\":");
+    Buf_add_int((&out), active);
+    Buf_add((&out), "}");
+    return out;
+}
+
+static void Rename_range(Buf* out, int line, int start, int end)
+{
+    Buf_add(out, "\"range\":{\"start\":{\"line\":");
+    Buf_add_int(out, line);
+    Buf_add(out, ",\"character\":");
+    Buf_add_int(out, start);
+    Buf_add(out, "},\"end\":{\"line\":");
+    Buf_add_int(out, line);
+    Buf_add(out, ",\"character\":");
+    Buf_add_int(out, end);
+    Buf_add(out, "}}");
+}
+
+static void Rename_file(Buf* out, Dynarr_Place places, char* path, String name)
+{
+    Buf uri = (Buf){ 0 };
+    int first = 1;
+    Buf_add((&uri), "file://");
+    Buf_add((&uri), Path_real(path));
+    Buf_add_json(out, Buf_text(uri));
+    Buf_add(out, ":[");
+    for (int i = 0; (i < places.length); (i++))
+    {
+        if ((!Path_same(places.data[i].path, path)))
+        {
+            continue;
+        }
+        if ((!first))
+        {
+            Buf_add(out, ",");
+        }
+        first = 0;
+        Buf_add(out, "{");
+        Rename_range(out, places.data[i].line, places.data[i].start, places.data[i].end);
+        Buf_add(out, ",\"newText\":");
+        Buf_add_json(out, name);
+        Buf_add(out, "}");
+    }
+    Buf_add(out, "]");
+}
+
+Buf Rename_run(Server* server, Doc* doc, int line, int column, String name)
+{
+    Buf out = (Buf){ 0 };
+    Spot target = (Spot){ 0 };
+    Dynarr_charp paths = (Dynarr_charp){ 0 };
+    if (((!Define_spot(doc, line, column, (&target))) || (!String_ends(String_from_c_string(target.file), ".elc"))))
+    {
+        Buf_add((&out), "null");
+        return out;
+    }
+    Dynarr_Place places = Refs_places(server, doc, line, column);
+    Buf_add((&out), "{\"changes\":{");
+    for (int i = 0; (i < places.length); (i++))
+    {
+        if (Refs_has(paths, places.data[i].path))
+        {
+            continue;
+        }
+        if ((paths.length > 0))
+        {
+            Buf_add((&out), ",");
+        }
+        Dynarr_push_charp((&paths), places.data[i].path);
+        Rename_file((&out), places, places.data[i].path, name);
+    }
+    Buf_add((&out), "}}");
+    return out;
+}
+
+static int Semantic_is_keyword(String name)
+{
+    return (((((((((((((((((((String_is(name, "if") || String_is(name, "while")) || String_is(name, "for")) || String_is(name, "switch")) || String_is(name, "return")) || String_is(name, "func")) || String_is(name, "struct")) || String_is(name, "union")) || String_is(name, "enum")) || String_is(name, "typedef")) || String_is(name, "static")) || String_is(name, "inline")) || String_is(name, "case")) || String_is(name, "default")) || String_is(name, "else")) || String_is(name, "break")) || String_is(name, "continue")) || String_is(name, "true")) || String_is(name, "false")) || String_is(name, "sizeof"));
+}
+
+static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next)
+{
+    String name = tok.text;
+    if (Semantic_is_keyword(name))
+    {
+        return (-1);
+    }
+    if ((String_is(prev.text, "struct") || String_is(prev.text, "union")))
+    {
+        return 1;
+    }
+    if (String_is(prev.text, "."))
+    {
+        return 6;
+    }
+    if (String_is(next.text, "::"))
+    {
+        return (((Eval_find(eval, DeclKind_Struct, name) >= 0) || (Eval_find(eval, DeclKind_Enum, name) >= 0)) ? 1 : 0);
+    }
+    if (String_is(prev.text, "::"))
+    {
+        return (Eval_is_enum_member(eval, before.text, name) ? 2 : 3);
+    }
+    if ((Eval_find(eval, DeclKind_Macro, name) >= 0))
+    {
+        return 4;
+    }
+    if (String_is(next.text, "("))
+    {
+        return 3;
+    }
+    if ((((((Eval_find(eval, DeclKind_Struct, name) >= 0) || (Eval_find(eval, DeclKind_Enum, name) >= 0)) || (Eval_find(eval, DeclKind_Alias, name) >= 0)) || is_number(name)) || String_is(name, "void")))
+    {
+        return 1;
+    }
+    if ((Eval_find(eval, DeclKind_Var, name) >= 0))
+    {
+        return 5;
+    }
+    return (-1);
+}
+
+static int Semantic_column(char* text, char* at)
+{
+    const char *start = at;
+
+    while (start > text && start[-1] != '\n')
+    {
+        start--;
+    }
+
+    return (int)(at - start);
+}
+
+Buf Semantic_run(Doc* doc)
+{
+    Buf out = (Buf){ 0 };
+    Buf_add((&out), "{\"data\":[");
+    if ((doc->unit.kind == MaybeKind_Nothing))
+    {
+        Buf_add((&out), "]}");
+        return out;
+    }
+    Eval eval = Eval_new(doc->unit.value.decls, 0, doc->unit.value.names);
+    Lexer lexer = Lexer_new(doc->text);
+    Token before = (Token){ 0 };
+    Token prev = (Token){ 0 };
+    Token tok = Lexer_next((&lexer));
+    int last_line = 0;
+    int last_column = 0;
+    int count = 0;
+    int directive = 0;
+    while ((tok.kind != TokenKind_End))
+    {
+        Token next = Lexer_next((&lexer));
+        int kind = (-1);
+        if ((((tok.kind == TokenKind_Symbol) && String_is(tok.text, "#")) && (prev.line != tok.line)))
+        {
+            directive = tok.line;
+        }
+        if (((tok.kind == TokenKind_Ident) && (tok.line != directive)))
+        {
+            kind = Semantic_kind((&eval), before, prev, tok, next);
+        }
+        if ((kind >= 0))
+        {
+            int line = (tok.line - 1);
+            int column = Semantic_column(doc->text, tok.text.data);
+            if (((count++) > 0))
+            {
+                Buf_add((&out), ",");
+            }
+            Buf_add_int((&out), (line - last_line));
+            Buf_add((&out), ",");
+            Buf_add_int((&out), ((line == last_line) ? (column - last_column) : column));
+            Buf_add((&out), ",");
+            Buf_add_int((&out), tok.text.len);
+            Buf_add((&out), ",");
+            Buf_add_int((&out), kind);
+            Buf_add((&out), ",0");
+            last_line = line;
+            last_column = column;
+        }
+        before = prev;
+        prev = tok;
+        tok = next;
+    }
+    Buf_add((&out), "]}");
+    return out;
+}
+
+static void Server_respond(String id, char* result)
+{
+    Buf out = (Buf){ 0 };
+    Buf_add((&out), "{\"jsonrpc\":\"2.0\",\"id\":");
+    Buf_add_str((&out), id);
+    Buf_add((&out), ",\"result\":");
+    Buf_add((&out), result);
+    Buf_add((&out), "}");
+    Io_send((&out));
+}
+
+static void Server_roots(Server* self, char* body)
+{
+    Maybe_String folders = Json_get(body, "workspaceFolders");
+    if (((folders.kind == MaybeKind_Just) && String_starts(folders.value, String_from_c_string("["))))
+    {
+        char* at = CLex_cstr(folders.value);
+        int len = 0;
+        for (char* uri = Json_find(at, "uri", (&len)); (uri != 0); uri = Json_find((uri + len), "uri", (&len)))
+        {
+            String raw = (String){ .data = uri, .len = len, };
+            Dynarr_push_charp((&self->roots), Path_from_uri(Json_text(raw)));
+        }
+    }
+    Maybe_String root = Json_get(body, "rootUri");
+    if ((((self->roots.length == 0) && (root.kind == MaybeKind_Just)) && String_starts(root.value, String_from_c_string("\""))))
+    {
+        Dynarr_push_charp((&self->roots), Path_from_uri(Json_text(root.value)));
+    }
+}
+
+void Server_handle(Server* self, char* body)
+{
+    Maybe_String method = Json_get(body, "method");
+    Maybe_String id = Json_get(body, "id");
+    if ((method.kind == MaybeKind_Nothing))
+    {
+        return;
+    }
+    if (String_is(method.value, "\"initialize\""))
+    {
+        Buf result = (Buf){ 0 };
+        Server_roots(self, body);
+        Buf_add((&result), "{\"capabilities\":{\"textDocumentSync\":1,\"definitionProvider\":true,");
+        Buf_add((&result), "\"hoverProvider\":true,\"referencesProvider\":true,\"documentSymbolProvider\":true,");
+        Buf_add((&result), "\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]},");
+        Buf_add((&result), "\"renameProvider\":true,");
+        Buf_add((&result), "\"semanticTokensProvider\":{\"full\":true,\"legend\":{\"tokenModifiers\":[],");
+        Buf_add((&result), "\"tokenTypes\":[\"namespace\",\"type\",\"enumMember\",\"function\",\"macro\",\"variable\",\"property\"]}},");
+        Buf_add((&result), "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}}");
+        Server_respond(id.value, result.data);
+    }
+    else if ((String_is(method.value, "\"textDocument/didOpen\"") || String_is(method.value, "\"textDocument/didChange\"")))
+    {
+        Server_changed(self, body);
+    }
+    else if (String_is(method.value, "\"textDocument/definition\""))
+    {
+        Server_define(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/completion\""))
+    {
+        Server_complete(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/hover\""))
+    {
+        Server_hover(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/references\""))
+    {
+        Server_refs(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/documentSymbol\""))
+    {
+        Server_symbols(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/signatureHelp\""))
+    {
+        Server_signature(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/rename\""))
+    {
+        Server_rename(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"textDocument/semanticTokens/full\""))
+    {
+        Server_semantic(self, body, id.value);
+    }
+    else if (String_is(method.value, "\"shutdown\""))
+    {
+        Server_respond(id.value, "null");
+    }
+    else if (String_is(method.value, "\"exit\""))
+    {
+        {
+            exit(0);
+        }
+    }
+    else if ((id.kind == MaybeKind_Just))
+    {
+        Server_respond(id.value, "null");
+    }
+}
+
+static void Server_changed(Server* self, char* body)
+{
+    Maybe_String uri = Json_get(body, "uri");
+    Maybe_String text = Json_get(body, "text");
+    if (((uri.kind == MaybeKind_Nothing) || (text.kind == MaybeKind_Nothing)))
+    {
+        return;
+    }
+    Doc* doc = Server_doc(self, uri.value);
+    doc->text = Json_text(text.value);
+    Unit unit = Unit_check(doc->path, doc->text);
+    if (unit.parsed)
+    {
+        doc->unit = Maybe_just_Unit(unit);
+    }
+    Publish_diags(doc, unit.diags);
+}
+
+static Doc* Server_at(Server* self, char* body, int* line, int* column)
+{
+    Maybe_String uri = Json_get(body, "uri");
+    Maybe_String at_line = Json_get(body, "line");
+    Maybe_String at_column = Json_get(body, "character");
+    if ((((uri.kind == MaybeKind_Nothing) || (at_line.kind == MaybeKind_Nothing)) || (at_column.kind == MaybeKind_Nothing)))
+    {
+        return 0;
+    }
+    line[0] = Text_int(at_line.value);
+    column[0] = Text_int(at_column.value);
+    return Server_doc(self, uri.value);
+}
+
+static void Server_complete(Server* self, char* body, String id)
+{
+    int line = 0;
+    int column = 0;
+    Doc* doc = Server_at(self, body, (&line), (&column));
+    if ((doc == 0))
+    {
+        Server_respond(id, "[]");
+        return;
+    }
+    Server_respond(id, Complete_run(doc, line, column).data);
+}
+
+static void Server_define(Server* self, char* body, String id)
+{
+    int line = 0;
+    int column = 0;
+    Doc* doc = Server_at(self, body, (&line), (&column));
+    if ((doc == 0))
+    {
+        Server_respond(id, "null");
+        return;
+    }
+    Server_respond(id, Define_run(doc, line, column).data);
+}
+
+static void Server_hover(Server* self, char* body, String id)
+{
+    int line = 0;
+    int column = 0;
+    Doc* doc = Server_at(self, body, (&line), (&column));
+    if ((doc == 0))
+    {
+        Server_respond(id, "null");
+        return;
+    }
+    Server_respond(id, Hover_run(doc, line, column).data);
+}
+
+static void Server_refs(Server* self, char* body, String id)
+{
+    int line = 0;
+    int column = 0;
+    Doc* doc = Server_at(self, body, (&line), (&column));
+    if ((doc == 0))
+    {
+        Server_respond(id, "[]");
+        return;
+    }
+    Server_respond(id, Refs_run(self, doc, line, column).data);
+}
+
+static void Server_signature(Server* self, char* body, String id)
+{
+    int line = 0;
+    int column = 0;
+    Doc* doc = Server_at(self, body, (&line), (&column));
+    if ((doc == 0))
+    {
+        Server_respond(id, "null");
+        return;
+    }
+    Server_respond(id, Signature_run(doc, line, column).data);
+}
+
+static void Server_symbols(Server* self, char* body, String id)
+{
+    Maybe_String uri = Json_get(body, "uri");
+    if ((uri.kind == MaybeKind_Nothing))
+    {
+        Server_respond(id, "[]");
+        return;
+    }
+    Server_respond(id, Symbols_run(Server_doc(self, uri.value)).data);
+}
+
+static void Server_rename(Server* self, char* body, String id)
+{
+    int line = 0;
+    int column = 0;
+    Doc* doc = Server_at(self, body, (&line), (&column));
+    Maybe_String name = Json_get(body, "newName");
+    if (((doc == 0) || (name.kind == MaybeKind_Nothing)))
+    {
+        Server_respond(id, "null");
+        return;
+    }
+    Server_respond(id, Rename_run(self, doc, line, column, String_from_c_string(Json_text(name.value))).data);
+}
+
+static void Server_semantic(Server* self, char* body, String id)
+{
+    Maybe_String uri = Json_get(body, "uri");
+    if ((uri.kind == MaybeKind_Nothing))
+    {
+        Server_respond(id, "null");
+        return;
+    }
+    Server_respond(id, Semantic_run(Server_doc(self, uri.value)).data);
+}
+
+static Maybe_String Maybe_nothing_String(void)
+{
+    return (Maybe_String){ .kind = MaybeKind_Nothing, };
+}
+
+static Maybe_String Maybe_just_String(String value)
+{
+    return (Maybe_String){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static Maybe_Unit Maybe_nothing_Unit(void)
+{
+    return (Maybe_Unit){ .kind = MaybeKind_Nothing, };
+}
+
+static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Doc) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static Maybe_Type Maybe_nothing_Type(void)
+{
+    return (Maybe_Type){ .kind = MaybeKind_Nothing, };
+}
+
+static int has_name(Dynarr_String names, String name)
+{
+    for (int i = 0; (i < names.length); (i++))
+    {
+        if (String_eq(names.data[i], name))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void Dynarr_push_String(Dynarr_String* self, String value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(String) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static char* Unit_lib(char* path)
+{
+    char* env = (getenv("ELCL_PATH"));
+    Buf lib = (Buf){ 0 };
+    if ((env != 0))
+    {
+        return env;
+    }
+    Buf_add((&lib), Path_dir(path));
+    Buf_add((&lib), "/../elc_library");
+    return lib.data;
+}
+
+static void Dynarr_push_Place(Dynarr_Place* self, Place value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Place) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static void Dynarr_push_charp(Dynarr_charp* self, char* value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(char*) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static Maybe_Unit Maybe_just_Unit(Unit value)
+{
+    return (Maybe_Unit){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static int is_number(String name)
+{
+    static const char   *words[] = { "int", "char", "long", "short", "float", "double", "unsigned", "signed" };
+    int                 i = 0;
+
+    if (name.len == 0)
+    {
+        return 0;
+    }
+
+    while (i < name.len)
+    {
+        int start = i;
+        int known = 0;
+
+        while (i < name.len && !isspace((unsigned char)name.data[i]))
+        {
+            i++;
+        }
+
+        for (int k = 0; k < 8; k++)
+        {
+            if (strlen(words[k]) == (size_t)(i - start) && strncmp(words[k], name.data + start, i - start) == 0)
+            {
+                known = 1;
+            }
+        }
+
+        if (!known)
+        {
+            return 0;
+        }
+
+        while (i < name.len && isspace((unsigned char)name.data[i]))
+        {
+            i++;
+        }
+    }
+
+    return 1;
+}
+

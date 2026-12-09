@@ -1,3 +1,5 @@
-elcc
-elcs
-build/units/
+build/elcc
+build/elcs
+build/boot
+build/units/elcc/elcc
+build/units/elcs/elcs

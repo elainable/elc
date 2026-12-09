@@ -1,0 +1,205 @@
+#ifndef ELC_ELCS_H
+#define ELC_ELCS_H
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include "elcl_string.h"
+#include "elcl_mem.h"
+#include "elcl_maybe.h"
+#include "elcl_buf.h"
+#include "elcl_file.h"
+#include "elcl_path.h"
+#include "elcl_dynarr.h"
+#include "elcc_unit.h"
+
+typedef struct Server Server;
+#ifndef ELC_TYPEDEF_Dynarr_Doc
+#define ELC_TYPEDEF_Dynarr_Doc
+typedef struct Dynarr_Doc Dynarr_Doc;
+#endif
+typedef struct Doc Doc;
+#ifndef ELC_TYPEDEF_Dynarr_charp
+#define ELC_TYPEDEF_Dynarr_charp
+typedef struct Dynarr_charp Dynarr_charp;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_String
+#define ELC_TYPEDEF_Maybe_String
+typedef struct Maybe_String Maybe_String;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Diag
+#define ELC_TYPEDEF_Dynarr_Diag
+typedef struct Dynarr_Diag Dynarr_Diag;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_Unit
+#define ELC_TYPEDEF_Maybe_Unit
+typedef struct Maybe_Unit Maybe_Unit;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_Type
+#define ELC_TYPEDEF_Maybe_Type
+typedef struct Maybe_Type Maybe_Type;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
+#endif
+typedef struct Spot Spot;
+typedef struct Place Place;
+#ifndef ELC_TYPEDEF_Dynarr_Place
+#define ELC_TYPEDEF_Dynarr_Place
+typedef struct Dynarr_Place Dynarr_Place;
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Doc
+#define ELC_STRUCT_Dynarr_Doc
+struct Dynarr_Doc
+{
+    Doc* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_charp
+#define ELC_STRUCT_Dynarr_charp
+struct Dynarr_charp
+{
+    char** data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Server
+{
+    Dynarr_Doc docs;
+    Dynarr_charp roots;
+};
+
+#ifndef ELC_STRUCT_Maybe_String
+#define ELC_STRUCT_Maybe_String
+struct Maybe_String
+{
+    MaybeKind kind;
+    String value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Diag
+#define ELC_STRUCT_Dynarr_Diag
+struct Dynarr_Diag
+{
+    Diag* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_Unit
+#define ELC_STRUCT_Maybe_Unit
+struct Maybe_Unit
+{
+    MaybeKind kind;
+    Unit value;
+};
+#endif
+
+struct Doc
+{
+    String uri;
+    char* path;
+    char* text;
+    Maybe_Unit unit;
+};
+
+#ifndef ELC_STRUCT_Maybe_Type
+#define ELC_STRUCT_Maybe_Type
+struct Maybe_Type
+{
+    MaybeKind kind;
+    Type value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_String
+#define ELC_STRUCT_Dynarr_String
+struct Dynarr_String
+{
+    String* data;
+    int length;
+    int capacity;
+};
+#endif
+
+struct Spot
+{
+    char* file;
+    int line;
+    int is_var;
+};
+
+struct Place
+{
+    char* path;
+    int line;
+    int start;
+    int end;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Place
+#define ELC_STRUCT_Dynarr_Place
+struct Dynarr_Place
+{
+    Place* data;
+    int length;
+    int capacity;
+};
+#endif
+
+int main(void);
+char* Io_read(void);
+void Io_send(Buf* body);
+Maybe_String Json_get(char* json, char* key);
+char* Json_text(String raw);
+void Publish_diags(Doc* doc, Dynarr_Diag diags);
+String Text_line(char* text, int line);
+int Text_int(String raw);
+int Text_is_word(char c);
+String Text_drop_word(String self);
+int Text_word_start(String self, int column);
+int Text_word_end(String self, int column);
+String Text_chain(String self);
+String Text_part(String self, int index);
+Doc* Server_doc(Server* self, String uri);
+Doc Server_file(Server* self, char* path);
+Eval Look_eval(Doc* doc, int line);
+int Look_var(Eval* eval, String name);
+Maybe_Type Look_chain(Eval* eval, String chain);
+Decl* Look_struct_of(Eval* eval, String chain);
+Buf Complete_run(Doc* doc, int line, int column);
+void Complete_files(Doc* doc, char* prefix, Buf* out);
+void Complete_headers(Doc* doc, char* prefix, Buf* out);
+char* Complete_lib_name(char* file);
+void Complete_libs(Doc* doc, char* open, char* close, Buf* out);
+void Complete_decls(Buf* out);
+int Spot_same(Spot self, Spot other);
+void Define_location(Buf* out, char* path, int line, int start, int end);
+String Define_name(Doc* doc, int line, int column);
+int Define_spot(Doc* doc, int line, int column, Spot* spot);
+Buf Define_run(Doc* doc, int line, int column);
+int Define_member(Eval* eval, String chain, String name, Spot* spot);
+int Define_scoped(Eval* eval, String scope, String name, Spot* spot);
+int Define_word(Eval* eval, Doc* doc, String name, Spot* spot);
+Buf Hover_run(Doc* doc, int line, int column);
+Dynarr_Place Refs_places(Server* server, Doc* doc, int line, int column);
+Buf Refs_run(Server* server, Doc* doc, int line, int column);
+Buf Symbols_run(Doc* doc);
+Buf Signature_run(Doc* doc, int line, int column);
+Buf Rename_run(Server* server, Doc* doc, int line, int column, String name);
+Buf Semantic_run(Doc* doc);
+void Server_handle(Server* self, char* body);
+
+#endif
