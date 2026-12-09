@@ -1,5 +1,6 @@
 #include "elcc_transpiler.h"
 
+static void Transpiler_func_typedef(Transpiler* self, Type type);
 static int Transpiler_is_outside(Transpiler* self, Type type);
 static void Transpiler_open_guard(Buf* out, Type type, char* kind, String name);
 static void Transpiler_close_guard(Buf* out, Type type);
@@ -75,6 +76,10 @@ String Transpiler_run(Transpiler* self)
 
 void Type_mangle(Type self, Buf* out)
 {
+    if (self.is_const)
+    {
+        Buf_add(out, "const_");
+    }
     for (int i = 0; (i < self.name.len); (i++))
     {
         if ((((self.name.data[i] == ' ') || (self.name.data[i] == '\n')) || (self.name.data[i] == '\t')))
@@ -132,6 +137,10 @@ void Transpiler_ctype(Transpiler* self, Type type)
     Type base = type;
     int index = Eval_find((&self->eval), DeclKind_Struct, type.name);
     base.is_ptr = 0;
+    if (Type_is_func(base))
+    {
+        Transpiler_func_typedef(self, base);
+    }
     if (((index >= 0) && (type.is_ptr > 0)))
     {
         Transpiler_declare(self, base);
@@ -139,6 +148,11 @@ void Transpiler_ctype(Transpiler* self, Type type)
     else if ((index >= 0))
     {
         Transpiler_ensure(self, base);
+    }
+    if (type.is_const)
+    {
+        Buf_add(self->out, "const ");
+        base.is_const = 0;
     }
     if ((base.args.length > 0))
     {
@@ -152,6 +166,42 @@ void Transpiler_ctype(Transpiler* self, Type type)
     {
         Buf_add(self->out, "*");
     }
+}
+
+static void Transpiler_func_typedef(Transpiler* self, Type type)
+{
+    Buf name = (Buf){ 0 };
+    Buf def = (Buf){ 0 };
+    Buf* out = self->out;
+    Type_mangle(type, (&name));
+    if (has_name(self->typedefs, Buf_text(name)))
+    {
+        return;
+    }
+    Dynarr_push_String((&self->typedefs), Buf_text(name));
+    self->out = (&def);
+    Buf_add((&def), "typedef ");
+    Transpiler_ctype(self, type.args.data[0]);
+    Buf_add((&def), " (*");
+    Buf_add_str((&def), Buf_text(name));
+    Buf_add((&def), ")(");
+    if ((type.args.length == 1))
+    {
+        Buf_add((&def), "void");
+    }
+    for (int i = 1; (i < type.args.length); (i++))
+    {
+        if ((i > 1))
+        {
+            Buf_add((&def), ", ");
+        }
+        Transpiler_ctype(self, type.args.data[i]);
+    }
+    Buf_add((&def), ");\n");
+    self->out = out;
+    Transpiler_open_guard((&self->types), type, "TYPEDEF", Buf_text(name));
+    Buf_add_str((&self->types), Buf_text(def));
+    Transpiler_close_guard((&self->types), type);
 }
 
 void Transpiler_type(Transpiler* self, Type type)
@@ -253,10 +303,12 @@ void Transpiler_ensure(Transpiler* self, Type type)
     {
         Field field = decl->fields.data[i];
         Maybe_Type field_type = Type_subst(field.type, decl->generics, type.args);
+        field_type.value.is_ptr -= field.sizes.length;
         Buf_add((&body), "    ");
         Transpiler_ctype(self, field_type.value);
         Buf_add((&body), " ");
         Buf_add_str((&body), field.name);
+        Transpiler_sizes(self, field.sizes);
         Buf_add((&body), ";\n");
     }
     Buf_add((&body), "};\n");
@@ -539,11 +591,28 @@ void Transpiler_block(Transpiler* self, Expr* expr)
     self->eval.vars.length = vars_len;
 }
 
+void Transpiler_declarator(Transpiler* self, Type type, String name, Dynarr_Expr sizes)
+{
+    type.is_ptr -= sizes.length;
+    Transpiler_type(self, type);
+    Buf_add(self->out, " ");
+    Buf_add_str(self->out, name);
+    Transpiler_sizes(self, sizes);
+}
+
+void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes)
+{
+    for (int i = 0; (i < sizes.length); (i++))
+    {
+        Buf_add(self->out, "[");
+        Transpiler_expr(self, (&sizes.data[i]));
+        Buf_add(self->out, "]");
+    }
+}
+
 static void Transpiler_var(Transpiler* self, Decl* decl)
 {
-    Transpiler_type(self, decl->type.data[0]);
-    Buf_add(self->out, " ");
-    Buf_add_str(self->out, decl->name);
+    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
     if ((decl->body.data != 0))
     {
         Buf_add(self->out, " = ");
@@ -656,6 +725,15 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Buf_add(self->out, ")");
         Transpiler_expr(self, expr->lhs.data);
         Buf_add(self->out, ")");
+        break;
+        case ExprKind_ArrayLit:
+        Buf_add(self->out, "{ ");
+        for (int i = 0; (i < expr->args.length); (i++))
+        {
+            Transpiler_expr(self, (&expr->args.data[i]));
+            Buf_add(self->out, ", ");
+        }
+        Buf_add(self->out, "}");
         break;
         case ExprKind_Sizeof:
         Buf_add(self->out, "sizeof(");
@@ -868,9 +946,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    Transpiler_type(self, decl->type.data[0]);
-    Buf_add(self->out, " ");
-    Buf_add_str(self->out, decl->name);
+    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
     if ((decl->body.data != 0))
     {
         Buf_add(self->out, " = ");
@@ -881,9 +957,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         self->out = (&self->protos);
         Buf_add(self->out, "extern ");
-        Transpiler_type(self, decl->type.data[0]);
-        Buf_add(self->out, " ");
-        Buf_add_str(self->out, decl->name);
+        Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
         Buf_add(self->out, ";\n");
     }
 }

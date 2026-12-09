@@ -69,6 +69,12 @@ func Type::same(Type self, Type other) -> int
         return 1;
     }
 
+    // const char* and char* are not the same; check lets a char* go where a const char* is
+    if (self.is_ptr > 0 && other.is_ptr > 0 && self.is_const != other.is_const)
+    {
+        return 0;
+    }
+
     // void* goes with any pointer, like in C
     if ((Type::is_void_ptr(self) && other.is_ptr > 0) || (Type::is_void_ptr(other) && self.is_ptr > 0))
     {
@@ -93,8 +99,44 @@ func Type::same(Type self, Type other) -> int
 }
 
 // Ptr<Type>* as text
+// a func pointer type: func(int, int) -> int, kept in args as int, int, int
+func Type::is_func(Type self) -> int
+{
+    return String::is(self.name, "func") && self.args.length > 0;
+}
+
 func Type::add_text(Type self, Buf* out)
 {
+    if (self.is_const)
+    {
+        Buf::add(out, "const ");
+    }
+
+    if (Type::is_func(self))
+    {
+        Buf::add(out, "func(");
+
+        for (int i = 1; i < self.args.length; i++)
+        {
+            if (i > 1)
+            {
+                Buf::add(out, ", ");
+            }
+
+            Type::add_text(self.args.data[i], out);
+        }
+
+        Buf::add(out, ") -> ");
+        Type::add_text(self.args.data[0], out);
+
+        for (int i = 0; i < self.is_ptr; i++)
+        {
+            Buf::add(out, "*");
+        }
+
+        return;
+    }
+
     Buf::add_str(out, self.name);
 
     if (self.args.length > 0)

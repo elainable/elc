@@ -32,21 +32,21 @@ typedef enum
     TokenKind_Symbol,
 } TokenKind;
 
-#ifndef ELC_TYPEDEF_Dynarr_String
-#define ELC_TYPEDEF_Dynarr_String
-typedef struct Dynarr_String Dynarr_String;
-#endif
 #ifndef ELC_TYPEDEF_Dynarr_Type
 #define ELC_TYPEDEF_Dynarr_Type
 typedef struct Dynarr_Type Dynarr_Type;
 #endif
-#ifndef ELC_TYPEDEF_Ptr_Expr
-#define ELC_TYPEDEF_Ptr_Expr
-typedef struct Ptr_Expr Ptr_Expr;
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Expr
 #define ELC_TYPEDEF_Dynarr_Expr
 typedef struct Dynarr_Expr Dynarr_Expr;
+#endif
+#ifndef ELC_TYPEDEF_Ptr_Expr
+#define ELC_TYPEDEF_Ptr_Expr
+typedef struct Ptr_Expr Ptr_Expr;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_FieldInit
 #define ELC_TYPEDEF_Dynarr_FieldInit
@@ -123,6 +123,16 @@ struct Parser
     Dynarr_Decl inner;
 };
 
+#ifndef ELC_STRUCT_Dynarr_Type
+#define ELC_STRUCT_Dynarr_Type
+struct Dynarr_Type
+{
+    Type* data;
+    int length;
+    int capacity;
+};
+#endif
+
 #ifndef ELC_STRUCT_Ptr_Expr
 #define ELC_STRUCT_Ptr_Expr
 struct Ptr_Expr
@@ -160,16 +170,6 @@ struct Ptr_Decl
 struct Dynarr_String
 {
     String* data;
-    int length;
-    int capacity;
-};
-#endif
-
-#ifndef ELC_STRUCT_Dynarr_Type
-#define ELC_STRUCT_Dynarr_Type
-struct Dynarr_Type
-{
-    Type* data;
     int length;
     int capacity;
 };
@@ -247,6 +247,7 @@ Expr Parser_expr(Parser* self);
 Expr Parser_inline_c(Parser* self);
 Stat Parser_stat(Parser* self);
 Expr Parser_block(Parser* self);
+void Parser_sizes(Parser* self, Dynarr_Expr* sizes, Type* type);
 Decl Parser_decl(Parser* self);
 
 #endif

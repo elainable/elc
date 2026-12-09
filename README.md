@@ -86,6 +86,12 @@ func main() -> int
 - Pointers: `&x`, `*p`, `p[i]`, `p + n`, `n + p`, `p - n`, `p - q` (a `long`); `.` also reads
   through pointers.
 - Globals at the top level: `int count = 0;`, `static int hidden;`.
+- `const` as in C: `const char* s`, `const int LIMIT = 3;`; a `char*` goes where a `const char*`
+  is, not the other way, and a const value cannot be changed.
+- Func pointers: `func(int, int) -> int op = add;`, `typedef func(Event*) Handler;`, a field
+  `func(Button*) click;`, called as `op(1, 2)` and `b.click(&b)`; their args are checked.
+- Arrays as in C: `int counts[16];`, `char name[32];` in a struct, `int grid[2][3];`,
+  `int primes[] = { 2, 3, 5 };`; an array is read as a pointer to its first value.
 
 ## C headers
 

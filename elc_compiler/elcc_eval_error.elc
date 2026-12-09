@@ -32,7 +32,7 @@ func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
 // a type elc knows: built in, a struct or an enum
 static func Eval::is_known(Eval* self, Type type) -> int
 {
-    return is_number(type.name) || String::is(type.name, "void")
+    return is_number(type.name) || String::is(type.name, "void") || Type::is_func(type)
         || Eval::find(self, DeclKind::Struct, type.name) >= 0
         || Eval::find(self, DeclKind::Enum, type.name) >= 0;
 }
@@ -52,6 +52,12 @@ func Eval::check(Eval* self, int line, String span, Maybe<Type> want, Maybe<Type
     if (self.has_c && (!Eval::is_known(self, want.value) || !Eval::is_known(self, got.value)))
     {
         return;
+    }
+
+    // a char* can go where a const char* is, not the other way
+    if (want.value.is_ptr > 0 && got.value.is_ptr > 0 && want.value.is_const && !got.value.is_const)
+    {
+        want.value.is_const = 0;
     }
 
     if (!Type::same(want.value, got.value))

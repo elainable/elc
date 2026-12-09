@@ -22,6 +22,7 @@ static func Eval::open_alias(Eval* self, Type type, int c_too) -> Type
         }
 
         target.value.is_ptr += type.is_ptr;
+        target.value.is_const = target.value.is_const || type.is_const;
         type = target.value;
         index = Eval::find(self, DeclKind::Alias, type.name);
         depth++;

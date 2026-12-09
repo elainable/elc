@@ -24,6 +24,11 @@ func Transpiler::ctype(Transpiler* self, Type type)
 
     base.is_ptr = 0;
 
+    if (Type::is_func(base))
+    {
+        Transpiler::func_typedef(self, base);
+    }
+
     // a pointer only needs the typedef; a value needs the whole struct first
     if (index >= 0 && type.is_ptr > 0)
     {
@@ -32,6 +37,12 @@ func Transpiler::ctype(Transpiler* self, Type type)
     else if (index >= 0)
     {
         Transpiler::ensure(self, base);
+    }
+
+    if (type.is_const)
+    {
+        Buf::add(self.out, "const ");
+        base.is_const = 0;
     }
 
     // a generic struct has its own name, the rest are written as they are
@@ -48,6 +59,50 @@ func Transpiler::ctype(Transpiler* self, Type type)
     {
         Buf::add(self.out, "*");
     }
+}
+
+// typedef int (*func_int_int_int)(int, int); once for each func pointer type
+static func Transpiler::func_typedef(Transpiler* self, Type type)
+{
+    Buf     name = Buf {};
+    Buf     def = Buf {};
+    Buf*    out = self.out;
+
+    Type::mangle(type, &name);
+
+    if (has_name(self.typedefs, Buf::text(name)))
+    {
+        return;
+    }
+
+    Dynarr::push::<String>(&self.typedefs, Buf::text(name));
+    self.out = &def;
+    Buf::add(&def, "typedef ");
+    Transpiler::ctype(self, type.args.data[0]);
+    Buf::add(&def, " (*");
+    Buf::add_str(&def, Buf::text(name));
+    Buf::add(&def, ")(");
+
+    if (type.args.length == 1)
+    {
+        Buf::add(&def, "void");
+    }
+
+    for (int i = 1; i < type.args.length; i++)
+    {
+        if (i > 1)
+        {
+            Buf::add(&def, ", ");
+        }
+
+        Transpiler::ctype(self, type.args.data[i]);
+    }
+
+    Buf::add(&def, ");\n");
+    self.out = out;
+    Transpiler::open_guard(&self.types, type, "TYPEDEF", Buf::text(name));
+    Buf::add_str(&self.types, Buf::text(def));
+    Transpiler::close_guard(&self.types, type);
 }
 
 // a type written in the current func: its generics are filled in

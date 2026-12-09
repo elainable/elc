@@ -52,7 +52,12 @@ func CReader::type(CReader* self, int start, int end) -> Type
     {
         String word = CReader::text(self, i);
 
-        if (CReader::is(self, i, "*") || CReader::is(self, i, "["))
+        // const char *: the char is const; char *const is a const pointer, left out
+        if (String::is(word, "const") || String::is(word, "__const"))
+        {
+            type.is_const = type.is_const || type.is_ptr == 0;
+        }
+        else if (CReader::is(self, i, "*") || CReader::is(self, i, "["))
         {
             type.is_ptr++;
             i = CReader::closing(self, i);
@@ -100,7 +105,7 @@ func CReader::name_at(CReader* self, int start, int end) -> int
 
     for (int i = start; i < end && !CReader::is(self, i, "["); i++)
     {
-        if (CReader::is_ident(self, i))
+        if (CReader::is_ident(self, i) && !CReader::is(self, i, "const") && !CReader::is(self, i, "__const"))
         {
             name = i;
         }

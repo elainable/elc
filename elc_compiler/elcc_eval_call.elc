@@ -30,16 +30,46 @@ static func Eval::macro_call(Eval* self, Expr* expr, Decl* macro) -> Maybe<Type>
     return Maybe::nothing::<Type>();
 }
 
+// a call through a func pointer: its params and return type are in its type
+static func Eval::call_value(Eval* self, Expr* expr, Maybe<Type> callee) -> Maybe<Type>
+{
+    if (callee.kind == MaybeKind::Nothing || !Type::is_func(callee.value) || callee.value.is_ptr > 0)
+    {
+        Eval::args(self, expr, 0);
+
+        return Maybe::nothing::<Type>();
+    }
+
+    Type func = callee.value;
+
+    if (func.args.length - 1 != expr.args.length)
+    {
+        Eval::error(self, expr.line, expr.span, "wrong number of args to", expr.lhs.data.span);
+    }
+
+    for (int i = 0; i < expr.args.length; i++)
+    {
+        Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
+
+        if (i + 1 < func.args.length)
+        {
+            Eval::check(self, expr.line, expr.args.data[i].span, Maybe::just::<Type>(func.args.data[i + 1]), got);
+        }
+    }
+
+    return Maybe::just::<Type>(func.args.data[0]);
+}
+
 static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Expr* callee = expr.lhs.data;
 
-    if (callee.kind != ExprKind::Path)
+    // f(x) where f is a variable, b.click(b) where click is a field: a func pointer
+    if (callee.kind != ExprKind::Path
+        || (callee.path.length == 1 && (Eval::find_var(self, callee.path.data[0]) >= 0
+            || Eval::find(self, DeclKind::Var, callee.path.data[0]) >= 0)))
     {
-        Eval::expr(self, callee);
-        Eval::args(self, expr, 0);
-
-        return Maybe::nothing::<Type>();
+        return Eval::call_value(self, expr, Eval::unalias_maybe(self, Eval::expr(self, callee)));
     }
 
     String  name = callee.path.data[callee.path.length - 1];

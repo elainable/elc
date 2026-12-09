@@ -63,33 +63,103 @@ static func CReader::param(CReader* self, int start, int end, Decl* decl)
         return;
     }
 
-    int     name = CReader::name_at(self, start, end);
+    int     name = -1;
     Field   param = Field {
         .name = String::from_c_string("arg"),
+        .type = CReader::param_type(self, start, end, &name),
         .line = decl.line,
     };
 
-    // a func pointer is only a pointer here
-    if (CReader::find_at(self, start, end, "(") >= 0)
+    if (name >= 0)
     {
-        param.type = Type::named("void");
-        param.type.is_ptr = 1;
-    }
-    else if (name > start && name == end - 1 && !C::is_number_word(CReader::text(self, name)))
-    {
-        param.type = CReader::type(self, start, name);
         param.name = CReader::text(self, name);
-    }
-    else if (name > start && CReader::is(self, name + 1, "["))
-    {
-        param.type = CReader::type(self, start, name);
-        param.type.is_ptr++;
-        param.name = CReader::text(self, name);
-    }
-    else
-    {
-        param.type = CReader::type(self, start, end);
     }
 
     Dynarr::push::<Field>(&decl.fields, param);
+}
+
+// the type of a param like `int x`, `const char *`, `int a[]` or `int (*f)(int)`;
+// name gets the place of its name, or -1
+func CReader::param_type(CReader* self, int start, int end, int* name) -> Type
+{
+    Maybe<Type> func = CReader::func_ptr(self, start, end, name);
+
+    if (func.kind == MaybeKind::Just)
+    {
+        return func.value;
+    }
+
+    int at = CReader::name_at(self, start, end);
+
+    if (at > start && at == end - 1 && !C::is_number_word(CReader::text(self, at)))
+    {
+        name[0] = at;
+
+        return CReader::type(self, start, at);
+    }
+
+    if (at > start && CReader::is(self, at + 1, "["))
+    {
+        Type type = CReader::type(self, start, at);
+
+        name[0] = at;
+        type.is_ptr++;
+
+        return type;
+    }
+
+    return CReader::type(self, start, end);
+}
+
+// int (*name)(int, char*) in [start, end), as func(int, char*) -> int; name gets the place
+// of the name inside (* ), or -1. Nothing when it is not a func pointer
+func CReader::func_ptr(CReader* self, int start, int end, int* name) -> Maybe<Type>
+{
+    int open = CReader::find_at(self, start, end, "(");
+
+    if (open < 0 || !CReader::is(self, open + 1, "*"))
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    int close = CReader::closing(self, open);
+    int params = close + 1;
+
+    if (!CReader::is(self, params, "("))
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    Type    type = Type::named("func");
+    int     last = CReader::closing(self, params);
+    int     i = params + 1;
+
+    Dynarr::push::<Type>(&type.args, CReader::type(self, start, open));
+    name[0] = CReader::name_at(self, open + 1, close);
+
+    // (**name): a pointer to a func pointer
+    for (int k = open + 2; k < close && CReader::is(self, k, "*"); k++)
+    {
+        type.is_ptr++;
+    }
+
+    while (i < last)
+    {
+        int stop = CReader::find_at(self, i, last, ",");
+        int inner = -1;
+
+        if (stop < 0)
+        {
+            stop = last;
+        }
+
+        if (stop > i && !CReader::is(self, i, "...") && !(stop - i == 1 && CReader::is(self, i, "void")))
+        {
+            Dynarr::push::<Type>(&type.args, CReader::param_type(self, i, stop, &inner));
+        }
+
+        i = stop + 1;
+    }
+
+    return Maybe::just::<Type>(type);
 }

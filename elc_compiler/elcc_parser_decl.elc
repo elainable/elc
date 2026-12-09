@@ -36,8 +36,10 @@ func Parser::decl(Parser* self) -> Decl
         return Parser::enum_decl(self, decl);
     }
 
-    if (Parser::eat(self, "func"))
+    if (Parser::is(self, "func") && !Parser::is_var(*self))
     {
+        Parser::advance(self);
+
         return Parser::func(self, decl);
     }
 
@@ -66,14 +68,15 @@ func Parser::decl(Parser* self) -> Decl
 // `Type name` for struct fields and func params
 static func Parser::field(Parser* self) -> Field
 {
-    int     line = self.token.line;
-    Type    type = Parser::type(self);
-
-    return Field {
-        .type = type,
-        .name = Parser::ident(self),
-        .line = line,
+    Field field = Field {
+        .line = self.token.line,
+        .type = Parser::type(self),
     };
+
+    field.name = Parser::ident(self);
+    Parser::sizes(self, &field.sizes, &field.type);
+
+    return field;
 }
 
 static func Parser::struct_decl(Parser* self, Decl decl) -> Decl

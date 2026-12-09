@@ -9,8 +9,52 @@ static func Parser::is_number_word(String word) -> int
 }
 
 // int, T*, Ptr<T>, and C's unsigned long or struct tm
+// func(int, int) -> int, a pointer to a func: its args are the return type, then the params
+static func Parser::func_type(Parser* self) -> Type
+{
+    Type            type = Type { .name = String::from_c_string("func") };
+    Dynarr<Type>    params = Dynarr<Type> {};
+    Type            ret = Type { .name = String::from_c_string("void") };
+
+    Parser::expect(self, "(");
+
+    while (Parser::until(self, ")"))
+    {
+        Dynarr::push::<Type>(&params, Parser::type(self));
+        Parser::eat(self, ",");
+    }
+
+    if (Parser::eat(self, "->"))
+    {
+        ret = Parser::type(self);
+    }
+
+    Dynarr::push::<Type>(&type.args, ret);
+
+    for (int i = 0; i < params.length; i++)
+    {
+        Dynarr::push::<Type>(&type.args, params.data[i]);
+    }
+
+    return type;
+}
+
 func Parser::type(Parser* self) -> Type
 {
+    if (Parser::eat(self, "const"))
+    {
+        Type type = Parser::type(self);
+
+        type.is_const = 1;
+
+        return type;
+    }
+
+    if (Parser::eat(self, "func"))
+    {
+        return Parser::func_type(self);
+    }
+
     c_string    start = self.token.text.data;
     Type        type = Type {
         .name = Parser::ident(self),

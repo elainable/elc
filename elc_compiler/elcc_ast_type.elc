@@ -5,4 +5,7 @@ struct Type
     String          name;
     Dynarr<Type>    args;
     int             is_ptr;
+
+    // const char*: the value at the end cannot be changed
+    int             is_const;
 }

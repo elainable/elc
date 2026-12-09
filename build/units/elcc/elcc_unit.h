@@ -132,6 +132,10 @@ typedef struct Ptr_Type Ptr_Type;
 #define ELC_TYPEDEF_Dynarr_Field
 typedef struct Dynarr_Field Dynarr_Field;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Type
+#define ELC_TYPEDEF_Dynarr_Type
+typedef struct Dynarr_Type Dynarr_Type;
+#endif
 
 struct Use
 {
@@ -424,6 +428,16 @@ struct Dynarr_Field
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_Type
+#define ELC_STRUCT_Dynarr_Type
+struct Dynarr_Type
+{
+    Type* data;
+    int length;
+    int capacity;
+};
+#endif
+
 char* Unit_text(Unit* self, char* path);
 Unit Unit_check(char* path, char* text);
 char* Unit_lower(String name);
@@ -462,6 +476,8 @@ void CReader_members(CReader* self, int open, int close);
 void CReader_global(CReader* self, int name, Type type);
 void CReader_fields(CReader* self, int start, int end, int index);
 void CReader_func(CReader* self, int start, int paren);
+Type CReader_param_type(CReader* self, int start, int end, int* name);
+Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name);
 void CReader_alias(CReader* self, int name, Type type);
 void CReader_typedef(CReader* self, int start, int end);
 void CReader_macros(CReader* self, Pre* pre);

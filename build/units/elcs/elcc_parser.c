@@ -6,6 +6,7 @@ static int is_two(char* s);
 static void Lexer_skip(Lexer* self);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
+static Type Parser_func_type(Parser* self);
 static Expr Parser_ternary(Parser* self);
 static int Parser_is_assign(Parser* self);
 static int precedence(String op);
@@ -26,6 +27,7 @@ static Stat Parser_if_stat(Parser* self, Stat stat);
 static Stat Parser_for_stat(Parser* self, Stat stat);
 static int Parser_is_var(Parser self);
 static Stat Parser_var(Parser* self, Stat stat);
+static Expr Parser_array_lit(Parser* self);
 static Field Parser_field(Parser* self);
 static Decl Parser_struct_decl(Parser* self, Decl decl);
 static int Parser_is_inner(Parser self);
@@ -367,8 +369,41 @@ static int Parser_is_number_word(String word)
     return (((((((String_is(word, "unsigned") || String_is(word, "signed")) || String_is(word, "short")) || String_is(word, "long")) || String_is(word, "int")) || String_is(word, "char")) || String_is(word, "float")) || String_is(word, "double"));
 }
 
+static Type Parser_func_type(Parser* self)
+{
+    Type type = (Type){ .name = String_from_c_string("func"), };
+    Dynarr_Type params = (Dynarr_Type){ 0 };
+    Type ret = (Type){ .name = String_from_c_string("void"), };
+    Parser_expect(self, "(");
+    while (Parser_until(self, ")"))
+    {
+        Dynarr_push_Type((&params), Parser_type(self));
+        Parser_eat(self, ",");
+    }
+    if (Parser_eat(self, "->"))
+    {
+        ret = Parser_type(self);
+    }
+    Dynarr_push_Type((&type.args), ret);
+    for (int i = 0; (i < params.length); (i++))
+    {
+        Dynarr_push_Type((&type.args), params.data[i]);
+    }
+    return type;
+}
+
 Type Parser_type(Parser* self)
 {
+    if (Parser_eat(self, "const"))
+    {
+        Type type = Parser_type(self);
+        type.is_const = 1;
+        return type;
+    }
+    if (Parser_eat(self, "func"))
+    {
+        return Parser_func_type(self);
+    }
     char* start = self->token.text.data;
     Type type = (Type){ .name = Parser_ident(self), };
     if (((String_is(type.name, "struct") || String_is(type.name, "union")) || String_is(type.name, "enum")))
@@ -491,6 +526,14 @@ static int Parser_type_parens(Parser self)
     if (((!Parser_eat((&self), "(")) || (self.token.kind != TokenKind_Ident)))
     {
         return 0;
+    }
+    if (Parser_eat((&self), "const"))
+    {
+        return ((self.token.kind == TokenKind_Ident) ? 2 : 0);
+    }
+    if (Parser_eat((&self), "func"))
+    {
+        return (Parser_is((&self), "(") ? 2 : 0);
     }
     Token first = Parser_advance((&self));
     if (((String_is(first.text, "struct") || String_is(first.text, "union")) || String_is(first.text, "enum")))
@@ -941,6 +984,10 @@ static int Parser_is_var(Parser self)
     {
         return 0;
     }
+    if (Parser_eat((&self), "func"))
+    {
+        return Parser_is((&self), "(");
+    }
     Parser_advance((&self));
     while (((((Parser_is((&self), "<") || Parser_is((&self), ">")) || Parser_is((&self), ",")) || Parser_is((&self), "*")) || ((depth > 0) && (self.token.kind == TokenKind_Ident))))
     {
@@ -962,13 +1009,57 @@ static Stat Parser_var(Parser* self, Stat stat)
     Type type = Parser_type(self);
     Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_Box_Type(type), };
     var.name = Parser_ident(self);
+    Parser_sizes(self, (&var.sizes), var.type.data);
     if (Parser_eat(self, "="))
     {
-        var.body = Mem_Box_Expr(Parser_expr(self));
+        if (((var.sizes.length > 0) && Parser_is(self, "{")))
+        {
+            var.body = Mem_Box_Expr(Parser_array_lit(self));
+        }
+        else
+        {
+            var.body = Mem_Box_Expr(Parser_expr(self));
+        }
     }
     stat.kind = StatKind_Decl;
     stat.decl = Mem_Box_Decl(var);
     return stat;
+}
+
+void Parser_sizes(Parser* self, Dynarr_Expr* sizes, Type* type)
+{
+    while (Parser_eat(self, "["))
+    {
+        Expr size = (Expr){ .kind = ExprKind_IntLit, .line = self->token.line, };
+        if ((!Parser_is(self, "]")))
+        {
+            size = Parser_expr(self);
+        }
+        Parser_expect(self, "]");
+        Dynarr_push_Expr(sizes, size);
+        (type->is_ptr++);
+    }
+}
+
+static Expr Parser_array_lit(Parser* self)
+{
+    char* start = self->token.text.data;
+    Expr lit = (Expr){ .kind = ExprKind_ArrayLit, .line = self->token.line, };
+    Parser_expect(self, "{");
+    while (Parser_until(self, "}"))
+    {
+        if (Parser_is(self, "{"))
+        {
+            Dynarr_push_Expr((&lit.args), Parser_array_lit(self));
+        }
+        else
+        {
+            Dynarr_push_Expr((&lit.args), Parser_expr(self));
+        }
+        Parser_eat(self, ",");
+    }
+    lit.span = Parser_span(self, start);
+    return lit;
 }
 
 Decl Parser_decl(Parser* self)
@@ -996,8 +1087,9 @@ Decl Parser_decl(Parser* self)
     {
         return Parser_enum_decl(self, decl);
     }
-    if (Parser_eat(self, "func"))
+    if ((Parser_is(self, "func") && (!Parser_is_var((*self)))))
     {
+        Parser_advance(self);
         return Parser_func(self, decl);
     }
     if (Parser_eat(self, "typedef"))
@@ -1018,9 +1110,10 @@ Decl Parser_decl(Parser* self)
 
 static Field Parser_field(Parser* self)
 {
-    int line = self->token.line;
-    Type type = Parser_type(self);
-    return (Field){ .type = type, .name = Parser_ident(self), .line = line, };
+    Field field = (Field){ .line = self->token.line, .type = Parser_type(self), };
+    field.name = Parser_ident(self);
+    Parser_sizes(self, (&field.sizes), (&field.type));
+    return field;
 }
 
 static Decl Parser_struct_decl(Parser* self, Decl decl)

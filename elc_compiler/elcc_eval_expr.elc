@@ -25,6 +25,8 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::binary(self, expr);
         // i++ has the type of i
         case ExprKind::Postfix:
+            Eval::writable(self, expr.lhs.data, Eval::expr(self, expr.lhs.data));
+
             return Eval::expr(self, expr.lhs.data);
         case ExprKind::Cond:
             return Eval::cond(self, expr);
@@ -44,6 +46,14 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::cast(self, expr);
         case ExprKind::Sizeof:
             return Eval::sizeof_expr(self, expr);
+        // { 2, 3, 5 }: each value is checked, C checks they fit
+        case ExprKind::ArrayLit:
+            for (int i = 0; i < expr.args.length; i++)
+            {
+                Eval::expr(self, &expr.args.data[i]);
+            }
+
+            break;
         case ExprKind::Inline:
             Eval::inline_value(self, expr);
             break;

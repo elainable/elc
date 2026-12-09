@@ -11,6 +11,18 @@ static func Parser::type_parens(Parser self) -> int
         return 0;
     }
 
+    // (const char*): a value does not start with const
+    if (Parser::eat(&self, "const"))
+    {
+        return self.token.kind == TokenKind::Ident ? 2 : 0;
+    }
+
+    // (func(int) -> int): a value does not start with func(
+    if (Parser::eat(&self, "func"))
+    {
+        return Parser::is(&self, "(") ? 2 : 0;
+    }
+
     Token first = Parser::advance(&self);
 
     if (String::is(first.text, "struct") || String::is(first.text, "union") || String::is(first.text, "enum"))

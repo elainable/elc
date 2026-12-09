@@ -110,10 +110,26 @@ func CReader::fields(CReader* self, int start, int end, int index)
     }
 }
 
-// `int x;`; bodies, bitfields, func pointers and `int a, b;` are skipped
+// `int x;` and `int (*f)(int);`; bodies, bitfields and `int a, b;` are skipped
 static func CReader::field(CReader* self, int start, int end, int index)
 {
-    int name = CReader::name_at(self, start, end);
+    int         name = -1;
+    Maybe<Type> func = CReader::func_ptr(self, start, end, &name);
+
+    if (func.kind == MaybeKind::Just && name >= 0)
+    {
+        Field field = Field {
+            .type = func.value,
+            .name = CReader::text(self, name),
+            .line = self.tokens.data[name].line,
+        };
+
+        Dynarr::push::<Field>(&self.decls.data[index].fields, field);
+
+        return;
+    }
+
+    name = CReader::name_at(self, start, end);
 
     if (name <= start || CReader::find_at(self, start, end, "{") >= 0
         || CReader::find_at(self, start, end, ":") >= 0 || CReader::find_at(self, start, end, "(") >= 0

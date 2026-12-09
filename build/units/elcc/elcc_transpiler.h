@@ -36,6 +36,10 @@ typedef struct Dynarr_Inst Dynarr_Inst;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Expr
+#define ELC_TYPEDEF_Dynarr_Expr
+typedef struct Dynarr_Expr Dynarr_Expr;
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Type
 #define ELC_STRUCT_Dynarr_Type
@@ -112,6 +116,16 @@ struct Maybe_Type
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_Expr
+#define ELC_STRUCT_Dynarr_Expr
+struct Dynarr_Expr
+{
+    Expr* data;
+    int length;
+    int capacity;
+};
+#endif
+
 Transpiler Transpiler_new(Unit* unit);
 void Transpiler_write(Transpiler* self);
 String Transpiler_run(Transpiler* self);
@@ -128,6 +142,8 @@ void Transpiler_request(Transpiler* self, Decl* decl, Dynarr_Type args);
 void Transpiler_raw(Transpiler* self, String code);
 void Transpiler_stat(Transpiler* self, Stat* stat);
 void Transpiler_block(Transpiler* self, Expr* expr);
+void Transpiler_declarator(Transpiler* self, Type type, String name, Dynarr_Expr sizes);
+void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);
 void Transpiler_member(Transpiler* self, Expr* expr);

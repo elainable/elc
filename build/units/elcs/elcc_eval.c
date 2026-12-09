@@ -20,6 +20,7 @@ static Maybe_Type Eval_assign(Eval* self, Expr* expr);
 static Maybe_Type Eval_path(Eval* self, Expr* expr);
 static void Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
+static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
 static Maybe_Type Eval_call(Eval* self, Expr* expr);
 static int Eval_has_field(Decl* decl, String name);
 static Maybe_Type Eval_member(Eval* self, Expr* expr);
@@ -133,7 +134,7 @@ void Eval_mismatch(Eval* self, int line, String span, Type want, Type got)
 
 static int Eval_is_known(Eval* self, Type type)
 {
-    return (((is_number(type.name) || String_is(type.name, "void")) || (Eval_find(self, DeclKind_Struct, type.name) >= 0)) || (Eval_find(self, DeclKind_Enum, type.name) >= 0));
+    return ((((is_number(type.name) || String_is(type.name, "void")) || Type_is_func(type)) || (Eval_find(self, DeclKind_Struct, type.name) >= 0)) || (Eval_find(self, DeclKind_Enum, type.name) >= 0));
 }
 
 void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got)
@@ -147,6 +148,10 @@ void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type g
     if ((self->has_c && ((!Eval_is_known(self, want.value)) || (!Eval_is_known(self, got.value)))))
     {
         return;
+    }
+    if (((((want.value.is_ptr > 0) && (got.value.is_ptr > 0)) && want.value.is_const) && (!got.value.is_const)))
+    {
+        want.value.is_const = 0;
     }
     if ((!Type_same(want.value, got.value)))
     {
@@ -217,6 +222,10 @@ int Type_same(Type self, Type other)
     {
         return 1;
     }
+    if ((((self.is_ptr > 0) && (other.is_ptr > 0)) && (self.is_const != other.is_const)))
+    {
+        return 0;
+    }
     if (((Type_is_void_ptr(self) && (other.is_ptr > 0)) || (Type_is_void_ptr(other) && (self.is_ptr > 0))))
     {
         return 1;
@@ -235,8 +244,36 @@ int Type_same(Type self, Type other)
     return 1;
 }
 
+int Type_is_func(Type self)
+{
+    return (String_is(self.name, "func") && (self.args.length > 0));
+}
+
 void Type_add_text(Type self, Buf* out)
 {
+    if (self.is_const)
+    {
+        Buf_add(out, "const ");
+    }
+    if (Type_is_func(self))
+    {
+        Buf_add(out, "func(");
+        for (int i = 1; (i < self.args.length); (i++))
+        {
+            if ((i > 1))
+            {
+                Buf_add(out, ", ");
+            }
+            Type_add_text(self.args.data[i], out);
+        }
+        Buf_add(out, ") -> ");
+        Type_add_text(self.args.data[0], out);
+        for (int i = 0; (i < self.is_ptr); (i++))
+        {
+            Buf_add(out, "*");
+        }
+        return;
+    }
     Buf_add_str(out, self.name);
     if ((self.args.length > 0))
     {
@@ -266,7 +303,7 @@ String Type_text(Type self)
 
 Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args)
 {
-    Type out = (Type){ .name = self.name, .is_ptr = self.is_ptr, };
+    Type out = (Type){ .name = self.name, .is_ptr = self.is_ptr, .is_const = self.is_const, };
     for (int i = 0; (i < names.length); (i++))
     {
         if (String_eq(self.name, names.data[i]))
@@ -277,6 +314,7 @@ Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args)
             }
             out = args.data[i];
             out.is_ptr += self.is_ptr;
+            out.is_const = (out.is_const || self.is_const);
             return Maybe_just_Type(out);
         }
     }
@@ -315,7 +353,7 @@ void Eval_type_ok(Eval* self, Type type, int line)
     {
         Eval_error(self, line, type.name, "wrong number of type args to", type.name);
     }
-    if (((((((!self->has_c) && (!is_number(type.name))) && (!String_is(type.name, "void"))) && (Eval_find(self, DeclKind_Struct, type.name) < 0)) && (Eval_find(self, DeclKind_Enum, type.name) < 0)) && (alias < 0)))
+    if ((((((((!self->has_c) && (!is_number(type.name))) && (!String_is(type.name, "void"))) && (!Type_is_func(type))) && (Eval_find(self, DeclKind_Struct, type.name) < 0)) && (Eval_find(self, DeclKind_Enum, type.name) < 0)) && (alias < 0)))
     {
         Eval_error(self, line, type.name, "unknown type", type.name);
     }
@@ -339,6 +377,7 @@ static Type Eval_open_alias(Eval* self, Type type, int c_too)
             break;
         }
         target.value.is_ptr += type.is_ptr;
+        target.value.is_const = (target.value.is_const || type.is_const);
         type = target.value;
         index = Eval_find(self, DeclKind_Alias, type.name);
         (depth++);
@@ -608,6 +647,7 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         case ExprKind_Binary:
         return Eval_binary(self, expr);
         case ExprKind_Postfix:
+        Eval_writable(self, expr->lhs.data, Eval_expr(self, expr->lhs.data));
         return Eval_expr(self, expr->lhs.data);
         case ExprKind_Cond:
         return Eval_cond(self, expr);
@@ -627,6 +667,12 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_cast(self, expr);
         case ExprKind_Sizeof:
         return Eval_sizeof_expr(self, expr);
+        case ExprKind_ArrayLit:
+        for (int i = 0; (i < expr->args.length); (i++))
+        {
+            Eval_expr(self, (&expr->args.data[i]));
+        }
+        break;
         case ExprKind_Inline:
         Eval_inline_value(self, expr);
         break;
@@ -690,6 +736,10 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     {
         return type;
     }
+    if ((String_is(expr->text, "++") || String_is(expr->text, "--")))
+    {
+        Eval_writable(self, expr->lhs.data, type);
+    }
     if (String_is(expr->text, "&"))
     {
         (type.value.is_ptr++);
@@ -745,11 +795,21 @@ static Maybe_Type Eval_cond(Eval* self, Expr* expr)
     return a;
 }
 
+void Eval_writable(Eval* self, Expr* target, Maybe_Type type)
+{
+    Maybe_Type open = Eval_unalias_maybe(self, type);
+    if ((((open.kind == MaybeKind_Just) && open.value.is_const) && (open.value.is_ptr == 0)))
+    {
+        Eval_error(self, target->line, target->span, "cannot change a const", target->span);
+    }
+}
+
 static Maybe_Type Eval_assign(Eval* self, Expr* expr)
 {
     Maybe_Type lhs = Eval_expr(self, expr->lhs.data);
     Maybe_Type rhs = Eval_expr(self, expr->rhs.data);
     Maybe_Type open = Eval_unalias_maybe(self, lhs);
+    Eval_writable(self, expr->lhs.data, lhs);
     if ((((!String_is(expr->text, "=")) && (open.kind == MaybeKind_Just)) && (open.value.is_ptr > 0)))
     {
         return lhs;
@@ -783,11 +843,34 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
     {
         return Maybe_nothing_Type();
     }
-    if (((Eval_find_func(self, expr->path) < 0) && (!(self->has_c && (expr->path.length == 1)))))
+    int func = Eval_find_func(self, expr->path);
+    if (((func < 0) && (!(self->has_c && (expr->path.length == 1)))))
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
     }
+    if (((func >= 0) && (self->decls.data[func].generics.length == 0)))
+    {
+        return Maybe_just_Type(Eval_func_type((&self->decls.data[func])));
+    }
     return Maybe_nothing_Type();
+}
+
+Type Eval_func_type(Decl* decl)
+{
+    Type type = Type_named("func");
+    if ((decl->type.data != 0))
+    {
+        Dynarr_push_Type((&type.args), decl->type.data[0]);
+    }
+    else
+    {
+        Dynarr_push_Type((&type.args), Type_named("void"));
+    }
+    for (int i = 0; (i < decl->fields.length); (i++))
+    {
+        Dynarr_push_Type((&type.args), decl->fields.data[i].type);
+    }
+    return type;
 }
 
 static void Eval_args(Eval* self, Expr* expr, Decl* func)
@@ -814,14 +897,35 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
     return Maybe_nothing_Type();
 }
 
+static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
+{
+    if ((((callee.kind == MaybeKind_Nothing) || (!Type_is_func(callee.value))) || (callee.value.is_ptr > 0)))
+    {
+        Eval_args(self, expr, 0);
+        return Maybe_nothing_Type();
+    }
+    Type func = callee.value;
+    if (((func.args.length - 1) != expr->args.length))
+    {
+        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs.data->span);
+    }
+    for (int i = 0; (i < expr->args.length); (i++))
+    {
+        Maybe_Type got = Eval_expr(self, (&expr->args.data[i]));
+        if (((i + 1) < func.args.length))
+        {
+            Eval_check(self, expr->line, expr->args.data[i].span, Maybe_just_Type(func.args.data[(i + 1)]), got);
+        }
+    }
+    return Maybe_just_Type(func.args.data[0]);
+}
+
 static Maybe_Type Eval_call(Eval* self, Expr* expr)
 {
     Expr* callee = expr->lhs.data;
-    if ((callee->kind != ExprKind_Path))
+    if (((callee->kind != ExprKind_Path) || ((callee->path.length == 1) && ((Eval_find_var(self, callee->path.data[0]) >= 0) || (Eval_find(self, DeclKind_Var, callee->path.data[0]) >= 0)))))
     {
-        Eval_expr(self, callee);
-        Eval_args(self, expr, 0);
-        return Maybe_nothing_Type();
+        return Eval_call_value(self, expr, Eval_unalias_maybe(self, Eval_expr(self, callee)));
     }
     String name = callee->path.data[(callee->path.length - 1)];
     int index = Eval_find_func(self, callee->path);

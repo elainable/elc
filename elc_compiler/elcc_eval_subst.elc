@@ -8,6 +8,7 @@ func Type::subst(Type self, Dynarr<String> names, Dynarr<Type> args)
     Type    out = Type {
         .name = self.name,
         .is_ptr = self.is_ptr,
+        .is_const = self.is_const,
     };
 
     for (int i = 0; i < names.length; i++)
@@ -21,6 +22,7 @@ func Type::subst(Type self, Dynarr<String> names, Dynarr<Type> args)
 
             out = args.data[i];
             out.is_ptr += self.is_ptr;
+            out.is_const = out.is_const || self.is_const;
 
             return Maybe::just::<Type>(out);
         }

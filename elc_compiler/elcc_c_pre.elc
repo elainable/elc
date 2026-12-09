@@ -369,7 +369,6 @@ static func Pre::is_noise(String word) -> int
 {
     return String::is(word, "extern") || String::is(word, "static") || String::is(word, "inline")
         || String::is(word, "__inline") || String::is(word, "__inline__")
-        || String::is(word, "const") || String::is(word, "__const")
         || String::is(word, "volatile") || String::is(word, "__volatile__")
         || String::is(word, "restrict") || String::is(word, "__restrict")
         || String::is(word, "__restrict__") || String::is(word, "__extension__")

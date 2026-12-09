@@ -73,6 +73,7 @@ static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 static Ptr_Type Mem_Box_Type(Type value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static Maybe_Type Maybe_nothing_Type(void);
+static void Dynarr_push_Type(Dynarr_Type* self, Type value);
 static Maybe_Type Maybe_just_Type(Type value);
 static int HashMap_find_CReader(HashMap_CReader* self, String key);
 static Maybe_CReader Maybe_nothing_CReader(void);
@@ -855,7 +856,7 @@ static String Pre_header_name(Dynarr_PTok line)
 
 static int Pre_is_noise(String word)
 {
-    return ((((((((((((((((String_is(word, "extern") || String_is(word, "static")) || String_is(word, "inline")) || String_is(word, "__inline")) || String_is(word, "__inline__")) || String_is(word, "const")) || String_is(word, "__const")) || String_is(word, "volatile")) || String_is(word, "__volatile__")) || String_is(word, "restrict")) || String_is(word, "__restrict")) || String_is(word, "__restrict__")) || String_is(word, "__extension__")) || String_is(word, "register")) || String_is(word, "_Noreturn")) || String_is(word, "_Nullable")) || String_is(word, "_Nonnull"));
+    return ((((((((((((((String_is(word, "extern") || String_is(word, "static")) || String_is(word, "inline")) || String_is(word, "__inline")) || String_is(word, "__inline__")) || String_is(word, "volatile")) || String_is(word, "__volatile__")) || String_is(word, "restrict")) || String_is(word, "__restrict")) || String_is(word, "__restrict__")) || String_is(word, "__extension__")) || String_is(word, "register")) || String_is(word, "_Noreturn")) || String_is(word, "_Nullable")) || String_is(word, "_Nonnull"));
 }
 
 static int Pre_is_wrapper(String word)
@@ -1580,7 +1581,11 @@ Type CReader_type(CReader* self, int start, int end)
     for (int i = start; (i < end); (i++))
     {
         String word = CReader_text(self, i);
-        if ((CReader_is(self, i, "*") || CReader_is(self, i, "[")))
+        if ((String_is(word, "const") || String_is(word, "__const")))
+        {
+            type.is_const = (type.is_const || (type.is_ptr == 0));
+        }
+        else if ((CReader_is(self, i, "*") || CReader_is(self, i, "[")))
         {
             (type.is_ptr++);
             i = CReader_closing(self, i);
@@ -1623,7 +1628,7 @@ int CReader_name_at(CReader* self, int start, int end)
     int name = (-1);
     for (int i = start; ((i < end) && (!CReader_is(self, i, "["))); (i++))
     {
-        if (CReader_is_ident(self, i))
+        if (((CReader_is_ident(self, i) && (!CReader_is(self, i, "const"))) && (!CReader_is(self, i, "__const"))))
         {
             name = i;
         }
@@ -1716,7 +1721,15 @@ void CReader_fields(CReader* self, int start, int end, int index)
 
 static void CReader_field(CReader* self, int start, int end, int index)
 {
-    int name = CReader_name_at(self, start, end);
+    int name = (-1);
+    Maybe_Type func = CReader_func_ptr(self, start, end, (&name));
+    if (((func.kind == MaybeKind_Just) && (name >= 0)))
+    {
+        Field field = (Field){ .type = func.value, .name = CReader_text(self, name), .line = self->tokens.data[name].line, };
+        Dynarr_push_Field((&self->decls.data[index].fields), field);
+        return;
+    }
+    name = CReader_name_at(self, start, end);
     if ((((((name <= start) || (CReader_find_at(self, start, end, "{") >= 0)) || (CReader_find_at(self, start, end, ":") >= 0)) || (CReader_find_at(self, start, end, "(") >= 0)) || (CReader_find_at(self, start, end, ",") >= 0)))
     {
         return;
@@ -1794,29 +1807,75 @@ static void CReader_param(CReader* self, int start, int end, Decl* decl)
     {
         return;
     }
-    int name = CReader_name_at(self, start, end);
-    Field param = (Field){ .name = String_from_c_string("arg"), .line = decl->line, };
-    if ((CReader_find_at(self, start, end, "(") >= 0))
+    int name = (-1);
+    Field param = (Field){ .name = String_from_c_string("arg"), .type = CReader_param_type(self, start, end, (&name)), .line = decl->line, };
+    if ((name >= 0))
     {
-        param.type = Type_named("void");
-        param.type.is_ptr = 1;
-    }
-    else if ((((name > start) && (name == (end - 1))) && (!C_is_number_word(CReader_text(self, name)))))
-    {
-        param.type = CReader_type(self, start, name);
         param.name = CReader_text(self, name);
-    }
-    else if (((name > start) && CReader_is(self, (name + 1), "[")))
-    {
-        param.type = CReader_type(self, start, name);
-        (param.type.is_ptr++);
-        param.name = CReader_text(self, name);
-    }
-    else
-    {
-        param.type = CReader_type(self, start, end);
     }
     Dynarr_push_Field((&decl->fields), param);
+}
+
+Type CReader_param_type(CReader* self, int start, int end, int* name)
+{
+    Maybe_Type func = CReader_func_ptr(self, start, end, name);
+    if ((func.kind == MaybeKind_Just))
+    {
+        return func.value;
+    }
+    int at = CReader_name_at(self, start, end);
+    if ((((at > start) && (at == (end - 1))) && (!C_is_number_word(CReader_text(self, at)))))
+    {
+        name[0] = at;
+        return CReader_type(self, start, at);
+    }
+    if (((at > start) && CReader_is(self, (at + 1), "[")))
+    {
+        Type type = CReader_type(self, start, at);
+        name[0] = at;
+        (type.is_ptr++);
+        return type;
+    }
+    return CReader_type(self, start, end);
+}
+
+Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name)
+{
+    int open = CReader_find_at(self, start, end, "(");
+    if (((open < 0) || (!CReader_is(self, (open + 1), "*"))))
+    {
+        return Maybe_nothing_Type();
+    }
+    int close = CReader_closing(self, open);
+    int params = (close + 1);
+    if ((!CReader_is(self, params, "(")))
+    {
+        return Maybe_nothing_Type();
+    }
+    Type type = Type_named("func");
+    int last = CReader_closing(self, params);
+    int i = (params + 1);
+    Dynarr_push_Type((&type.args), CReader_type(self, start, open));
+    name[0] = CReader_name_at(self, (open + 1), close);
+    for (int k = (open + 2); ((k < close) && CReader_is(self, k, "*")); (k++))
+    {
+        (type.is_ptr++);
+    }
+    while ((i < last))
+    {
+        int stop = CReader_find_at(self, i, last, ",");
+        int inner = (-1);
+        if ((stop < 0))
+        {
+            stop = last;
+        }
+        if ((((stop > i) && (!CReader_is(self, i, "..."))) && (!(((stop - i) == 1) && CReader_is(self, i, "void")))))
+        {
+            Dynarr_push_Type((&type.args), CReader_param_type(self, i, stop, (&inner)));
+        }
+        i = (stop + 1);
+    }
+    return Maybe_just_Type(type);
 }
 
 void CReader_alias(CReader* self, int name, Type type)
@@ -1832,12 +1891,11 @@ void CReader_typedef(CReader* self, int start, int end)
     int after = start;
     if (((paren >= 0) && ((open < 0) || (paren < open))))
     {
-        int inner = CReader_name_at(self, paren, CReader_closing(self, paren));
-        Type fn = Type_named("void");
-        fn.is_ptr = 1;
-        if ((inner > paren))
+        int inner = (-1);
+        Maybe_Type func = CReader_func_ptr(self, start, end, (&inner));
+        if (((func.kind == MaybeKind_Just) && (inner >= 0)))
         {
-            CReader_alias(self, inner, fn);
+            CReader_alias(self, inner, func.value);
         }
         return;
     }
@@ -2152,6 +2210,17 @@ static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 static Maybe_Type Maybe_nothing_Type(void)
 {
     return (Maybe_Type){ .kind = MaybeKind_Nothing, };
+}
+
+static void Dynarr_push_Type(Dynarr_Type* self, Type value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Type) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
 }
 
 static Maybe_Type Maybe_just_Type(Type value)

@@ -114,10 +114,12 @@ func Transpiler::ensure(Transpiler* self, Type type)
             type.args
         );
 
+        field_type.value.is_ptr -= field.sizes.length;
         Buf::add(&body, "    ");
         Transpiler::ctype(self, field_type.value);
         Buf::add(&body, " ");
         Buf::add_str(&body, field.name);
+        Transpiler::sizes(self, field.sizes);
         Buf::add(&body, ";\n");
     }
 

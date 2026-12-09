@@ -22,9 +22,12 @@ struct Attr
 
 struct Field
 {
-    Type    type;
-    String  name;
-    int     line;
+    Type            type;
+    String          name;
+    int             line;
+
+    // char name[32]: the sizes; type is then a pointer for each of them
+    Dynarr<Expr>    sizes;
 
     // a nameless union or struct: its fields are read as the owner's, C gets the name
     int     is_anon;
@@ -74,6 +77,9 @@ struct Decl
 
     // Func: return / Var, Alias (typedef): type
     Ptr<Type>       type;
+
+    // Var: int counts[16], like Field sizes
+    Dynarr<Expr>    sizes;
 
     // Func: body / Var: value
     Ptr<Expr>       body;

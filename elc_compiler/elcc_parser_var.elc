@@ -10,6 +10,12 @@ static func Parser::is_var(Parser self) -> int
         return 0;
     }
 
+    // func(int) -> int f: func cannot start a value
+    if (Parser::eat(&self, "func"))
+    {
+        return Parser::is(&self, "(");
+    }
+
     Parser::advance(&self);
 
     while (Parser::is(&self, "<") || Parser::is(&self, ">")
@@ -42,14 +48,73 @@ static func Parser::var(Parser* self, Stat stat) -> Stat
     };
 
     var.name = Parser::ident(self);
+    Parser::sizes(self, &var.sizes, var.type.data);
 
     if (Parser::eat(self, "="))
     {
-        var.body = Mem::Box::<Expr>(Parser::expr(self));
+        if (var.sizes.length > 0 && Parser::is(self, "{"))
+        {
+            var.body = Mem::Box::<Expr>(Parser::array_lit(self));
+        }
+        else
+        {
+            var.body = Mem::Box::<Expr>(Parser::expr(self));
+        }
     }
 
     stat.kind = StatKind::Decl;
     stat.decl = Mem::Box::<Decl>(var);
 
     return stat;
+}
+
+// [16][4] after a name: each size makes the type one more pointer, as C reads it; [] has none
+func Parser::sizes(Parser* self, Dynarr<Expr>* sizes, Type* type)
+{
+    while (Parser::eat(self, "["))
+    {
+        Expr size = Expr {
+            .kind = ExprKind::IntLit,
+            .line = self.token.line,
+        };
+
+        if (!Parser::is(self, "]"))
+        {
+            size = Parser::expr(self);
+        }
+
+        Parser::expect(self, "]");
+        Dynarr::push::<Expr>(sizes, size);
+        type.is_ptr++;
+    }
+}
+
+// { 2, 3, 5 } or { { 1, 2 }, { 3, 4 } } for an array
+static func Parser::array_lit(Parser* self) -> Expr
+{
+    c_string    start = self.token.text.data;
+    Expr        lit = Expr {
+        .kind = ExprKind::ArrayLit,
+        .line = self.token.line,
+    };
+
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        if (Parser::is(self, "{"))
+        {
+            Dynarr::push::<Expr>(&lit.args, Parser::array_lit(self));
+        }
+        else
+        {
+            Dynarr::push::<Expr>(&lit.args, Parser::expr(self));
+        }
+
+        Parser::eat(self, ",");
+    }
+
+    lit.span = Parser::span(self, start);
+
+    return lit;
 }

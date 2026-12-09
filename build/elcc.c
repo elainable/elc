@@ -132,6 +132,7 @@ typedef enum
     ExprKind_Postfix,
     ExprKind_Cast,
     ExprKind_Sizeof,
+    ExprKind_ArrayLit,
 } ExprKind;
 
 typedef struct FieldInit FieldInit;
@@ -473,6 +474,7 @@ struct Type
     String name;
     Dynarr_Type args;
     int is_ptr;
+    int is_const;
 };
 
 #ifndef ELC_STRUCT_Dynarr_Expr
@@ -496,6 +498,7 @@ struct Field
     Type type;
     String name;
     int line;
+    Dynarr_Expr sizes;
     int is_anon;
 };
 
@@ -554,6 +557,7 @@ struct Decl
     Dynarr_String generics;
     Dynarr_Field fields;
     Ptr_Type type;
+    Dynarr_Expr sizes;
     Ptr_Expr body;
 };
 
@@ -861,6 +865,7 @@ Expr Parser_expr(Parser* self);
 Expr Parser_inline_c(Parser* self);
 Stat Parser_stat(Parser* self);
 Expr Parser_block(Parser* self);
+void Parser_sizes(Parser* self, Dynarr_Expr* sizes, Type* type);
 Decl Parser_decl(Parser* self);
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_Dynarr_int names);
 int Eval_run(Eval* self);
@@ -871,6 +876,7 @@ Type Type_named(char* name);
 int Type_is_number(Type self);
 int Type_is_void_ptr(Type self);
 int Type_same(Type self, Type other);
+int Type_is_func(Type self);
 void Type_add_text(Type self, Buf* out);
 String Type_text(Type self);
 Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args);
@@ -892,6 +898,8 @@ int Eval_find_var(Eval* self, String name);
 void Eval_snapshot(Eval* self, int line);
 Maybe_Type Eval_expr(Eval* self, Expr* expr);
 int Eval_type_path(Eval* self, Expr* expr);
+void Eval_writable(Eval* self, Expr* target, Maybe_Type type);
+Type Eval_func_type(Decl* decl);
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line);
 int Eval_anon_of(Eval* self, Decl* decl, String name);
 Maybe_Type Eval_block(Eval* self, Expr* expr);
@@ -934,6 +942,8 @@ void CReader_members(CReader* self, int open, int close);
 void CReader_global(CReader* self, int name, Type type);
 void CReader_fields(CReader* self, int start, int end, int index);
 void CReader_func(CReader* self, int start, int paren);
+Type CReader_param_type(CReader* self, int start, int end, int* name);
+Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name);
 void CReader_alias(CReader* self, int name, Type type);
 void CReader_typedef(CReader* self, int start, int end);
 void CReader_macros(CReader* self, Pre* pre);
@@ -953,6 +963,8 @@ void Transpiler_request(Transpiler* self, Decl* decl, Dynarr_Type args);
 void Transpiler_raw(Transpiler* self, String code);
 void Transpiler_stat(Transpiler* self, Stat* stat);
 void Transpiler_block(Transpiler* self, Expr* expr);
+void Transpiler_declarator(Transpiler* self, Type type, String name, Dynarr_Expr sizes);
+void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);
 void Transpiler_member(Transpiler* self, Expr* expr);
@@ -972,6 +984,7 @@ static int is_two(char* s);
 static void Lexer_skip(Lexer* self);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
+static Type Parser_func_type(Parser* self);
 static Expr Parser_ternary(Parser* self);
 static int Parser_is_assign(Parser* self);
 static int precedence(String op);
@@ -992,6 +1005,7 @@ static Stat Parser_if_stat(Parser* self, Stat stat);
 static Stat Parser_for_stat(Parser* self, Stat stat);
 static int Parser_is_var(Parser self);
 static Stat Parser_var(Parser* self, Stat stat);
+static Expr Parser_array_lit(Parser* self);
 static Field Parser_field(Parser* self);
 static Decl Parser_struct_decl(Parser* self, Decl decl);
 static int Parser_is_inner(Parser self);
@@ -1023,6 +1037,7 @@ static Maybe_Type Eval_assign(Eval* self, Expr* expr);
 static Maybe_Type Eval_path(Eval* self, Expr* expr);
 static void Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
+static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
 static Maybe_Type Eval_call(Eval* self, Expr* expr);
 static int Eval_has_field(Decl* decl, String name);
 static Maybe_Type Eval_member(Eval* self, Expr* expr);
@@ -1084,6 +1099,7 @@ static void CReader_param(CReader* self, int start, int end, Decl* decl);
 static void CReader_typedef_body(CReader* self, int start, int open, int name);
 static Maybe_Type C_macro_type(Dynarr_PTok body);
 static Dynarr_String C_params(Macro macro);
+static void Transpiler_func_typedef(Transpiler* self, Type type);
 static int Transpiler_is_outside(Transpiler* self, Type type);
 static void Transpiler_open_guard(Buf* out, Type type, char* kind, String name);
 static void Transpiler_close_guard(Buf* out, Type type);
@@ -1951,8 +1967,41 @@ static int Parser_is_number_word(String word)
     return (((((((String_is(word, "unsigned") || String_is(word, "signed")) || String_is(word, "short")) || String_is(word, "long")) || String_is(word, "int")) || String_is(word, "char")) || String_is(word, "float")) || String_is(word, "double"));
 }
 
+static Type Parser_func_type(Parser* self)
+{
+    Type type = (Type){ .name = String_from_c_string("func"), };
+    Dynarr_Type params = (Dynarr_Type){ 0 };
+    Type ret = (Type){ .name = String_from_c_string("void"), };
+    Parser_expect(self, "(");
+    while (Parser_until(self, ")"))
+    {
+        Dynarr_push_Type((&params), Parser_type(self));
+        Parser_eat(self, ",");
+    }
+    if (Parser_eat(self, "->"))
+    {
+        ret = Parser_type(self);
+    }
+    Dynarr_push_Type((&type.args), ret);
+    for (int i = 0; (i < params.length); (i++))
+    {
+        Dynarr_push_Type((&type.args), params.data[i]);
+    }
+    return type;
+}
+
 Type Parser_type(Parser* self)
 {
+    if (Parser_eat(self, "const"))
+    {
+        Type type = Parser_type(self);
+        type.is_const = 1;
+        return type;
+    }
+    if (Parser_eat(self, "func"))
+    {
+        return Parser_func_type(self);
+    }
     char* start = self->token.text.data;
     Type type = (Type){ .name = Parser_ident(self), };
     if (((String_is(type.name, "struct") || String_is(type.name, "union")) || String_is(type.name, "enum")))
@@ -2075,6 +2124,14 @@ static int Parser_type_parens(Parser self)
     if (((!Parser_eat((&self), "(")) || (self.token.kind != TokenKind_Ident)))
     {
         return 0;
+    }
+    if (Parser_eat((&self), "const"))
+    {
+        return ((self.token.kind == TokenKind_Ident) ? 2 : 0);
+    }
+    if (Parser_eat((&self), "func"))
+    {
+        return (Parser_is((&self), "(") ? 2 : 0);
     }
     Token first = Parser_advance((&self));
     if (((String_is(first.text, "struct") || String_is(first.text, "union")) || String_is(first.text, "enum")))
@@ -2525,6 +2582,10 @@ static int Parser_is_var(Parser self)
     {
         return 0;
     }
+    if (Parser_eat((&self), "func"))
+    {
+        return Parser_is((&self), "(");
+    }
     Parser_advance((&self));
     while (((((Parser_is((&self), "<") || Parser_is((&self), ">")) || Parser_is((&self), ",")) || Parser_is((&self), "*")) || ((depth > 0) && (self.token.kind == TokenKind_Ident))))
     {
@@ -2546,13 +2607,57 @@ static Stat Parser_var(Parser* self, Stat stat)
     Type type = Parser_type(self);
     Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_Box_Type(type), };
     var.name = Parser_ident(self);
+    Parser_sizes(self, (&var.sizes), var.type.data);
     if (Parser_eat(self, "="))
     {
-        var.body = Mem_Box_Expr(Parser_expr(self));
+        if (((var.sizes.length > 0) && Parser_is(self, "{")))
+        {
+            var.body = Mem_Box_Expr(Parser_array_lit(self));
+        }
+        else
+        {
+            var.body = Mem_Box_Expr(Parser_expr(self));
+        }
     }
     stat.kind = StatKind_Decl;
     stat.decl = Mem_Box_Decl(var);
     return stat;
+}
+
+void Parser_sizes(Parser* self, Dynarr_Expr* sizes, Type* type)
+{
+    while (Parser_eat(self, "["))
+    {
+        Expr size = (Expr){ .kind = ExprKind_IntLit, .line = self->token.line, };
+        if ((!Parser_is(self, "]")))
+        {
+            size = Parser_expr(self);
+        }
+        Parser_expect(self, "]");
+        Dynarr_push_Expr(sizes, size);
+        (type->is_ptr++);
+    }
+}
+
+static Expr Parser_array_lit(Parser* self)
+{
+    char* start = self->token.text.data;
+    Expr lit = (Expr){ .kind = ExprKind_ArrayLit, .line = self->token.line, };
+    Parser_expect(self, "{");
+    while (Parser_until(self, "}"))
+    {
+        if (Parser_is(self, "{"))
+        {
+            Dynarr_push_Expr((&lit.args), Parser_array_lit(self));
+        }
+        else
+        {
+            Dynarr_push_Expr((&lit.args), Parser_expr(self));
+        }
+        Parser_eat(self, ",");
+    }
+    lit.span = Parser_span(self, start);
+    return lit;
 }
 
 Decl Parser_decl(Parser* self)
@@ -2580,8 +2685,9 @@ Decl Parser_decl(Parser* self)
     {
         return Parser_enum_decl(self, decl);
     }
-    if (Parser_eat(self, "func"))
+    if ((Parser_is(self, "func") && (!Parser_is_var((*self)))))
     {
+        Parser_advance(self);
         return Parser_func(self, decl);
     }
     if (Parser_eat(self, "typedef"))
@@ -2602,9 +2708,10 @@ Decl Parser_decl(Parser* self)
 
 static Field Parser_field(Parser* self)
 {
-    int line = self->token.line;
-    Type type = Parser_type(self);
-    return (Field){ .type = type, .name = Parser_ident(self), .line = line, };
+    Field field = (Field){ .line = self->token.line, .type = Parser_type(self), };
+    field.name = Parser_ident(self);
+    Parser_sizes(self, (&field.sizes), (&field.type));
+    return field;
 }
 
 static Decl Parser_struct_decl(Parser* self, Decl decl)
@@ -2947,7 +3054,7 @@ void Eval_mismatch(Eval* self, int line, String span, Type want, Type got)
 
 static int Eval_is_known(Eval* self, Type type)
 {
-    return (((is_number(type.name) || String_is(type.name, "void")) || (Eval_find(self, DeclKind_Struct, type.name) >= 0)) || (Eval_find(self, DeclKind_Enum, type.name) >= 0));
+    return ((((is_number(type.name) || String_is(type.name, "void")) || Type_is_func(type)) || (Eval_find(self, DeclKind_Struct, type.name) >= 0)) || (Eval_find(self, DeclKind_Enum, type.name) >= 0));
 }
 
 void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got)
@@ -2961,6 +3068,10 @@ void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type g
     if ((self->has_c && ((!Eval_is_known(self, want.value)) || (!Eval_is_known(self, got.value)))))
     {
         return;
+    }
+    if (((((want.value.is_ptr > 0) && (got.value.is_ptr > 0)) && want.value.is_const) && (!got.value.is_const)))
+    {
+        want.value.is_const = 0;
     }
     if ((!Type_same(want.value, got.value)))
     {
@@ -3031,6 +3142,10 @@ int Type_same(Type self, Type other)
     {
         return 1;
     }
+    if ((((self.is_ptr > 0) && (other.is_ptr > 0)) && (self.is_const != other.is_const)))
+    {
+        return 0;
+    }
     if (((Type_is_void_ptr(self) && (other.is_ptr > 0)) || (Type_is_void_ptr(other) && (self.is_ptr > 0))))
     {
         return 1;
@@ -3049,8 +3164,36 @@ int Type_same(Type self, Type other)
     return 1;
 }
 
+int Type_is_func(Type self)
+{
+    return (String_is(self.name, "func") && (self.args.length > 0));
+}
+
 void Type_add_text(Type self, Buf* out)
 {
+    if (self.is_const)
+    {
+        Buf_add(out, "const ");
+    }
+    if (Type_is_func(self))
+    {
+        Buf_add(out, "func(");
+        for (int i = 1; (i < self.args.length); (i++))
+        {
+            if ((i > 1))
+            {
+                Buf_add(out, ", ");
+            }
+            Type_add_text(self.args.data[i], out);
+        }
+        Buf_add(out, ") -> ");
+        Type_add_text(self.args.data[0], out);
+        for (int i = 0; (i < self.is_ptr); (i++))
+        {
+            Buf_add(out, "*");
+        }
+        return;
+    }
     Buf_add_str(out, self.name);
     if ((self.args.length > 0))
     {
@@ -3080,7 +3223,7 @@ String Type_text(Type self)
 
 Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args)
 {
-    Type out = (Type){ .name = self.name, .is_ptr = self.is_ptr, };
+    Type out = (Type){ .name = self.name, .is_ptr = self.is_ptr, .is_const = self.is_const, };
     for (int i = 0; (i < names.length); (i++))
     {
         if (String_eq(self.name, names.data[i]))
@@ -3091,6 +3234,7 @@ Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args)
             }
             out = args.data[i];
             out.is_ptr += self.is_ptr;
+            out.is_const = (out.is_const || self.is_const);
             return Maybe_just_Type(out);
         }
     }
@@ -3129,7 +3273,7 @@ void Eval_type_ok(Eval* self, Type type, int line)
     {
         Eval_error(self, line, type.name, "wrong number of type args to", type.name);
     }
-    if (((((((!self->has_c) && (!is_number(type.name))) && (!String_is(type.name, "void"))) && (Eval_find(self, DeclKind_Struct, type.name) < 0)) && (Eval_find(self, DeclKind_Enum, type.name) < 0)) && (alias < 0)))
+    if ((((((((!self->has_c) && (!is_number(type.name))) && (!String_is(type.name, "void"))) && (!Type_is_func(type))) && (Eval_find(self, DeclKind_Struct, type.name) < 0)) && (Eval_find(self, DeclKind_Enum, type.name) < 0)) && (alias < 0)))
     {
         Eval_error(self, line, type.name, "unknown type", type.name);
     }
@@ -3153,6 +3297,7 @@ static Type Eval_open_alias(Eval* self, Type type, int c_too)
             break;
         }
         target.value.is_ptr += type.is_ptr;
+        target.value.is_const = (target.value.is_const || type.is_const);
         type = target.value;
         index = Eval_find(self, DeclKind_Alias, type.name);
         (depth++);
@@ -3422,6 +3567,7 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         case ExprKind_Binary:
         return Eval_binary(self, expr);
         case ExprKind_Postfix:
+        Eval_writable(self, expr->lhs.data, Eval_expr(self, expr->lhs.data));
         return Eval_expr(self, expr->lhs.data);
         case ExprKind_Cond:
         return Eval_cond(self, expr);
@@ -3441,6 +3587,12 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_cast(self, expr);
         case ExprKind_Sizeof:
         return Eval_sizeof_expr(self, expr);
+        case ExprKind_ArrayLit:
+        for (int i = 0; (i < expr->args.length); (i++))
+        {
+            Eval_expr(self, (&expr->args.data[i]));
+        }
+        break;
         case ExprKind_Inline:
         Eval_inline_value(self, expr);
         break;
@@ -3504,6 +3656,10 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     {
         return type;
     }
+    if ((String_is(expr->text, "++") || String_is(expr->text, "--")))
+    {
+        Eval_writable(self, expr->lhs.data, type);
+    }
     if (String_is(expr->text, "&"))
     {
         (type.value.is_ptr++);
@@ -3559,11 +3715,21 @@ static Maybe_Type Eval_cond(Eval* self, Expr* expr)
     return a;
 }
 
+void Eval_writable(Eval* self, Expr* target, Maybe_Type type)
+{
+    Maybe_Type open = Eval_unalias_maybe(self, type);
+    if ((((open.kind == MaybeKind_Just) && open.value.is_const) && (open.value.is_ptr == 0)))
+    {
+        Eval_error(self, target->line, target->span, "cannot change a const", target->span);
+    }
+}
+
 static Maybe_Type Eval_assign(Eval* self, Expr* expr)
 {
     Maybe_Type lhs = Eval_expr(self, expr->lhs.data);
     Maybe_Type rhs = Eval_expr(self, expr->rhs.data);
     Maybe_Type open = Eval_unalias_maybe(self, lhs);
+    Eval_writable(self, expr->lhs.data, lhs);
     if ((((!String_is(expr->text, "=")) && (open.kind == MaybeKind_Just)) && (open.value.is_ptr > 0)))
     {
         return lhs;
@@ -3597,11 +3763,34 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
     {
         return Maybe_nothing_Type();
     }
-    if (((Eval_find_func(self, expr->path) < 0) && (!(self->has_c && (expr->path.length == 1)))))
+    int func = Eval_find_func(self, expr->path);
+    if (((func < 0) && (!(self->has_c && (expr->path.length == 1)))))
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
     }
+    if (((func >= 0) && (self->decls.data[func].generics.length == 0)))
+    {
+        return Maybe_just_Type(Eval_func_type((&self->decls.data[func])));
+    }
     return Maybe_nothing_Type();
+}
+
+Type Eval_func_type(Decl* decl)
+{
+    Type type = Type_named("func");
+    if ((decl->type.data != 0))
+    {
+        Dynarr_push_Type((&type.args), decl->type.data[0]);
+    }
+    else
+    {
+        Dynarr_push_Type((&type.args), Type_named("void"));
+    }
+    for (int i = 0; (i < decl->fields.length); (i++))
+    {
+        Dynarr_push_Type((&type.args), decl->fields.data[i].type);
+    }
+    return type;
 }
 
 static void Eval_args(Eval* self, Expr* expr, Decl* func)
@@ -3628,14 +3817,35 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
     return Maybe_nothing_Type();
 }
 
+static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
+{
+    if ((((callee.kind == MaybeKind_Nothing) || (!Type_is_func(callee.value))) || (callee.value.is_ptr > 0)))
+    {
+        Eval_args(self, expr, 0);
+        return Maybe_nothing_Type();
+    }
+    Type func = callee.value;
+    if (((func.args.length - 1) != expr->args.length))
+    {
+        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs.data->span);
+    }
+    for (int i = 0; (i < expr->args.length); (i++))
+    {
+        Maybe_Type got = Eval_expr(self, (&expr->args.data[i]));
+        if (((i + 1) < func.args.length))
+        {
+            Eval_check(self, expr->line, expr->args.data[i].span, Maybe_just_Type(func.args.data[(i + 1)]), got);
+        }
+    }
+    return Maybe_just_Type(func.args.data[0]);
+}
+
 static Maybe_Type Eval_call(Eval* self, Expr* expr)
 {
     Expr* callee = expr->lhs.data;
-    if ((callee->kind != ExprKind_Path))
+    if (((callee->kind != ExprKind_Path) || ((callee->path.length == 1) && ((Eval_find_var(self, callee->path.data[0]) >= 0) || (Eval_find(self, DeclKind_Var, callee->path.data[0]) >= 0)))))
     {
-        Eval_expr(self, callee);
-        Eval_args(self, expr, 0);
-        return Maybe_nothing_Type();
+        return Eval_call_value(self, expr, Eval_unalias_maybe(self, Eval_expr(self, callee)));
     }
     String name = callee->path.data[(callee->path.length - 1)];
     int index = Eval_find_func(self, callee->path);
@@ -4632,7 +4842,7 @@ static String Pre_header_name(Dynarr_PTok line)
 
 static int Pre_is_noise(String word)
 {
-    return ((((((((((((((((String_is(word, "extern") || String_is(word, "static")) || String_is(word, "inline")) || String_is(word, "__inline")) || String_is(word, "__inline__")) || String_is(word, "const")) || String_is(word, "__const")) || String_is(word, "volatile")) || String_is(word, "__volatile__")) || String_is(word, "restrict")) || String_is(word, "__restrict")) || String_is(word, "__restrict__")) || String_is(word, "__extension__")) || String_is(word, "register")) || String_is(word, "_Noreturn")) || String_is(word, "_Nullable")) || String_is(word, "_Nonnull"));
+    return ((((((((((((((String_is(word, "extern") || String_is(word, "static")) || String_is(word, "inline")) || String_is(word, "__inline")) || String_is(word, "__inline__")) || String_is(word, "volatile")) || String_is(word, "__volatile__")) || String_is(word, "restrict")) || String_is(word, "__restrict")) || String_is(word, "__restrict__")) || String_is(word, "__extension__")) || String_is(word, "register")) || String_is(word, "_Noreturn")) || String_is(word, "_Nullable")) || String_is(word, "_Nonnull"));
 }
 
 static int Pre_is_wrapper(String word)
@@ -5357,7 +5567,11 @@ Type CReader_type(CReader* self, int start, int end)
     for (int i = start; (i < end); (i++))
     {
         String word = CReader_text(self, i);
-        if ((CReader_is(self, i, "*") || CReader_is(self, i, "[")))
+        if ((String_is(word, "const") || String_is(word, "__const")))
+        {
+            type.is_const = (type.is_const || (type.is_ptr == 0));
+        }
+        else if ((CReader_is(self, i, "*") || CReader_is(self, i, "[")))
         {
             (type.is_ptr++);
             i = CReader_closing(self, i);
@@ -5400,7 +5614,7 @@ int CReader_name_at(CReader* self, int start, int end)
     int name = (-1);
     for (int i = start; ((i < end) && (!CReader_is(self, i, "["))); (i++))
     {
-        if (CReader_is_ident(self, i))
+        if (((CReader_is_ident(self, i) && (!CReader_is(self, i, "const"))) && (!CReader_is(self, i, "__const"))))
         {
             name = i;
         }
@@ -5493,7 +5707,15 @@ void CReader_fields(CReader* self, int start, int end, int index)
 
 static void CReader_field(CReader* self, int start, int end, int index)
 {
-    int name = CReader_name_at(self, start, end);
+    int name = (-1);
+    Maybe_Type func = CReader_func_ptr(self, start, end, (&name));
+    if (((func.kind == MaybeKind_Just) && (name >= 0)))
+    {
+        Field field = (Field){ .type = func.value, .name = CReader_text(self, name), .line = self->tokens.data[name].line, };
+        Dynarr_push_Field((&self->decls.data[index].fields), field);
+        return;
+    }
+    name = CReader_name_at(self, start, end);
     if ((((((name <= start) || (CReader_find_at(self, start, end, "{") >= 0)) || (CReader_find_at(self, start, end, ":") >= 0)) || (CReader_find_at(self, start, end, "(") >= 0)) || (CReader_find_at(self, start, end, ",") >= 0)))
     {
         return;
@@ -5571,29 +5793,75 @@ static void CReader_param(CReader* self, int start, int end, Decl* decl)
     {
         return;
     }
-    int name = CReader_name_at(self, start, end);
-    Field param = (Field){ .name = String_from_c_string("arg"), .line = decl->line, };
-    if ((CReader_find_at(self, start, end, "(") >= 0))
+    int name = (-1);
+    Field param = (Field){ .name = String_from_c_string("arg"), .type = CReader_param_type(self, start, end, (&name)), .line = decl->line, };
+    if ((name >= 0))
     {
-        param.type = Type_named("void");
-        param.type.is_ptr = 1;
-    }
-    else if ((((name > start) && (name == (end - 1))) && (!C_is_number_word(CReader_text(self, name)))))
-    {
-        param.type = CReader_type(self, start, name);
         param.name = CReader_text(self, name);
-    }
-    else if (((name > start) && CReader_is(self, (name + 1), "[")))
-    {
-        param.type = CReader_type(self, start, name);
-        (param.type.is_ptr++);
-        param.name = CReader_text(self, name);
-    }
-    else
-    {
-        param.type = CReader_type(self, start, end);
     }
     Dynarr_push_Field((&decl->fields), param);
+}
+
+Type CReader_param_type(CReader* self, int start, int end, int* name)
+{
+    Maybe_Type func = CReader_func_ptr(self, start, end, name);
+    if ((func.kind == MaybeKind_Just))
+    {
+        return func.value;
+    }
+    int at = CReader_name_at(self, start, end);
+    if ((((at > start) && (at == (end - 1))) && (!C_is_number_word(CReader_text(self, at)))))
+    {
+        name[0] = at;
+        return CReader_type(self, start, at);
+    }
+    if (((at > start) && CReader_is(self, (at + 1), "[")))
+    {
+        Type type = CReader_type(self, start, at);
+        name[0] = at;
+        (type.is_ptr++);
+        return type;
+    }
+    return CReader_type(self, start, end);
+}
+
+Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name)
+{
+    int open = CReader_find_at(self, start, end, "(");
+    if (((open < 0) || (!CReader_is(self, (open + 1), "*"))))
+    {
+        return Maybe_nothing_Type();
+    }
+    int close = CReader_closing(self, open);
+    int params = (close + 1);
+    if ((!CReader_is(self, params, "(")))
+    {
+        return Maybe_nothing_Type();
+    }
+    Type type = Type_named("func");
+    int last = CReader_closing(self, params);
+    int i = (params + 1);
+    Dynarr_push_Type((&type.args), CReader_type(self, start, open));
+    name[0] = CReader_name_at(self, (open + 1), close);
+    for (int k = (open + 2); ((k < close) && CReader_is(self, k, "*")); (k++))
+    {
+        (type.is_ptr++);
+    }
+    while ((i < last))
+    {
+        int stop = CReader_find_at(self, i, last, ",");
+        int inner = (-1);
+        if ((stop < 0))
+        {
+            stop = last;
+        }
+        if ((((stop > i) && (!CReader_is(self, i, "..."))) && (!(((stop - i) == 1) && CReader_is(self, i, "void")))))
+        {
+            Dynarr_push_Type((&type.args), CReader_param_type(self, i, stop, (&inner)));
+        }
+        i = (stop + 1);
+    }
+    return Maybe_just_Type(type);
 }
 
 void CReader_alias(CReader* self, int name, Type type)
@@ -5609,12 +5877,11 @@ void CReader_typedef(CReader* self, int start, int end)
     int after = start;
     if (((paren >= 0) && ((open < 0) || (paren < open))))
     {
-        int inner = CReader_name_at(self, paren, CReader_closing(self, paren));
-        Type fn = Type_named("void");
-        fn.is_ptr = 1;
-        if ((inner > paren))
+        int inner = (-1);
+        Maybe_Type func = CReader_func_ptr(self, start, end, (&inner));
+        if (((func.kind == MaybeKind_Just) && (inner >= 0)))
         {
-            CReader_alias(self, inner, fn);
+            CReader_alias(self, inner, func.value);
         }
         return;
     }
@@ -5770,6 +6037,10 @@ String Transpiler_run(Transpiler* self)
 
 void Type_mangle(Type self, Buf* out)
 {
+    if (self.is_const)
+    {
+        Buf_add(out, "const_");
+    }
     for (int i = 0; (i < self.name.len); (i++))
     {
         if ((((self.name.data[i] == ' ') || (self.name.data[i] == '\n')) || (self.name.data[i] == '\t')))
@@ -5827,6 +6098,10 @@ void Transpiler_ctype(Transpiler* self, Type type)
     Type base = type;
     int index = Eval_find((&self->eval), DeclKind_Struct, type.name);
     base.is_ptr = 0;
+    if (Type_is_func(base))
+    {
+        Transpiler_func_typedef(self, base);
+    }
     if (((index >= 0) && (type.is_ptr > 0)))
     {
         Transpiler_declare(self, base);
@@ -5834,6 +6109,11 @@ void Transpiler_ctype(Transpiler* self, Type type)
     else if ((index >= 0))
     {
         Transpiler_ensure(self, base);
+    }
+    if (type.is_const)
+    {
+        Buf_add(self->out, "const ");
+        base.is_const = 0;
     }
     if ((base.args.length > 0))
     {
@@ -5847,6 +6127,42 @@ void Transpiler_ctype(Transpiler* self, Type type)
     {
         Buf_add(self->out, "*");
     }
+}
+
+static void Transpiler_func_typedef(Transpiler* self, Type type)
+{
+    Buf name = (Buf){ 0 };
+    Buf def = (Buf){ 0 };
+    Buf* out = self->out;
+    Type_mangle(type, (&name));
+    if (has_name(self->typedefs, Buf_text(name)))
+    {
+        return;
+    }
+    Dynarr_push_String((&self->typedefs), Buf_text(name));
+    self->out = (&def);
+    Buf_add((&def), "typedef ");
+    Transpiler_ctype(self, type.args.data[0]);
+    Buf_add((&def), " (*");
+    Buf_add_str((&def), Buf_text(name));
+    Buf_add((&def), ")(");
+    if ((type.args.length == 1))
+    {
+        Buf_add((&def), "void");
+    }
+    for (int i = 1; (i < type.args.length); (i++))
+    {
+        if ((i > 1))
+        {
+            Buf_add((&def), ", ");
+        }
+        Transpiler_ctype(self, type.args.data[i]);
+    }
+    Buf_add((&def), ");\n");
+    self->out = out;
+    Transpiler_open_guard((&self->types), type, "TYPEDEF", Buf_text(name));
+    Buf_add_str((&self->types), Buf_text(def));
+    Transpiler_close_guard((&self->types), type);
 }
 
 void Transpiler_type(Transpiler* self, Type type)
@@ -5948,10 +6264,12 @@ void Transpiler_ensure(Transpiler* self, Type type)
     {
         Field field = decl->fields.data[i];
         Maybe_Type field_type = Type_subst(field.type, decl->generics, type.args);
+        field_type.value.is_ptr -= field.sizes.length;
         Buf_add((&body), "    ");
         Transpiler_ctype(self, field_type.value);
         Buf_add((&body), " ");
         Buf_add_str((&body), field.name);
+        Transpiler_sizes(self, field.sizes);
         Buf_add((&body), ";\n");
     }
     Buf_add((&body), "};\n");
@@ -6234,11 +6552,28 @@ void Transpiler_block(Transpiler* self, Expr* expr)
     self->eval.vars.length = vars_len;
 }
 
+void Transpiler_declarator(Transpiler* self, Type type, String name, Dynarr_Expr sizes)
+{
+    type.is_ptr -= sizes.length;
+    Transpiler_type(self, type);
+    Buf_add(self->out, " ");
+    Buf_add_str(self->out, name);
+    Transpiler_sizes(self, sizes);
+}
+
+void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes)
+{
+    for (int i = 0; (i < sizes.length); (i++))
+    {
+        Buf_add(self->out, "[");
+        Transpiler_expr(self, (&sizes.data[i]));
+        Buf_add(self->out, "]");
+    }
+}
+
 static void Transpiler_var(Transpiler* self, Decl* decl)
 {
-    Transpiler_type(self, decl->type.data[0]);
-    Buf_add(self->out, " ");
-    Buf_add_str(self->out, decl->name);
+    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
     if ((decl->body.data != 0))
     {
         Buf_add(self->out, " = ");
@@ -6351,6 +6686,15 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Buf_add(self->out, ")");
         Transpiler_expr(self, expr->lhs.data);
         Buf_add(self->out, ")");
+        break;
+        case ExprKind_ArrayLit:
+        Buf_add(self->out, "{ ");
+        for (int i = 0; (i < expr->args.length); (i++))
+        {
+            Transpiler_expr(self, (&expr->args.data[i]));
+            Buf_add(self->out, ", ");
+        }
+        Buf_add(self->out, "}");
         break;
         case ExprKind_Sizeof:
         Buf_add(self->out, "sizeof(");
@@ -6563,9 +6907,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    Transpiler_type(self, decl->type.data[0]);
-    Buf_add(self->out, " ");
-    Buf_add_str(self->out, decl->name);
+    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
     if ((decl->body.data != 0))
     {
         Buf_add(self->out, " = ");
@@ -6576,9 +6918,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         self->out = (&self->protos);
         Buf_add(self->out, "extern ");
-        Transpiler_type(self, decl->type.data[0]);
-        Buf_add(self->out, " ");
-        Buf_add_str(self->out, decl->name);
+        Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
         Buf_add(self->out, ";\n");
     }
 }

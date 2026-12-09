@@ -1,6 +1,6 @@
 #module "./elcc_unit.elc"
 
-// a typedef name and the type it names; a func pointer is void*
+// a typedef name and the type it names
 func CReader::alias(CReader* self, int name, Type type)
 {
     Decl decl = Decl {
@@ -21,17 +21,16 @@ func CReader::typedef(CReader* self, int start, int end)
     int paren = CReader::find_at(self, start, end, "(");
     int after = start;
 
-    // typedef int (*compare) (void*, void*): the name is after (*
+    // typedef int (*compare) (void*, void*): the name is after (*; a typedef of a func that
+    // is not a pointer, typedef void f(int), is left to C
     if (paren >= 0 && (open < 0 || paren < open))
     {
-        int     inner = CReader::name_at(self, paren, CReader::closing(self, paren));
-        Type    fn = Type::named("void");
+        int         inner = -1;
+        Maybe<Type> func = CReader::func_ptr(self, start, end, &inner);
 
-        fn.is_ptr = 1;
-
-        if (inner > paren)
+        if (func.kind == MaybeKind::Just && inner >= 0)
         {
-            CReader::alias(self, inner, fn);
+            CReader::alias(self, inner, func.value);
         }
 
         return;

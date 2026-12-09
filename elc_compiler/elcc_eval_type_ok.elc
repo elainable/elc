@@ -19,7 +19,7 @@ func Eval::type_ok(Eval* self, Type type, int line)
     }
 
     // with a C header, a type elc does not know may be C's, like FILE: C checks it
-    if (!self.has_c && !is_number(type.name) && !String::is(type.name, "void")
+    if (!self.has_c && !is_number(type.name) && !String::is(type.name, "void") && !Type::is_func(type)
         && Eval::find(self, DeclKind::Struct, type.name) < 0
         && Eval::find(self, DeclKind::Enum, type.name) < 0
         && alias < 0)

@@ -75,6 +75,7 @@ typedef enum
     ExprKind_Postfix,
     ExprKind_Cast,
     ExprKind_Sizeof,
+    ExprKind_ArrayLit,
 } ExprKind;
 
 typedef struct FieldInit FieldInit;
@@ -126,6 +127,7 @@ struct Type
     String name;
     Dynarr_Type args;
     int is_ptr;
+    int is_const;
 };
 
 #ifndef ELC_STRUCT_Dynarr_String
@@ -159,6 +161,7 @@ struct Field
     Type type;
     String name;
     int line;
+    Dynarr_Expr sizes;
     int is_anon;
 };
 
@@ -217,6 +220,7 @@ struct Decl
     Dynarr_String generics;
     Dynarr_Field fields;
     Ptr_Type type;
+    Dynarr_Expr sizes;
     Ptr_Expr body;
 };
 

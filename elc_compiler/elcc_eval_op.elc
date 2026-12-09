@@ -21,6 +21,11 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
         return type;
     }
 
+    if (String::is(expr.text, "++") || String::is(expr.text, "--"))
+    {
+        Eval::writable(self, expr.lhs.data, type);
+    }
+
     if (String::is(expr.text, "&"))
     {
         type.value.is_ptr++;
@@ -96,11 +101,24 @@ static func Eval::cond(Eval* self, Expr* expr) -> Maybe<Type>
 }
 
 // a = b, and a += b like a = a + b: p += 1 moves a pointer
+// x = 1, x++ and *p = c change a value: not a const one
+func Eval::writable(Eval* self, Expr* target, Maybe<Type> type)
+{
+    Maybe<Type> open = Eval::unalias_maybe(self, type);
+
+    if (open.kind == MaybeKind::Just && open.value.is_const && open.value.is_ptr == 0)
+    {
+        Eval::error(self, target.line, target.span, "cannot change a const", target.span);
+    }
+}
+
 static func Eval::assign(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
     Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
     Maybe<Type> open = Eval::unalias_maybe(self, lhs);
+
+    Eval::writable(self, expr.lhs.data, lhs);
 
     if (!String::is(expr.text, "=") && open.kind == MaybeKind::Just && open.value.is_ptr > 0)
     {

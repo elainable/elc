@@ -4,6 +4,11 @@
 // Ptr<char*> -> Ptr_charp
 func Type::mangle(Type self, Buf* out)
 {
+    if (self.is_const)
+    {
+        Buf::add(out, "const_");
+    }
+
     // unsigned long -> unsigned_long
     for (int i = 0; i < self.name.len; i++)
     {

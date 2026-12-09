@@ -1,10 +1,28 @@
 #module "./elcc_transpiler.elc"
 
+// int counts[16]: the element type, the name, then the sizes
+func Transpiler::declarator(Transpiler* self, Type type, String name, Dynarr<Expr> sizes)
+{
+    type.is_ptr -= sizes.length;
+    Transpiler::type(self, type);
+    Buf::add(self.out, " ");
+    Buf::add_str(self.out, name);
+    Transpiler::sizes(self, sizes);
+}
+
+func Transpiler::sizes(Transpiler* self, Dynarr<Expr> sizes)
+{
+    for (int i = 0; i < sizes.length; i++)
+    {
+        Buf::add(self.out, "[");
+        Transpiler::expr(self, &sizes.data[i]);
+        Buf::add(self.out, "]");
+    }
+}
+
 static func Transpiler::var(Transpiler* self, Decl* decl)
 {
-    Transpiler::type(self, decl.type.data[0]);
-    Buf::add(self.out, " ");
-    Buf::add_str(self.out, decl.name);
+    Transpiler::declarator(self, decl.type.data[0], decl.name, decl.sizes);
 
     if (decl.body.data != 0)
     {
