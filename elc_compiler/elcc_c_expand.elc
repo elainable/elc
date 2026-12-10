@@ -205,6 +205,24 @@ static func Pre::subst(Pre* self, Macro macro, Dynarr<Dynarr<PTok>> args, Dynarr
         PTok    tok = body.data[i];
         int     param = Pre::param(macro, tok.text);
 
+        // GNU , ## __VA_ARGS__: the comma goes when there are no variadic args
+        if (String::is(tok.text, "##") && out.len > 0 && String::is(out.data[out.len - 1].text, ",")
+            && i + 1 < body.len && macro.is_variadic
+            && Pre::param(macro, body.data[i + 1].text) == macro.params.len - 1)
+        {
+            Dynarr<PTok> rest = Pre::arg(macro, args, macro.params.len - 1);
+
+            if (rest.len == 0)
+            {
+                Dynarr::pop(&out);
+            }
+
+            rest = Pre::expand(self, rest, active);
+            Dynarr::extend(&out, Dynarr::slice(&rest));
+            i++;
+            continue;
+        }
+
         if (String::is(tok.text, "#") && i + 1 < body.len && Pre::param(macro, body.data[i + 1].text) >= 0)
         {
             Dynarr::push(&out, Pre::stringify(Pre::arg(macro, args, Pre::param(macro, body.data[i + 1].text))));

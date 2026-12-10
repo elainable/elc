@@ -125,6 +125,14 @@ typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Maybe_PTok
+#define ELC_TYPEDEF_Maybe_PTok
+typedef struct Maybe_PTok Maybe_PTok;
+#endif
+#ifndef ELC_TYPEDEF_Slice_PTok
+#define ELC_TYPEDEF_Slice_PTok
+typedef struct Slice_PTok Slice_PTok;
+#endif
 #ifndef ELC_TYPEDEF_Dynarr_Field
 #define ELC_TYPEDEF_Dynarr_Field
 typedef struct Dynarr_Field Dynarr_Field;
@@ -421,6 +429,24 @@ struct Maybe_Type
 {
     MaybeKind kind;
     Type value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_PTok
+#define ELC_STRUCT_Maybe_PTok
+struct Maybe_PTok
+{
+    MaybeKind kind;
+    PTok value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Slice_PTok
+#define ELC_STRUCT_Slice_PTok
+struct Slice_PTok
+{
+    PTok* data;
+    int len;
 };
 #endif
 

@@ -72,6 +72,9 @@ static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value);
 static void HashMap_set_String_int(HashMap_String_int* self, String key, int value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value);
+static Maybe_PTok Dynarr_pop_PTok(Dynarr_PTok* self);
+static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values);
+static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self);
 static Type* Mem_box_Type(Type value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static Maybe_Type Maybe_nothing_Type(void);
@@ -87,6 +90,10 @@ static int HashMap_find_String_int(HashMap_String_int* self, String key);
 static Maybe_int Maybe_nothing_int(void);
 static Maybe_int Maybe_just_int(int value);
 static void HashMap_grow_String_int(HashMap_String_int* self);
+static Maybe_PTok Maybe_nothing_PTok(void);
+static Maybe_PTok Maybe_just_PTok(PTok value);
+static void Dynarr_reserve_PTok(Dynarr_PTok* self, int cap);
+static Slice_PTok Slice_of_PTok(PTok* data, int len);
 static Type* Mem_alloc_Type(int count);
 static void Dynarr_free_int(Dynarr_int* self);
 
@@ -1189,6 +1196,18 @@ static Dynarr_PTok Pre_subst(Pre* self, Macro macro, Dynarr_Dynarr_PTok args, Dy
     {
         PTok tok = body.data[i];
         int param = Pre_param(macro, tok.text);
+        if (String_is(tok.text, "##") && out.len > 0 && String_is(out.data[out.len - 1].text, ",") && i + 1 < body.len && macro.is_variadic && Pre_param(macro, body.data[i + 1].text) == macro.params.len - 1)
+        {
+            Dynarr_PTok rest = Pre_arg(macro, args, macro.params.len - 1);
+            if (rest.len == 0)
+            {
+                Dynarr_pop_PTok(&out);
+            }
+            rest = Pre_expand(self, rest, active);
+            Dynarr_extend_PTok(&out, Dynarr_slice_PTok(&rest));
+            i++;
+            continue;
+        }
         if (String_is(tok.text, "#") && i + 1 < body.len && Pre_param(macro, body.data[i + 1].text) >= 0)
         {
             Dynarr_push_PTok(&out, Pre_stringify(Pre_arg(macro, args, Pre_param(macro, body.data[i + 1].text))));
@@ -2219,6 +2238,30 @@ static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
     self->data[self->len++] = value;
 }
 
+static Maybe_PTok Dynarr_pop_PTok(Dynarr_PTok* self)
+{
+    if (self->len == 0)
+    {
+        return Maybe_nothing_PTok();
+    }
+    self->len--;
+    return Maybe_just_PTok(self->data[self->len]);
+}
+
+static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values)
+{
+    Dynarr_reserve_PTok(self, self->len + values.len);
+    for (int i = 0; i < values.len; i++)
+    {
+        Dynarr_push_PTok(self, values.data[i]);
+    }
+}
+
+static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self)
+{
+    return Slice_of_PTok(self->data, self->len);
+}
+
 static Type* Mem_box_Type(Type value)
 {
     Type* at = Mem_alloc_Type(1);
@@ -2386,6 +2429,30 @@ static void HashMap_grow_String_int(HashMap_String_int* self)
         self->next.data[i] = self->heads.data[h];
         self->heads.data[h] = i;
     }
+}
+
+static Maybe_PTok Maybe_nothing_PTok(void)
+{
+    return (Maybe_PTok){ .kind = MaybeKind_Nothing, };
+}
+
+static Maybe_PTok Maybe_just_PTok(PTok value)
+{
+    return (Maybe_PTok){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static void Dynarr_reserve_PTok(Dynarr_PTok* self, int cap)
+{
+    if (cap > self->cap)
+    {
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(PTok) * self->cap, sizeof(PTok) * cap);
+        self->cap = cap;
+    }
+}
+
+static Slice_PTok Slice_of_PTok(PTok* data, int len)
+{
+    return (Slice_PTok){ .data = data, .len = len, };
 }
 
 static Type* Mem_alloc_Type(int count)
