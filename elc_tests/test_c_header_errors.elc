@@ -1,0 +1,7 @@
+#include <stdio.h>
+#include <nope_header.h>
+
+func main() -> int
+{
+    return 0;
+}

@@ -1,6 +1,7 @@
 #module "./elcc_unit.elc"
 #include "./elcc_c_lex.elc"
 #include "./elcc_c_dirs.elc"
+#include "./elcc_c_flags.elc"
 #include "./elcc_c_pre.elc"
 #include "./elcc_c_define.elc"
 #include "./elcc_c_expand.elc"
@@ -25,6 +26,7 @@ struct CReader
 {
     Dynarr<CToken>  tokens;
     Dynarr<Decl>    decls;
+    int             found;
 }
 
 // the readers made so far by header name: headers do not change while the language server runs
@@ -43,11 +45,15 @@ func CReader::header(String name) -> CReader
 
     Pre pre = Pre::new();
 
-    Pre::include_name(&pre, name, 0, -1);
+    reader.found = Pre::include_name(&pre, name, 0, -1);
     reader.tokens = pre.out;
     CReader::read(&reader);
     CReader::macros(&reader, &pre);
-    HashMap::set(&readers, String::from_cstr(String::to_c(name)), reader);
+    // one not found yet may be found once compile_flags.txt has its folder
+    if (reader.found)
+    {
+        HashMap::set(&readers, String::from_cstr(String::to_c(name)), reader);
+    }
 
     return reader;
 }

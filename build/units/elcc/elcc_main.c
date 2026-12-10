@@ -4,6 +4,7 @@ static void print_diag(Unit* unit, Diag diag);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
+static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 
 static void print_diag(Unit* unit, Diag diag)
 {
@@ -27,20 +28,46 @@ int main(int argc, char** argv)
         printf("elcc %s\n", ELC_VERSION);
         return 0;
     }
-    int lines = argc == 4 && String_is(String_from_cstr(argv[1]), "-g");
-    char** args = argv + lines;
-    if (argc - lines != 3)
+    int lines = 0;
+    Dynarr_charp files = (Dynarr_charp){ 0 };
+    for (int i = 1; i < argc; i++)
+    {
+        String arg = String_from_cstr(argv[i]);
+        if (String_is(arg, "-g"))
+        {
+            lines = 1;
+        }
+        else if (String_is(arg, "-I") && i + 1 < argc)
+        {
+            i++;
+            Pre_add_dir(argv[i]);
+        }
+        else if (String_starts(arg, String_from_cstr("-I")) && arg.len > 2)
+        {
+            Pre_add_dir(argv[i] + 2);
+        }
+        else if (String_starts(arg, String_from_cstr("-")))
+        {
+            print_usage();
+            return 1;
+        }
+        else
+        {
+            Dynarr_push_charp(&files, argv[i]);
+        }
+    }
+    if (files.len != 2)
     {
         print_usage();
         return 1;
     }
-    char* text = File_read(args[1]);
+    char* text = File_read(files.data[0]);
     if (text == 0)
     {
         print_usage();
         return 1;
     }
-    Unit unit = Unit_check(args[1], text);
+    Unit unit = Unit_check(files.data[0], text);
     for (int i = 0; i < unit.diags.len; i++)
     {
         print_diag(&unit, unit.diags.data[i]);
@@ -49,13 +76,13 @@ int main(int argc, char** argv)
     {
         return 1;
     }
-    if (String_ends(String_from_cstr(args[2]), "/"))
+    if (String_ends(String_from_cstr(files.data[1]), "/"))
     {
-        return write_units(&unit, args[2], lines);
+        return write_units(&unit, files.data[1], lines);
     }
     Transpiler transpiler = Transpiler_new(&unit);
     transpiler.lines = lines;
-    if (!File_write(args[2], Transpiler_run(&transpiler)))
+    if (!File_write(files.data[1], Transpiler_run(&transpiler)))
     {
         print_usage();
         return 1;
@@ -101,7 +128,21 @@ static int write_units(Unit* unit, char* dir, int lines)
 
 static void print_usage(void)
 {
-    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n"
+    fprintf(stderr, "usage: elcc [-g] [-I dir] file.elc out.c, or out/ for a .c and .h per #header\n"
+        "       -g adds #line, -I dir is looked in first for C headers\n"
         "       elcc --version\n");
+}
+
+static void Dynarr_push_charp(Dynarr_charp* self, char* value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
 }
 

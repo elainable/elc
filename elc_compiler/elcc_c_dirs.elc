@@ -4,11 +4,20 @@
 #include <string.h>
 #include <unistd.h>
 
-// the folders C headers are found in, in the order a C compiler looks:
+// the folders of elcc -I, in the order they are given
+static Dynarr<c_string> include_dirs;
+
+// elcc -I dir: looked in before the others
+func Pre::add_dir(c_string dir)
+{
+    Dynarr::push(&include_dirs, dir);
+}
+
+// the folders C headers are found in, in the order a C compiler looks: the -I ones, then
 // $ELC_INCLUDE (folders split by :), else gcc's own, /usr/local/include, /usr/include
 func Pre::dirs() -> Dynarr<c_string>
 {
-    Dynarr<c_string>    dirs = Dynarr<c_string> {};
+    Dynarr<c_string>    dirs = Dynarr::clone(&include_dirs);
     c_string            env = inline { getenv("ELC_INCLUDE") };
 
     if (env != 0)

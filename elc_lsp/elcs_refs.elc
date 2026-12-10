@@ -206,6 +206,8 @@ func Refs::places(Server* server, Doc* doc, int line, int column) -> Dynarr<Plac
 
         if (other.unit.kind == MaybeKind::Nothing)
         {
+            Pre::flags(other.path);
+
             Unit unit = Unit::check(other.path, other.text);
 
             if (unit.parsed)

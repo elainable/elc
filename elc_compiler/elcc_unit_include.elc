@@ -1,10 +1,12 @@
 #module "./elcc_unit.elc"
 #include <string.h>
 
-// the decls of a C header like <stdio.h>, once; the header name is kept in seen like a path
-static func Unit::header(Unit* self, String name)
+// the decls of a C header like <stdio.h>, once; the header name is kept in seen like a path.
+// An error on the include when it is not in any folder
+static func Unit::header(Unit* self, c_string from, Decl* decl)
 {
-    c_string key = String::to_c(name);
+    String      name = decl.name;
+    c_string    key = String::to_c(name);
 
     for (int i = 0; i < self.seen.len; i++)
     {
@@ -19,6 +21,18 @@ static func Unit::header(Unit* self, String name)
     Dynarr::push(&self.units, 0);
 
     CReader reader = CReader::header(name);
+
+    if (!reader.found)
+    {
+        Diag diag = Diag {
+            .file = from,
+            .line = decl.line,
+            .msg = "no such C header",
+            .name = name,
+        };
+
+        Dynarr::push(&self.diags, diag);
+    }
 
     for (int i = 0; i < reader.decls.len; i++)
     {
@@ -49,7 +63,7 @@ static func Unit::include(Unit* self, c_string from, Decl* decl)
 {
     if (decl.path.len == 0 && String::starts(decl.name, String::from_cstr("<")))
     {
-        Unit::header(self, decl.name);
+        Unit::header(self, from, decl);
 
         return;
     }

@@ -1369,6 +1369,7 @@ Dynarr_Place Refs_places(Server* server, Doc* doc, int line, int column)
         }
         if (other.unit.kind == MaybeKind_Nothing)
         {
+            Pre_flags(other.path);
             Unit unit = Unit_check(other.path, other.text);
             if (unit.parsed)
             {
@@ -1943,6 +1944,7 @@ static void Server_changed(Server* self, char* body)
     }
     Doc* doc = Server_doc(self, uri.value);
     doc->text = Json_text(text.value);
+    Pre_flags(doc->path);
     Unit unit = Unit_check(doc->path, doc->text);
     if (unit.parsed)
     {

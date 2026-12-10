@@ -44,8 +44,8 @@ func Pre::new() -> Pre
 }
 
 // <stdio.h> or "x.h"; from is the folder of the file that has the #include, next the folder
-// to look after for #include_next, else -1
-func Pre::include_name(Pre* self, String name, c_string from, int next)
+// to look after for #include_next, else -1. 0 when it is not found
+func Pre::include_name(Pre* self, String name, c_string from, int next) -> int
 {
     int     quoted = name.data[0] == '"';
     String  inner = String {
@@ -62,7 +62,7 @@ func Pre::include_name(Pre* self, String name, c_string from, int next)
         {
             Pre::run_file(self, path, -1);
 
-            return;
+            return 1;
         }
     }
 
@@ -74,9 +74,11 @@ func Pre::include_name(Pre* self, String name, c_string from, int next)
         {
             Pre::run_file(self, path, i);
 
-            return;
+            return 1;
         }
     }
+
+    return 0;
 }
 
 // the cached file, read and split on first use

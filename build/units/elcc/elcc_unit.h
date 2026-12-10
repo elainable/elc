@@ -141,6 +141,10 @@ typedef struct Dynarr_Field Dynarr_Field;
 #define ELC_TYPEDEF_Dynarr_Type
 typedef struct Dynarr_Type Dynarr_Type;
 #endif
+#ifndef ELC_TYPEDEF_Slice_charp
+#define ELC_TYPEDEF_Slice_charp
+typedef struct Slice_charp Slice_charp;
+#endif
 
 struct Use
 {
@@ -267,6 +271,7 @@ struct CReader
 {
     Dynarr_CToken tokens;
     Dynarr_Decl decls;
+    int found;
 };
 
 struct CToken
@@ -450,6 +455,15 @@ struct Slice_PTok
 };
 #endif
 
+#ifndef ELC_STRUCT_Slice_charp
+#define ELC_STRUCT_Slice_charp
+struct Slice_charp
+{
+    char** data;
+    int len;
+};
+#endif
+
 #ifndef ELC_STRUCT_Dynarr_Field
 #define ELC_STRUCT_Dynarr_Field
 struct Dynarr_Field
@@ -484,10 +498,12 @@ void CReader_add(CReader* self, Decl decl);
 int CReader_find(CReader* self, DeclKind kind, String name);
 Dynarr_PTok CLex_all(char* text);
 PTok CLex_make(String text, int line);
+void Pre_add_dir(char* dir);
 Dynarr_charp Pre_dirs(void);
 int Pre_exists(char* path);
+void Pre_flags(char* path);
 Pre Pre_new(void);
-void Pre_include_name(Pre* self, String name, char* from, int next);
+int Pre_include_name(Pre* self, String name, char* from, int next);
 int Pre_macro(Pre* self, String name);
 void Pre_undef(Pre* self, String name);
 void Pre_define(Pre* self, Dynarr_PTok line, char* file);

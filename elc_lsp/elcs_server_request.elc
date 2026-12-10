@@ -16,6 +16,9 @@ static func Server::changed(Server* self, char* body)
     // one copy of the text, so the diag spans point into doc.text
     doc.text = Json::text(text.value);
 
+    // the -I folders of the project, as clangd finds them
+    Pre::flags(doc.path);
+
     Unit unit = Unit::check(doc.path, doc.text);
 
     // completion keeps using the last version that parsed

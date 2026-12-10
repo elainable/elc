@@ -14,16 +14,20 @@
 typedef struct Unit Unit;
 typedef struct Diag Diag;
 typedef struct String String;
-#ifndef ELC_TYPEDEF_Dynarr_Decl
-#define ELC_TYPEDEF_Dynarr_Decl
-typedef struct Dynarr_Decl Dynarr_Decl;
+#ifndef ELC_TYPEDEF_Dynarr_charp
+#define ELC_TYPEDEF_Dynarr_charp
+typedef struct Dynarr_charp Dynarr_charp;
 #endif
-typedef struct Decl Decl;
 typedef struct Alloc Alloc;
 #ifndef ELC_TYPEDEF_func_voidp_voidp_voidp_long_long
 #define ELC_TYPEDEF_func_voidp_voidp_voidp_long_long
 typedef void* (*func_voidp_voidp_voidp_long_long)(void*, void*, long, long);
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Decl
+#define ELC_TYPEDEF_Dynarr_Decl
+typedef struct Dynarr_Decl Dynarr_Decl;
+#endif
+typedef struct Decl Decl;
 #ifndef ELC_TYPEDEF_HashMap_String_Dynarr_int
 #define ELC_TYPEDEF_HashMap_String_Dynarr_int
 typedef struct HashMap_String_Dynarr_int HashMap_String_Dynarr_int;
@@ -43,10 +47,6 @@ typedef struct Dynarr_int Dynarr_int;
 #ifndef ELC_TYPEDEF_Dynarr_Diag
 #define ELC_TYPEDEF_Dynarr_Diag
 typedef struct Dynarr_Diag Dynarr_Diag;
-#endif
-#ifndef ELC_TYPEDEF_Dynarr_charp
-#define ELC_TYPEDEF_Dynarr_charp
-typedef struct Dynarr_charp Dynarr_charp;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Use
 #define ELC_TYPEDEF_Dynarr_Use
@@ -273,6 +273,10 @@ typedef struct Maybe_PTok Maybe_PTok;
 #define ELC_TYPEDEF_Slice_PTok
 typedef struct Slice_PTok Slice_PTok;
 #endif
+#ifndef ELC_TYPEDEF_Slice_charp
+#define ELC_TYPEDEF_Slice_charp
+typedef struct Slice_charp Slice_charp;
+#endif
 
 struct String
 {
@@ -296,6 +300,17 @@ struct Alloc
     func_voidp_voidp_voidp_long_long resize;
     void* ctx;
 };
+
+#ifndef ELC_STRUCT_Dynarr_charp
+#define ELC_STRUCT_Dynarr_charp
+struct Dynarr_charp
+{
+    char** data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Decl
 #define ELC_STRUCT_Dynarr_Decl
@@ -358,17 +373,6 @@ struct HashMap_String_Dynarr_int
 struct Dynarr_Diag
 {
     Diag* data;
-    int len;
-    int cap;
-    Alloc alloc;
-};
-#endif
-
-#ifndef ELC_STRUCT_Dynarr_charp
-#define ELC_STRUCT_Dynarr_charp
-struct Dynarr_charp
-{
-    char** data;
     int len;
     int cap;
     Alloc alloc;
@@ -731,6 +735,7 @@ struct CReader
 {
     Dynarr_CToken tokens;
     Dynarr_Decl decls;
+    int found;
 };
 
 struct CToken
@@ -920,6 +925,15 @@ struct Slice_PTok
 };
 #endif
 
+#ifndef ELC_STRUCT_Slice_charp
+#define ELC_STRUCT_Slice_charp
+struct Slice_charp
+{
+    char** data;
+    int len;
+};
+#endif
+
 int main(int argc, char** argv);
 String String_from_cstr(char* text);
 int String_is(String self, char* text);
@@ -1056,10 +1070,12 @@ void CReader_add(CReader* self, Decl decl);
 int CReader_find(CReader* self, DeclKind kind, String name);
 Dynarr_PTok CLex_all(char* text);
 PTok CLex_make(String text, int line);
+void Pre_add_dir(char* dir);
 Dynarr_charp Pre_dirs(void);
 int Pre_exists(char* path);
+void Pre_flags(char* path);
 Pre Pre_new(void);
-void Pre_include_name(Pre* self, String name, char* from, int next);
+int Pre_include_name(Pre* self, String name, char* from, int next);
 int Pre_macro(Pre* self, String name);
 void Pre_undef(Pre* self, String name);
 void Pre_define(Pre* self, Dynarr_PTok line, char* file);
@@ -1208,7 +1224,7 @@ static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
 static char* Unit_header_name(Unit* self, String name);
-static void Unit_header(Unit* self, String name);
+static void Unit_header(Unit* self, char* from, Decl* decl);
 static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
 static void Unit_include(Unit* self, char* from, Decl* decl);
 static char* Unit_module(Unit* self, char* from, Decl* decl);
@@ -1216,6 +1232,8 @@ static int Unit_has(Dynarr_charp list, char* name);
 static void CLex_push(Dynarr_PTok* toks, PTok tok);
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text);
 static char* Pre_gcc_dir(void);
+static void Pre_add_flags(char* dir, String text);
+static void Pre_add_flag_dir(char* dir, String name);
 static int Pre_file(Pre* self, char* path, int dir);
 static String Pre_guard(Dynarr_PTok toks);
 static void Pre_run_file(Pre* self, char* path, int dir);
@@ -1301,6 +1319,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl);
 static void Transpiler_decl(Transpiler* self, Decl* decl);
 static char* Transpiler_guard_name(char* unit);
 static void Transpiler_guard(Buf* out, char* unit);
+static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static Maybe_long Maybe_nothing_long(void);
 static Maybe_long Maybe_just_long(long value);
 static Maybe_double Maybe_nothing_double(void);
@@ -1329,11 +1348,11 @@ static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static int Slice_has_String(Slice_String self, String value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
-static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key);
 static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key, CReader value);
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value);
+static Dynarr_charp Dynarr_clone_charp(Dynarr_charp* self);
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value);
 static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value);
 static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value);
@@ -1358,6 +1377,8 @@ static Maybe_CReader Maybe_nothing_CReader(void);
 static Maybe_CReader Maybe_just_CReader(CReader value);
 static void HashMap_grow_String_CReader(HashMap_String_CReader* self);
 static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value);
+static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values);
+static Slice_charp Dynarr_slice_charp(Dynarr_charp* self);
 static int HashMap_find_String_int(HashMap_String_int* self, String key);
 static Maybe_int Maybe_nothing_int(void);
 static Maybe_int Maybe_just_int(int value);
@@ -1367,8 +1388,11 @@ static Maybe_PTok Maybe_just_PTok(PTok value);
 static void Dynarr_reserve_PTok(Dynarr_PTok* self, int cap);
 static Slice_PTok Slice_of_PTok(PTok* data, int len);
 static void Dynarr_free_int(Dynarr_int* self);
+static void Dynarr_reserve_charp(Dynarr_charp* self, int cap);
+static Slice_charp Slice_of_charp(char** data, int len);
 
 static HashMap_String_CReader readers;
+static Dynarr_charp include_dirs;
 static void print_diag(Unit* unit, Diag diag)
 {
     String  msg = Diag_message(diag);
@@ -1391,20 +1415,46 @@ int main(int argc, char** argv)
         printf("elcc %s\n", ELC_VERSION);
         return 0;
     }
-    int lines = argc == 4 && String_is(String_from_cstr(argv[1]), "-g");
-    char** args = argv + lines;
-    if (argc - lines != 3)
+    int lines = 0;
+    Dynarr_charp files = (Dynarr_charp){ 0 };
+    for (int i = 1; i < argc; i++)
+    {
+        String arg = String_from_cstr(argv[i]);
+        if (String_is(arg, "-g"))
+        {
+            lines = 1;
+        }
+        else if (String_is(arg, "-I") && i + 1 < argc)
+        {
+            i++;
+            Pre_add_dir(argv[i]);
+        }
+        else if (String_starts(arg, String_from_cstr("-I")) && arg.len > 2)
+        {
+            Pre_add_dir(argv[i] + 2);
+        }
+        else if (String_starts(arg, String_from_cstr("-")))
+        {
+            print_usage();
+            return 1;
+        }
+        else
+        {
+            Dynarr_push_charp(&files, argv[i]);
+        }
+    }
+    if (files.len != 2)
     {
         print_usage();
         return 1;
     }
-    char* text = File_read(args[1]);
+    char* text = File_read(files.data[0]);
     if (text == 0)
     {
         print_usage();
         return 1;
     }
-    Unit unit = Unit_check(args[1], text);
+    Unit unit = Unit_check(files.data[0], text);
     for (int i = 0; i < unit.diags.len; i++)
     {
         print_diag(&unit, unit.diags.data[i]);
@@ -1413,13 +1463,13 @@ int main(int argc, char** argv)
     {
         return 1;
     }
-    if (String_ends(String_from_cstr(args[2]), "/"))
+    if (String_ends(String_from_cstr(files.data[1]), "/"))
     {
-        return write_units(&unit, args[2], lines);
+        return write_units(&unit, files.data[1], lines);
     }
     Transpiler transpiler = Transpiler_new(&unit);
     transpiler.lines = lines;
-    if (!File_write(args[2], Transpiler_run(&transpiler)))
+    if (!File_write(files.data[1], Transpiler_run(&transpiler)))
     {
         print_usage();
         return 1;
@@ -1465,7 +1515,8 @@ static int write_units(Unit* unit, char* dir, int lines)
 
 static void print_usage(void)
 {
-    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n"
+    fprintf(stderr, "usage: elcc [-g] [-I dir] file.elc out.c, or out/ for a .c and .h per #header\n"
+        "       -g adds #line, -I dir is looked in first for C headers\n"
         "       elcc --version\n");
 }
 
@@ -5131,8 +5182,9 @@ int Unit_open(Unit* self, char* path)
     return i;
 }
 
-static void Unit_header(Unit* self, String name)
+static void Unit_header(Unit* self, char* from, Decl* decl)
 {
+    String name = decl->name;
     char* key = String_to_c(name);
     for (int i = 0; i < self->seen.len; i++)
     {
@@ -5145,6 +5197,11 @@ static void Unit_header(Unit* self, String name)
     Dynarr_push_charp(&self->texts, 0);
     Dynarr_push_charp(&self->units, 0);
     CReader reader = CReader_header(name);
+    if (!reader.found)
+    {
+        Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such C header", .name = name, };
+        Dynarr_push_Diag(&self->diags, diag);
+    }
     for (int i = 0; i < reader.decls.len; i++)
     {
         Dynarr_push_Decl(&self->decls, reader.decls.data[i]);
@@ -5165,7 +5222,7 @@ static void Unit_include(Unit* self, char* from, Decl* decl)
 {
     if (decl->path.len == 0 && String_starts(decl->name, String_from_cstr("<")))
     {
-        Unit_header(self, decl->name);
+        Unit_header(self, from, decl);
         return;
     }
     if (decl->path.len == 0)
@@ -5253,11 +5310,14 @@ CReader CReader_header(String name)
         return cached.value;
     }
     Pre pre = Pre_new();
-    Pre_include_name(&pre, name, 0, -1);
+    reader.found = Pre_include_name(&pre, name, 0, -1);
     reader.tokens = pre.out;
     CReader_read(&reader);
     CReader_macros(&reader, &pre);
-    HashMap_set_String_CReader(&readers, String_from_cstr(String_to_c(name)), reader);
+    if (reader.found)
+    {
+        HashMap_set_String_CReader(&readers, String_from_cstr(String_to_c(name)), reader);
+    }
     return reader;
 }
 
@@ -5408,9 +5468,14 @@ PTok CLex_make(String text, int line)
     return (PTok){ .kind = PKind_Punct, .text = text, .line = line, };
 }
 
+void Pre_add_dir(char* dir)
+{
+    Dynarr_push_charp(&include_dirs, dir);
+}
+
 Dynarr_charp Pre_dirs(void)
 {
-    Dynarr_charp dirs = (Dynarr_charp){ 0 };
+    Dynarr_charp dirs = Dynarr_clone_charp(&include_dirs);
     char* env = (getenv("ELC_INCLUDE"));
     if (env != 0)
     {
@@ -5461,6 +5526,58 @@ int Pre_exists(char* path)
     return access(path, R_OK) == 0;
 }
 
+void Pre_flags(char* path)
+{
+    char* dir = Path_real(Path_dir(path));
+    include_dirs.len = 0;
+    for (;;)
+    {
+        char* text = File_read(Path_join(dir, String_from_cstr("compile_flags.txt")));
+        if (text != 0)
+        {
+            Pre_add_flags(dir, String_from_cstr(text));
+            return;
+        }
+        if (dir[0] == 0 || String_is(String_from_cstr(dir), "/"))
+        {
+            return;
+        }
+        dir = Path_dir(dir);
+    }
+}
+
+static void Pre_add_flags(char* dir, String text)
+{
+    int next_is_dir = 0;
+    while (text.len > 0)
+    {
+        String line = String_trim(String_next(&text, '\n'));
+        if (next_is_dir)
+        {
+            Pre_add_flag_dir(dir, line);
+            next_is_dir = 0;
+        }
+        else if (String_is(line, "-I"))
+        {
+            next_is_dir = 1;
+        }
+        else if (String_starts(line, String_from_cstr("-I")))
+        {
+            Pre_add_flag_dir(dir, String_sub(line, 2, line.len));
+        }
+    }
+}
+
+static void Pre_add_flag_dir(char* dir, String name)
+{
+    if (String_starts(name, String_from_cstr("/")))
+    {
+        Pre_add_dir(String_to_c(name));
+        return;
+    }
+    Pre_add_dir(Path_join(dir, name));
+}
+
 Pre Pre_new(void)
 {
     Pre pre = (Pre){ .dirs = Pre_dirs(), };
@@ -5468,7 +5585,7 @@ Pre Pre_new(void)
     return pre;
 }
 
-void Pre_include_name(Pre* self, String name, char* from, int next)
+int Pre_include_name(Pre* self, String name, char* from, int next)
 {
     int quoted = name.data[0] == '"';
     String inner = (String){ .data = name.data + 1, .len = name.len - 2, };
@@ -5479,7 +5596,7 @@ void Pre_include_name(Pre* self, String name, char* from, int next)
         if (Pre_exists(path))
         {
             Pre_run_file(self, path, -1);
-            return;
+            return 1;
         }
     }
     for (int i = start; i < self->dirs.len; i++)
@@ -5488,9 +5605,10 @@ void Pre_include_name(Pre* self, String name, char* from, int next)
         if (Pre_exists(path))
         {
             Pre_run_file(self, path, i);
-            return;
+            return 1;
         }
     }
+    return 0;
 }
 
 static int Pre_file(Pre* self, char* path, int dir)
@@ -8157,6 +8275,19 @@ String Transpiler_source(Transpiler* self)
     return Buf_text(c);
 }
 
+static void Dynarr_push_charp(Dynarr_charp* self, char* value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static Maybe_long Maybe_nothing_long(void)
 {
     return (Maybe_long){ .kind = MaybeKind_Nothing, };
@@ -8445,19 +8576,6 @@ static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
     self->data[self->len++] = value;
 }
 
-static void Dynarr_push_charp(Dynarr_charp* self, char* value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
 static void Dynarr_push_Use(Dynarr_Use* self, Use value)
 {
     if (self->len == self->cap)
@@ -8511,6 +8629,13 @@ static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
     }
 
     self->data[self->len++] = value;
+}
+
+static Dynarr_charp Dynarr_clone_charp(Dynarr_charp* self)
+{
+    Dynarr_charp copy = (Dynarr_charp){ .alloc = self->alloc, };
+    Dynarr_extend_charp(&copy, Dynarr_slice_charp(self));
+    return copy;
 }
 
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value)
@@ -8781,6 +8906,20 @@ static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values)
+{
+    Dynarr_reserve_charp(self, self->len + values.len);
+    for (int i = 0; i < values.len; i++)
+    {
+        Dynarr_push_charp(self, values.data[i]);
+    }
+}
+
+static Slice_charp Dynarr_slice_charp(Dynarr_charp* self)
+{
+    return Slice_of_charp(self->data, self->len);
+}
+
 static int HashMap_find_String_int(HashMap_String_int* self, String key)
 {
     if (self->heads.len == 0)
@@ -8861,5 +9000,19 @@ static void Dynarr_free_int(Dynarr_int* self)
     self->data = 0;
     self->len = 0;
     self->cap = 0;
+}
+
+static void Dynarr_reserve_charp(Dynarr_charp* self, int cap)
+{
+    if (cap > self->cap)
+    {
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
+    }
+}
+
+static Slice_charp Slice_of_charp(char** data, int len)
+{
+    return (Slice_charp){ .data = data, .len = len, };
 }
 

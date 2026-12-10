@@ -18,13 +18,15 @@ Needs make and tcc, else cc (`make CC=gcc` to choose). `make install` needs only
 ## Use
 
 ```
-elcc file.elc out.c        # one C file
-elcc file.elc out/         # a .c and .h per #header
-elcc -g file.elc out.c     # with #line: gdb and C errors show .elc lines
+elcc file.elc out.c           # one C file
+elcc file.elc out/            # a .c and .h per #header
+elcc -g file.elc out.c        # with #line: gdb and C errors show .elc lines
+elcc -I dir file.elc out.c    # C headers in dir too: $(pkg-config --cflags-only-I x)
 elcc --version
 ```
 
 Library: `ELCL_PATH`, else `../elc_library`, else the installed one.
+Language server: `-I` lines of the nearest `compile_flags.txt`, as clangd reads them.
 
 ## Example
 
@@ -75,7 +77,7 @@ func main() -> int
 - `defer` runs when its block is left, last first; `return x` gets `x` before.
 - Traits are static: `K::hash(key)` is `String_hash(key)` in C.
 - `#include <stdio.h>` is read by elc itself, so C funcs, types and macros are checked.
-  Headers: `$ELC_INCLUDE`, else gcc's, `/usr/local/include`, `/usr/include`.
+  Headers: `-I` dirs, then `$ELC_INCLUDE`, else gcc's, `/usr/local/include`, `/usr/include`.
 
 ## Library
 
