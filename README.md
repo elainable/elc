@@ -5,13 +5,15 @@ A C-like language that compiles to plain C99. The compiler is written in elc.
 ## Build
 
 ```
-make            # build/elcc (compiler), build/elcs (language server)
-make test       # elc_tests/
-make units      # build again as a .c and .h per #header, check it
-make install    # PREFIX=/usr/local, make uninstall
+make                          # build/elcc (compiler), build/elcs (language server)
+make test                     # elc_tests/
+make units                    # build again as a .c and .h per #header, check it
+sudo make install             # elcc, elcs, the library in /usr/local
+make install PREFIX=~/.local  # no sudo; ~/.local/bin in PATH
+make uninstall                # same PREFIX
 ```
 
-Needs make and tcc (or `make CC=gcc`). `build/elcc.c` is the seed: commit it with the sources.
+Needs make and tcc, else cc (`make CC=gcc` to choose). `make install` needs only a C compiler. `build/elcc.c` is the seed: commit it with the sources.
 
 ## Use
 

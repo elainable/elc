@@ -1,4 +1,5 @@
-CC = tcc
+# tcc when there is one, else the system cc
+CC := $(shell command -v tcc >/dev/null 2>&1 && echo tcc || echo cc)
 CFLAGS = -std=c99 -D_XOPEN_SOURCE=700 -Wall -Wno-unused-function -Wno-unused-variable
 BOOT = build/boot
 
@@ -49,12 +50,12 @@ test: elcc
 
 # built from the seeds, so no bootstrap runs as root; the installed elcc and elcs find
 # the library in SHARE when a file has no elc_library next to its folder
+# from the committed build/elcc.c and build/elcs.c: only a C compiler is needed, and
+# sudo make install writes nothing into build/
 install:
-	mkdir -p build/install
-	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcc.c -o build/install/elcc
-	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcs.c -o build/install/elcs
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_library $(DESTDIR)$(SHARE)/vim
-	cp build/install/elcc build/install/elcs $(DESTDIR)$(PREFIX)/bin/
+	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcc.c -o $(DESTDIR)$(PREFIX)/bin/elcc
+	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcs.c -o $(DESTDIR)$(PREFIX)/bin/elcs
 	cp elc_library/*.elc $(DESTDIR)$(SHARE)/elc_library/
 	cp -R elc_vim/. $(DESTDIR)$(SHARE)/vim/
 
@@ -64,4 +65,4 @@ uninstall:
 
 clean:
 	rm -f build/elcc build/elcs build/elcs.c
-	rm -rf $(BOOT) build/units build/tests build/install
+	rm -rf $(BOOT) build/units build/tests
