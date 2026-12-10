@@ -11,7 +11,8 @@ static func Semantic::is_keyword(String name) -> int
         || String::is(name, "typedef") || String::is(name, "static") || String::is(name, "inline")
         || String::is(name, "case") || String::is(name, "default") || String::is(name, "else")
         || String::is(name, "break") || String::is(name, "continue") || String::is(name, "true")
-        || String::is(name, "false") || String::is(name, "sizeof") || String::is(name, "const");
+        || String::is(name, "false") || String::is(name, "sizeof") || String::is(name, "const")
+        || String::is(name, "trait") || String::is(name, "impl");
 }
 
 // the kind of the name tok from the tokens around it, or -1 to leave it to the syntax colors
@@ -57,7 +58,8 @@ static func Semantic::kind(Eval* eval, Token before, Token prev, Token tok, Toke
     }
 
     if (Eval::find(eval, DeclKind::Struct, name) >= 0 || Eval::find(eval, DeclKind::Enum, name) >= 0
-        || Eval::find(eval, DeclKind::Alias, name) >= 0 || is_number(name) || String::is(name, "void"))
+        || Eval::find(eval, DeclKind::Alias, name) >= 0 || Eval::find(eval, DeclKind::Trait, name) >= 0
+        || is_number(name) || String::is(name, "void"))
     {
         return 1;
     }

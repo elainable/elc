@@ -36,6 +36,16 @@ func Parser::decl(Parser* self) -> Decl
         return Parser::enum_decl(self, decl);
     }
 
+    if (Parser::eat(self, "trait"))
+    {
+        return Parser::trait_decl(self, decl);
+    }
+
+    if (Parser::eat(self, "impl"))
+    {
+        return Parser::impl_func(self, decl);
+    }
+
     if (Parser::is(self, "func") && !Parser::is_var(*self))
     {
         Parser::advance(self);

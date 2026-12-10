@@ -1,0 +1,38 @@
+#module "./elcc_parser.elc"
+
+// trait Hash<Self> { func hash(Self self) -> int; }: each func is a decl Hash::hash
+// of its own, with the trait's generics first and no body
+static func Parser::trait_decl(Parser* self, Decl decl) -> Decl
+{
+    decl.kind = DeclKind::Trait;
+    decl.name = Parser::ident(self);
+    Parser::names(self, &decl.generics);
+    Parser::expect(self, "{");
+
+    while (Parser::until(self, "}"))
+    {
+        Decl member = Decl {
+            .line = self.token.line,
+        };
+
+        for (int i = 0; i < decl.generics.length; i++)
+        {
+            Dynarr::push::<String>(&member.generics, decl.generics.data[i]);
+        }
+
+        Dynarr::push::<String>(&member.path, decl.name);
+        Parser::expect(self, "func");
+        Dynarr::push::<Decl>(&self.inner, Parser::func(self, member));
+    }
+
+    return decl;
+}
+
+// impl Show for Point::show(Point self) { ... }: the func Point::show of trait Show
+static func Parser::impl_func(Parser* self, Decl decl) -> Decl
+{
+    decl.trait = Parser::ident(self);
+    Parser::expect(self, "for");
+
+    return Parser::func(self, decl);
+}

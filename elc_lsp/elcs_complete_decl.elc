@@ -16,5 +16,6 @@ func Complete::decls(Buf* out)
     Complete::snippet(out, "union", "union ${1:Name}\n{\n    ${2:int} ${3:field};\n}");
     Complete::snippet(out, "enum", "enum ${1:Name}\n{\n    ${2:Member},\n}");
     Complete::snippet(out, "func", "func ${1:Name}::${2:name}(${3}) -> ${4:int}\n{\n    $0\n}");
+    Complete::snippet(out, "trait", "trait ${1:Name}\n{\n}");
     Complete::list(out, "static ", 14);
 }

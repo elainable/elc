@@ -4,6 +4,7 @@ static char* Json_find(char* json, char* key, int* len);
 static void Publish_position(Buf* out, int line, int column);
 static void Publish_range(Buf* out, Diag diag, char* text);
 static void Publish_diag(Buf* out, Diag diag, char* text);
+static Decl* Look_func_at(Eval* eval, char* file, int line);
 static void Complete_open(Buf* out, String label, int kind);
 static void Complete_item(Buf* out, String label, int kind);
 static int Complete_directive(Doc* doc, String before, Buf* out);
@@ -11,6 +12,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out);
 static void Complete_members(Eval* eval, String chain, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
 static void Complete_scoped(Eval* eval, String name, Buf* out);
+static void Complete_bound(Eval* eval, String name, Buf* out);
 static void Complete_list(Buf* out, char* words, int kind);
 static void Complete_words(Eval* eval, Buf* out);
 static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int headers, Buf* out);
@@ -450,7 +452,23 @@ Eval Look_eval(Doc* doc, int line)
     Eval eval = Eval_new(unit.decls, unit.main_len, unit.names);
     eval.stop_line = (line + 1);
     Eval_run((&eval));
+    eval.current = Look_func_at((&eval), doc->path, (line + 1));
+    eval.args.length = 0;
     return eval;
+}
+
+static Decl* Look_func_at(Eval* eval, char* file, int line)
+{
+    Decl* found = 0;
+    for (int i = 0; (i < eval->check_len); (i++))
+    {
+        Decl* decl = (&eval->decls.data[i]);
+        if (((((decl->kind == DeclKind_Func) && (decl->line <= line)) && ((found == 0) || (decl->line >= found->line))) && String_eq(String_from_c_string(decl->file), String_from_c_string(file))))
+        {
+            found = decl;
+        }
+    }
+    return found;
 }
 
 int Look_var(Eval* eval, String name)
@@ -650,6 +668,19 @@ static void Complete_scoped(Eval* eval, String name, Buf* out)
         }
         i = (i + 1);
     }
+    Complete_bound(eval, name, out);
+}
+
+static void Complete_bound(Eval* eval, String name, Buf* out)
+{
+    for (int i = 0; ((eval->current != 0) && (i < eval->current->bounds.length)); (i++))
+    {
+        Bound bound = eval->current->bounds.data[i];
+        if (String_eq(bound.name, name))
+        {
+            Complete_scoped(eval, bound.trait, out);
+        }
+    }
 }
 
 static void Complete_list(Buf* out, char* words, int kind)
@@ -671,7 +702,7 @@ static void Complete_words(Eval* eval, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
     int i = 0;
-    Complete_list(out, "func struct union enum typedef static const return if else while for switch case default break continue inline sizeof ", 14);
+    Complete_list(out, "func struct union enum typedef trait impl static const return if else while for switch case default break continue inline sizeof ", 14);
     Complete_list(out, "int char long float double void ", 22);
     while ((i < eval->decls.length))
     {
@@ -691,6 +722,10 @@ static void Complete_words(Eval* eval, Buf* out)
         else if ((decl->kind == DeclKind_Enum))
         {
             Complete_item(out, decl->name, 13);
+        }
+        else if ((decl->kind == DeclKind_Trait))
+        {
+            Complete_item(out, decl->name, 8);
         }
         else if (((decl->kind == DeclKind_Func) && (decl->path.length == 1)))
         {
@@ -811,6 +846,7 @@ void Complete_decls(Buf* out)
     Complete_snippet(out, "union", "union ${1:Name}\n{\n    ${2:int} ${3:field};\n}");
     Complete_snippet(out, "enum", "enum ${1:Name}\n{\n    ${2:Member},\n}");
     Complete_snippet(out, "func", "func ${1:Name}::${2:name}(${3}) -> ${4:int}\n{\n    $0\n}");
+    Complete_snippet(out, "trait", "trait ${1:Name}\n{\n}");
     Complete_list(out, "static ", 14);
 }
 
@@ -979,7 +1015,7 @@ int Define_scoped(Eval* eval, String scope, String name, Spot* spot)
     Dynarr_String path = (Dynarr_String){ 0 };
     Dynarr_push_String((&path), scope);
     Dynarr_push_String((&path), name);
-    int index = Eval_find_func(eval, path);
+    int index = Eval_find_call(eval, path);
     if (((index < 0) && Eval_is_enum_member(eval, scope, name)))
     {
         index = Eval_find(eval, DeclKind_Enum, scope);
@@ -1035,6 +1071,10 @@ static int Define_find_type(Eval* eval, String name)
     if ((index < 0))
     {
         index = Eval_find(eval, DeclKind_Alias, name);
+    }
+    if ((index < 0))
+    {
+        index = Eval_find(eval, DeclKind_Trait, name);
     }
     return index;
 }
@@ -1120,7 +1160,7 @@ static void Hover_code(char* text, int line, Buf* out)
     String first = Text_line(text, line);
     Buf_add_str(out, Hover_trim(first));
     Buf_add(out, "\n");
-    if ((((!String_starts(first, String_from_c_string("struct"))) && (!String_starts(first, String_from_c_string("union")))) && (!String_starts(first, String_from_c_string("enum")))))
+    if (((((!String_starts(first, String_from_c_string("struct"))) && (!String_starts(first, String_from_c_string("union")))) && (!String_starts(first, String_from_c_string("enum")))) && (!String_starts(first, String_from_c_string("trait")))))
     {
         return;
     }
@@ -1382,6 +1422,10 @@ static int Symbols_kind(Decl* decl)
     {
         return 14;
     }
+    if ((decl->kind == DeclKind_Trait))
+    {
+        return 11;
+    }
     return 0;
 }
 
@@ -1570,10 +1614,9 @@ Buf Signature_run(Doc* doc, int line, int column)
     int index = (-1);
     if (((open >= 0) && (doc->unit.kind == MaybeKind_Just)))
     {
-        Unit unit = doc->unit.value;
-        Eval eval = Eval_new(unit.decls, 0, unit.names);
+        Eval eval = Look_eval(doc, line);
         Dynarr_String path = Signature_path(String_head(before, open));
-        index = Eval_find_func((&eval), path);
+        index = Eval_find_call((&eval), path);
     }
     if ((index < 0))
     {
@@ -1663,7 +1706,7 @@ Buf Rename_run(Server* server, Doc* doc, int line, int column, String name)
 
 static int Semantic_is_keyword(String name)
 {
-    return ((((((((((((((((((((String_is(name, "if") || String_is(name, "while")) || String_is(name, "for")) || String_is(name, "switch")) || String_is(name, "return")) || String_is(name, "func")) || String_is(name, "struct")) || String_is(name, "union")) || String_is(name, "enum")) || String_is(name, "typedef")) || String_is(name, "static")) || String_is(name, "inline")) || String_is(name, "case")) || String_is(name, "default")) || String_is(name, "else")) || String_is(name, "break")) || String_is(name, "continue")) || String_is(name, "true")) || String_is(name, "false")) || String_is(name, "sizeof")) || String_is(name, "const"));
+    return ((((((((((((((((((((((String_is(name, "if") || String_is(name, "while")) || String_is(name, "for")) || String_is(name, "switch")) || String_is(name, "return")) || String_is(name, "func")) || String_is(name, "struct")) || String_is(name, "union")) || String_is(name, "enum")) || String_is(name, "typedef")) || String_is(name, "static")) || String_is(name, "inline")) || String_is(name, "case")) || String_is(name, "default")) || String_is(name, "else")) || String_is(name, "break")) || String_is(name, "continue")) || String_is(name, "true")) || String_is(name, "false")) || String_is(name, "sizeof")) || String_is(name, "const")) || String_is(name, "trait")) || String_is(name, "impl"));
 }
 
 static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next)
@@ -1697,7 +1740,7 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
     {
         return 3;
     }
-    if ((((((Eval_find(eval, DeclKind_Struct, name) >= 0) || (Eval_find(eval, DeclKind_Enum, name) >= 0)) || (Eval_find(eval, DeclKind_Alias, name) >= 0)) || is_number(name)) || String_is(name, "void")))
+    if (((((((Eval_find(eval, DeclKind_Struct, name) >= 0) || (Eval_find(eval, DeclKind_Enum, name) >= 0)) || (Eval_find(eval, DeclKind_Alias, name) >= 0)) || (Eval_find(eval, DeclKind_Trait, name) >= 0)) || is_number(name)) || String_is(name, "void")))
     {
         return 1;
     }
@@ -1812,7 +1855,7 @@ void Server_handle(Server* self, char* body)
 {
     Maybe_String method = Json_get(body, "method");
     Maybe_String id = Json_get(body, "id");
-    if ((method.kind == MaybeKind_Nothing))
+    if (((method.kind == MaybeKind_Nothing) || String_starts(method.value, String_from_c_string("\"$/"))))
     {
         return;
     }

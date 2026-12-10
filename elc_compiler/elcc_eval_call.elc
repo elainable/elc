@@ -73,7 +73,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
     }
 
     String  name = callee.path.data[callee.path.length - 1];
-    int     index = Eval::find_func(self, callee.path);
+    int     index = Eval::find_call(self, callee.path);
 
     if (index < 0 && callee.path.length == 1 && Eval::find(self, DeclKind::Macro, name) >= 0)
     {
@@ -101,6 +101,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
     }
 
     Eval::args(self, expr, func);
+    Eval::bounds_ok(self, callee, func);
 
     if (func.type.data == 0)
     {

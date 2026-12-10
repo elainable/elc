@@ -16,7 +16,7 @@ struct Macro
 // index of the macro called name, or -1; the last #define wins, and is gone after #undef
 func Pre::macro(Pre* self, String name) -> int
 {
-    Maybe<int> at = HashMap::get::<int>(&self.names, name);
+    Maybe<int> at = HashMap::get::<String, int>(&self.names, name);
 
     if (at.kind == MaybeKind::Nothing || self.macros.data[at.value].gone)
     {
@@ -29,7 +29,7 @@ func Pre::macro(Pre* self, String name) -> int
 static func Pre::add(Pre* self, Macro macro)
 {
     Dynarr::push::<Macro>(&self.macros, macro);
-    HashMap::set::<int>(&self.names, macro.name, self.macros.length - 1);
+    HashMap::set::<String, int>(&self.names, macro.name, self.macros.length - 1);
 }
 
 func Pre::undef(Pre* self, String name)

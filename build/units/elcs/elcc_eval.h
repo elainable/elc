@@ -18,9 +18,9 @@ typedef struct Eval Eval;
 #define ELC_TYPEDEF_Dynarr_Decl
 typedef struct Dynarr_Decl Dynarr_Decl;
 #endif
-#ifndef ELC_TYPEDEF_HashMap_Dynarr_int
-#define ELC_TYPEDEF_HashMap_Dynarr_int
-typedef struct HashMap_Dynarr_int HashMap_Dynarr_int;
+#ifndef ELC_TYPEDEF_HashMap_String_Dynarr_int
+#define ELC_TYPEDEF_HashMap_String_Dynarr_int
+typedef struct HashMap_String_Dynarr_int HashMap_String_Dynarr_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_String
 #define ELC_TYPEDEF_Dynarr_String
@@ -92,9 +92,9 @@ struct Dynarr_int
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_Dynarr_int
-#define ELC_STRUCT_HashMap_Dynarr_int
-struct HashMap_Dynarr_int
+#ifndef ELC_STRUCT_HashMap_String_Dynarr_int
+#define ELC_STRUCT_HashMap_String_Dynarr_int
+struct HashMap_String_Dynarr_int
 {
     Dynarr_String keys;
     Dynarr_Dynarr_int values;
@@ -136,7 +136,7 @@ struct Dynarr_Diag
 struct Eval
 {
     Dynarr_Decl decls;
-    HashMap_Dynarr_int names;
+    HashMap_String_Dynarr_int names;
     int has_c;
     Dynarr_Var vars;
     Decl* current;
@@ -164,7 +164,7 @@ struct Var
     int line;
 };
 
-Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_Dynarr_int names);
+Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names);
 int Eval_run(Eval* self);
 void Eval_error(Eval* self, int line, String span, char* msg, String name);
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
@@ -183,11 +183,15 @@ void Eval_type_ok(Eval* self, Type type, int line);
 Type Eval_unalias(Eval* self, Type type);
 Type Eval_expand(Eval* self, Type type);
 Maybe_Type Eval_unalias_maybe(Eval* self, Maybe_Type type);
-HashMap_Dynarr_int Names_new(Dynarr_Decl decls);
-Dynarr_int Names_of(HashMap_Dynarr_int* names, String name);
+HashMap_String_Dynarr_int Names_new(Dynarr_Decl decls);
+Dynarr_int Names_of(HashMap_String_Dynarr_int* names, String name);
 int Eval_find(Eval* self, DeclKind kind, String name);
 int Eval_find_func(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
+int Eval_find_call(Eval* self, Dynarr_String path);
+int Eval_has_impl(Eval* self, String trait, Type type);
+void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func);
+void Eval_impl_func(Eval* self, Decl* decl, int index);
 String Inline_value(String code);
 void Eval_inline_value(Eval* self, Expr* expr);
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);

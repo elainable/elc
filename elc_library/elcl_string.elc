@@ -1,6 +1,6 @@
 #header "elcl_string.h"
 #include <string.h>
-#include elcl::{C}
+#include elcl::{C, Hash, Eq}
 
 struct String
 {
@@ -23,9 +23,22 @@ inline {
     return strlen(text) == (size_t)self.len && memcmp(self.data, text, self.len) == 0;
 }
 
-func String::eq(String self, String other) -> int
+impl Eq for String::eq(String self, String other) -> int
 inline {
     return self.len == other.len && memcmp(self.data, other.data, self.len) == 0;
+}
+
+// FNV-1a of the bytes
+impl Hash for String::hash(String self) -> int
+inline {
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < self.len; i++)
+    {
+        h = (h ^ (unsigned char)self.data[i]) * 16777619u;
+    }
+
+    return (int)(h & 0x7fffffff);
 }
 
 // the first n bytes

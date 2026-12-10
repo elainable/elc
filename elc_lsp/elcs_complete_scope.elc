@@ -25,4 +25,20 @@ static func Complete::scoped(Eval* eval, String name, Buf* out)
 
         i = i + 1;
     }
+
+    Complete::bound(eval, name, out);
+}
+
+// T:: in a func with <T: Show + Eq>: the funcs of Show and Eq
+static func Complete::bound(Eval* eval, String name, Buf* out)
+{
+    for (int i = 0; eval.current != 0 && i < eval.current.bounds.length; i++)
+    {
+        Bound bound = eval.current.bounds.data[i];
+
+        if (String::eq(bound.name, name))
+        {
+            Complete::scoped(eval, bound.trait, out);
+        }
+    }
 }

@@ -12,6 +12,14 @@ enum DeclKind
     Var,
     Alias,
     Macro,
+    Trait,
+}
+
+// <K: Hash>: generic K must impl trait Hash
+struct Bound
+{
+    String  name;
+    String  trait;
 }
 
 struct Attr
@@ -48,7 +56,7 @@ struct Decl
 
     Dynarr<Attr>    attrs;
 
-    // Header, Module, Include, Inline: file / Struct, Enum, Var: name
+    // Header, Module, Include, Inline: file / Struct, Enum, Var, Trait: name
     String          name;
 
     // Inline, Macro: the C text
@@ -69,8 +77,14 @@ struct Decl
     // Include: {String} / Enum: members / Macro: params
     Dynarr<String>  names;
 
-    // Struct, Func, Alias: <T>
+    // Struct, Func, Alias, Trait: <T>
     Dynarr<String>  generics;
+
+    // Func: <K: Hash>
+    Dynarr<Bound>   bounds;
+
+    // Func: Show in impl Show for Point::show
+    String          trait;
 
     // Struct: fields / Func: params
     Dynarr<Field>   fields;
@@ -81,6 +95,6 @@ struct Decl
     // Var: int counts[16], like Field sizes
     Dynarr<Expr>    sizes;
 
-    // Func: body / Var: value
+    // Func: body, none in a trait / Var: value
     Ptr<Expr>       body;
 }

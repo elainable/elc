@@ -1,0 +1,127 @@
+#header "elcl_list.h"
+#include <stdlib.h>
+#include elcl::{Maybe}
+
+struct ListNode<T>
+{
+    ListNode<T>*    prev;
+    ListNode<T>*    next;
+    T               value;
+}
+
+// a list linked both ways: head to tail by next, tail to head by prev.
+// List<T> {} is an empty one
+struct List<T>
+{
+    ListNode<T>*    head;
+    ListNode<T>*    tail;
+    int             length;
+}
+
+func List::new<T>() -> List<T>
+{
+    return List<T> {};
+}
+
+// add value at the end
+func List::push<T>(List<T>* self, T value) -> ListNode<T>*
+{
+    return List::insert::<T>(self, self.tail, value);
+}
+
+// add value at the front
+func List::unshift<T>(List<T>* self, T value) -> ListNode<T>*
+{
+    return List::insert::<T>(self, 0, value);
+}
+
+// add value after at, or at the front when at is 0
+func List::insert<T>(List<T>* self, ListNode<T>* at, T value) -> ListNode<T>*
+{
+    ListNode<T>* node = (ListNode<T>*)malloc(sizeof(ListNode<T>));
+
+    node.value = value;
+    node.prev = at;
+    node.next = at ? at.next : self.head;
+
+    if (node.next)
+    {
+        node.next.prev = node;
+    }
+    else
+    {
+        self.tail = node;
+    }
+
+    if (at)
+    {
+        at.next = node;
+    }
+    else
+    {
+        self.head = node;
+    }
+
+    self.length++;
+
+    return node;
+}
+
+// take node out of the list and free it
+func List::remove<T>(List<T>* self, ListNode<T>* node)
+{
+    if (node.prev)
+    {
+        node.prev.next = node.next;
+    }
+    else
+    {
+        self.head = node.next;
+    }
+
+    if (node.next)
+    {
+        node.next.prev = node.prev;
+    }
+    else
+    {
+        self.tail = node.prev;
+    }
+
+    self.length--;
+    free(node);
+}
+
+// take the last value out
+func List::pop<T>(List<T>* self) -> Maybe<T>
+{
+    return List::take::<T>(self, self.tail);
+}
+
+// take the first value out
+func List::shift<T>(List<T>* self) -> Maybe<T>
+{
+    return List::take::<T>(self, self.head);
+}
+
+static func List::take<T>(List<T>* self, ListNode<T>* node) -> Maybe<T>
+{
+    if (!node)
+    {
+        return Maybe::nothing::<T>();
+    }
+
+    T value = node.value;
+
+    List::remove::<T>(self, node);
+
+    return Maybe::just::<T>(value);
+}
+
+func List::free<T>(List<T>* self)
+{
+    while (self.head)
+    {
+        List::remove::<T>(self, self.head);
+    }
+}

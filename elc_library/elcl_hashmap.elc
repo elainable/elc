@@ -1,39 +1,27 @@
 #header "elcl_hashmap.h"
-#include elcl::{String, Dynarr, Maybe}
+#include elcl::{Dynarr, Maybe, Hash, Eq}
 
-// String keys to values. keys and values share their places; next and heads chain
-// the places with the same hash. HashMap<V> {} is an empty one
-struct HashMap<V>
+// keys to values; K impls Hash and Eq. keys and values share their places; next and heads
+// chain the places with the same hash. HashMap<K, V> {} is an empty one
+struct HashMap<K, V>
 {
-    Dynarr<String>  keys;
+    Dynarr<K>       keys;
     Dynarr<V>       values;
     Dynarr<int>     next;
     Dynarr<int>     heads;
 }
 
-static func HashMap::hash(String key) -> int
-inline {
-    unsigned h = 2166136261u;
-
-    for (int i = 0; i < key.len; i++)
-    {
-        h = (h ^ (unsigned char)key.data[i]) * 16777619u;
-    }
-
-    return (int)(h & 0x7fffffff);
-}
-
 // the place of key in keys and values, or -1
-func HashMap::find<V>(HashMap<V>* self, String key) -> int
+func HashMap::find<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> int
 {
     if (self.heads.length == 0)
     {
         return -1;
     }
 
-    for (int i = self.heads.data[HashMap::hash(key) % self.heads.length]; i >= 0; i = self.next.data[i])
+    for (int i = self.heads.data[K::hash(key) % self.heads.length]; i >= 0; i = self.next.data[i])
     {
-        if (String::eq(self.keys.data[i], key))
+        if (K::eq(self.keys.data[i], key))
         {
             return i;
         }
@@ -42,14 +30,14 @@ func HashMap::find<V>(HashMap<V>* self, String key) -> int
     return -1;
 }
 
-func HashMap::has<V>(HashMap<V>* self, String key) -> int
+func HashMap::has<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> int
 {
-    return HashMap::find::<V>(self, key) >= 0;
+    return HashMap::find::<K, V>(self, key) >= 0;
 }
 
-func HashMap::get<V>(HashMap<V>* self, String key) -> Maybe<V>
+func HashMap::get<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
 {
-    int at = HashMap::find::<V>(self, key);
+    int at = HashMap::find::<K, V>(self, key);
 
     if (at < 0)
     {
@@ -60,9 +48,9 @@ func HashMap::get<V>(HashMap<V>* self, String key) -> Maybe<V>
 }
 
 // key gets value, in its place when it is there, else in a new one
-func HashMap::set<V>(HashMap<V>* self, String key, V value)
+func HashMap::set<K: Hash + Eq, V>(HashMap<K, V>* self, K key, V value)
 {
-    int at = HashMap::find::<V>(self, key);
+    int at = HashMap::find::<K, V>(self, key);
 
     if (at >= 0)
     {
@@ -73,19 +61,19 @@ func HashMap::set<V>(HashMap<V>* self, String key, V value)
 
     if (self.keys.length * 2 >= self.heads.length)
     {
-        HashMap::grow::<V>(self);
+        HashMap::grow::<K, V>(self);
     }
 
-    int h = HashMap::hash(key) % self.heads.length;
+    int h = K::hash(key) % self.heads.length;
 
-    Dynarr::push::<String>(&self.keys, key);
+    Dynarr::push::<K>(&self.keys, key);
     Dynarr::push::<V>(&self.values, value);
     Dynarr::push::<int>(&self.next, self.heads.data[h]);
     self.heads.data[h] = self.keys.length - 1;
 }
 
 // twice the heads, and every key chained again
-static func HashMap::grow<V>(HashMap<V>* self)
+static func HashMap::grow<K: Hash + Eq, V>(HashMap<K, V>* self)
 {
     int size = self.heads.length * 2;
 
@@ -103,7 +91,7 @@ static func HashMap::grow<V>(HashMap<V>* self)
 
     for (int i = 0; i < self.keys.length; i++)
     {
-        int h = HashMap::hash(self.keys.data[i]) % size;
+        int h = K::hash(self.keys.data[i]) % size;
 
         self.next.data[i] = self.heads.data[h];
         self.heads.data[h] = i;

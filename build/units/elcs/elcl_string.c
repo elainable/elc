@@ -16,6 +16,18 @@ int String_eq(String self, String other)
     return self.len == other.len && memcmp(self.data, other.data, self.len) == 0;
 }
 
+int String_hash(String self)
+{
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < self.len; i++)
+    {
+        h = (h ^ (unsigned char)self.data[i]) * 16777619u;
+    }
+
+    return (int)(h & 0x7fffffff);
+}
+
 String String_head(String self, int n)
 {
     if ((n < self.len))

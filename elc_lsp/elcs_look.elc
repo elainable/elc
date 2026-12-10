@@ -9,7 +9,30 @@ func Look::eval(Doc* doc, int line) -> Eval
     eval.stop_line = line + 1;
     Eval::run(&eval);
 
+    // T::show in a func with <T: Show> is found through the func at line
+    eval.current = Look::func_at(&eval, doc.path, line + 1);
+    eval.args.length = 0;
+
     return eval;
+}
+
+// the func of the file that starts last at or before line (from 1), or 0
+static func Look::func_at(Eval* eval, char* file, int line) -> Decl*
+{
+    Decl* found = 0;
+
+    for (int i = 0; i < eval.check_len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind == DeclKind::Func && decl.line <= line && (found == 0 || decl.line >= found.line)
+            && String::eq(String::from_c_string(decl.file), String::from_c_string(file)))
+        {
+            found = decl;
+        }
+    }
+
+    return found;
 }
 
 // index of a variable in scope, or -1

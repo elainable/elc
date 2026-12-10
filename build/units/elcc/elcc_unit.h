@@ -24,9 +24,9 @@ typedef struct Unit Unit;
 #define ELC_TYPEDEF_Dynarr_Decl
 typedef struct Dynarr_Decl Dynarr_Decl;
 #endif
-#ifndef ELC_TYPEDEF_HashMap_Dynarr_int
-#define ELC_TYPEDEF_HashMap_Dynarr_int
-typedef struct HashMap_Dynarr_int HashMap_Dynarr_int;
+#ifndef ELC_TYPEDEF_HashMap_String_Dynarr_int
+#define ELC_TYPEDEF_HashMap_String_Dynarr_int
+typedef struct HashMap_String_Dynarr_int HashMap_String_Dynarr_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_String
 #define ELC_TYPEDEF_Dynarr_String
@@ -58,9 +58,9 @@ typedef struct CReader CReader;
 typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
-#ifndef ELC_TYPEDEF_HashMap_CReader
-#define ELC_TYPEDEF_HashMap_CReader
-typedef struct HashMap_CReader HashMap_CReader;
+#ifndef ELC_TYPEDEF_HashMap_String_CReader
+#define ELC_TYPEDEF_HashMap_String_CReader
+typedef struct HashMap_String_CReader HashMap_String_CReader;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_CReader
 #define ELC_TYPEDEF_Dynarr_CReader
@@ -76,9 +76,9 @@ typedef struct Pre Pre;
 typedef struct Dynarr_Macro Dynarr_Macro;
 #endif
 typedef struct Macro Macro;
-#ifndef ELC_TYPEDEF_HashMap_int
-#define ELC_TYPEDEF_HashMap_int
-typedef struct HashMap_int HashMap_int;
+#ifndef ELC_TYPEDEF_HashMap_String_int
+#define ELC_TYPEDEF_HashMap_String_int
+typedef struct HashMap_String_int HashMap_String_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_CFile
 #define ELC_TYPEDEF_Dynarr_CFile
@@ -183,9 +183,9 @@ struct Dynarr_int
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_Dynarr_int
-#define ELC_STRUCT_HashMap_Dynarr_int
-struct HashMap_Dynarr_int
+#ifndef ELC_STRUCT_HashMap_String_Dynarr_int
+#define ELC_STRUCT_HashMap_String_Dynarr_int
+struct HashMap_String_Dynarr_int
 {
     Dynarr_String keys;
     Dynarr_Dynarr_int values;
@@ -227,7 +227,7 @@ struct Dynarr_Use
 struct Unit
 {
     Dynarr_Decl decls;
-    HashMap_Dynarr_int names;
+    HashMap_String_Dynarr_int names;
     int main_len;
     Dynarr_Diag diags;
     Dynarr_charp seen;
@@ -272,9 +272,9 @@ struct Dynarr_CReader
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_CReader
-#define ELC_STRUCT_HashMap_CReader
-struct HashMap_CReader
+#ifndef ELC_STRUCT_HashMap_String_CReader
+#define ELC_STRUCT_HashMap_String_CReader
+struct HashMap_String_CReader
 {
     Dynarr_String keys;
     Dynarr_CReader values;
@@ -302,9 +302,9 @@ struct Dynarr_Macro
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_int
-#define ELC_STRUCT_HashMap_int
-struct HashMap_int
+#ifndef ELC_STRUCT_HashMap_String_int
+#define ELC_STRUCT_HashMap_String_int
+struct HashMap_String_int
 {
     Dynarr_String keys;
     Dynarr_int values;
@@ -327,7 +327,7 @@ struct Pre
 {
     Dynarr_charp dirs;
     Dynarr_Macro macros;
-    HashMap_int names;
+    HashMap_String_int names;
     Dynarr_CFile files;
     Dynarr_CToken out;
     int depth;

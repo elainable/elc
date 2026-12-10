@@ -1,0 +1,250 @@
+#module "./elcc_eval.elc"
+
+// the generic of the current func called name, or -1
+static func Eval::generic(Eval* self, String name) -> int
+{
+    if (self.current == 0)
+    {
+        return -1;
+    }
+
+    for (int i = 0; i < self.current.generics.length; i++)
+    {
+        if (String::eq(self.current.generics.data[i], name))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+// like find_func, also K::hash in a func with <K: Hash>: once K is known (writing C)
+// it is String::hash, before that (checking) the trait's Hash::hash
+func Eval::find_call(Eval* self, Dynarr<String> path) -> int
+{
+    int g = path.length == 2 ? Eval::generic(self, path.data[0]) : -1;
+
+    if (g < 0)
+    {
+        return Eval::find_func(self, path);
+    }
+
+    Dynarr<String> real = Dynarr<String> {};
+
+    if (g < self.args.length)
+    {
+        Dynarr::push::<String>(&real, self.args.data[g].name);
+        Dynarr::push::<String>(&real, path.data[1]);
+
+        return Eval::find_func(self, real);
+    }
+
+    for (int i = 0; i < self.current.bounds.length; i++)
+    {
+        Bound bound = self.current.bounds.data[i];
+
+        if (String::eq(bound.name, path.data[0]))
+        {
+            real.length = 0;
+            Dynarr::push::<String>(&real, bound.trait);
+            Dynarr::push::<String>(&real, path.data[1]);
+
+            int index = Eval::find_func(self, real);
+
+            if (index >= 0)
+            {
+                return index;
+            }
+        }
+    }
+
+    return -1;
+}
+
+// every func of the trait is there for type, as impl Hash for String::hash
+func Eval::has_impl(Eval* self, String trait, Type type) -> int
+{
+    int index = Eval::find(self, DeclKind::Trait, trait);
+
+    if (index < 0 || type.is_ptr > 0)
+    {
+        return 0;
+    }
+
+    for (int i = index + 1; i < self.decls.length && Eval::is_member(&self.decls.data[i], trait); i++)
+    {
+        if (Eval::impl_of(self, &self.decls.data[i], type.name) < 0)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+// the place of Point::show for the trait func Show::show, or -1
+static func Eval::impl_of(Eval* self, Decl* member, String type) -> int
+{
+    Dynarr<String> path = Dynarr<String> {};
+
+    Dynarr::push::<String>(&path, type);
+    Dynarr::push::<String>(&path, member.path.data[1]);
+
+    int index = Eval::find_func(self, path);
+
+    if (index < 0 || !String::eq(self.decls.data[index].trait, member.path.data[0]))
+    {
+        return -1;
+    }
+
+    return index;
+}
+
+// a type arg of a call must impl the traits its generic is bound to;
+// a generic of the current func must be bound to them too
+func Eval::bounds_ok(Eval* self, Expr* callee, Decl* func)
+{
+    for (int i = 0; i < func.bounds.length; i++)
+    {
+        Bound   bound = func.bounds.data[i];
+        int     g = 0;
+
+        while (g < func.generics.length && !String::eq(func.generics.data[g], bound.name))
+        {
+            g++;
+        }
+
+        if (g >= callee.types.length)
+        {
+            continue;
+        }
+
+        Type arg = callee.types.data[g];
+
+        if (!Eval::is_bound(self, arg, bound.trait))
+        {
+            Eval::error(self, callee.line, callee.span, "type does not impl", bound.trait);
+        }
+    }
+}
+
+static func Eval::is_bound(Eval* self, Type arg, String trait) -> int
+{
+    if (arg.is_ptr == 0 && Eval::generic(self, arg.name) >= 0)
+    {
+        for (int i = 0; i < self.current.bounds.length; i++)
+        {
+            Bound bound = self.current.bounds.data[i];
+
+            if (String::eq(bound.name, arg.name) && String::eq(bound.trait, trait))
+            {
+                return 1;
+            }
+        }
+
+        return 0;
+    }
+
+    return Eval::has_impl(self, trait, Eval::expand(self, arg));
+}
+
+// impl Show for Point::show: Show has a func show, and it says what Point::show is.
+// The first impl of Show for Point also tells the funcs of Show that Point is missing
+func Eval::impl_func(Eval* self, Decl* decl, int index)
+{
+    if (decl.trait.len == 0)
+    {
+        return;
+    }
+
+    int trait = Eval::find(self, DeclKind::Trait, decl.trait);
+
+    if (trait < 0)
+    {
+        Eval::error(self, decl.line, decl.trait, "unknown trait", decl.trait);
+
+        return;
+    }
+
+    Dynarr<String> path = Dynarr<String> {};
+
+    Dynarr::push::<String>(&path, decl.trait);
+    Dynarr::push::<String>(&path, decl.path.data[decl.path.length - 1]);
+
+    int member = Eval::find_func(self, path);
+
+    if (decl.path.length != 2 || member < 0 || !Eval::is_member(&self.decls.data[member], decl.trait))
+    {
+        Eval::error(self, decl.line, decl.trait, "not a func of the trait", path.data[1]);
+
+        return;
+    }
+
+    Dynarr<Type> args = Dynarr<Type> {};
+
+    Dynarr::push::<Type>(&args, Type { .name = decl.path.data[0] });
+
+    if (!Eval::same_func(decl, &self.decls.data[member], args))
+    {
+        Eval::error(self, decl.line, decl.trait, "func does not match the trait", path.data[1]);
+    }
+
+    Eval::missing(self, decl, trait, index);
+}
+
+static func Eval::missing(Eval* self, Decl* decl, int trait, int index)
+{
+    String  type = decl.path.data[0];
+    int     first = index;
+
+    for (int i = trait + 1; i < self.decls.length && Eval::is_member(&self.decls.data[i], decl.trait); i++)
+    {
+        int at = Eval::impl_of(self, &self.decls.data[i], type);
+
+        if (at >= 0 && at < first)
+        {
+            first = at;
+        }
+    }
+
+    for (int i = trait + 1; first == index && i < self.decls.length && Eval::is_member(&self.decls.data[i], decl.trait); i++)
+    {
+        if (Eval::impl_of(self, &self.decls.data[i], type) < 0)
+        {
+            Eval::error(self, decl.line, decl.trait, "impl is missing func", self.decls.data[i].path.data[1]);
+        }
+    }
+}
+
+static func Eval::is_member(Decl* decl, String trait) -> int
+{
+    return decl.kind == DeclKind::Func && decl.body.data == 0 && decl.path.length == 2
+        && String::eq(decl.path.data[0], trait);
+}
+
+// func is member with Self = args.data[0]; types using the func's own generics are not checked
+static func Eval::same_func(Decl* func, Decl* member, Dynarr<Type> args) -> int
+{
+    if (func.fields.length != member.fields.length || (func.type.data == 0) != (member.type.data == 0))
+    {
+        return 0;
+    }
+
+    for (int i = 0; i < func.fields.length; i++)
+    {
+        if (!Eval::same_subst(func.fields.data[i].type, member.fields.data[i].type, member.generics, args))
+        {
+            return 0;
+        }
+    }
+
+    return func.type.data == 0 || Eval::same_subst(func.type.data[0], member.type.data[0], member.generics, args);
+}
+
+static func Eval::same_subst(Type got, Type want, Dynarr<String> names, Dynarr<Type> args) -> int
+{
+    Maybe<Type> type = Type::subst(want, names, args);
+
+    return type.kind == MaybeKind::Nothing || Type::same(got, type.value);
+}

@@ -17,9 +17,9 @@ typedef struct String String;
 typedef struct Dynarr_Decl Dynarr_Decl;
 #endif
 typedef struct Decl Decl;
-#ifndef ELC_TYPEDEF_HashMap_Dynarr_int
-#define ELC_TYPEDEF_HashMap_Dynarr_int
-typedef struct HashMap_Dynarr_int HashMap_Dynarr_int;
+#ifndef ELC_TYPEDEF_HashMap_String_Dynarr_int
+#define ELC_TYPEDEF_HashMap_String_Dynarr_int
+typedef struct HashMap_String_Dynarr_int HashMap_String_Dynarr_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_String
 #define ELC_TYPEDEF_Dynarr_String
@@ -85,8 +85,10 @@ typedef enum
     DeclKind_Var,
     DeclKind_Alias,
     DeclKind_Macro,
+    DeclKind_Trait,
 } DeclKind;
 
+typedef struct Bound Bound;
 typedef struct Attr Attr;
 #ifndef ELC_TYPEDEF_Dynarr_Expr
 #define ELC_TYPEDEF_Dynarr_Expr
@@ -97,6 +99,10 @@ typedef struct Field Field;
 #ifndef ELC_TYPEDEF_Dynarr_Attr
 #define ELC_TYPEDEF_Dynarr_Attr
 typedef struct Dynarr_Attr Dynarr_Attr;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Bound
+#define ELC_TYPEDEF_Dynarr_Bound
+typedef struct Dynarr_Bound Dynarr_Bound;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Field
 #define ELC_TYPEDEF_Dynarr_Field
@@ -189,9 +195,9 @@ typedef struct CReader CReader;
 typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
-#ifndef ELC_TYPEDEF_HashMap_CReader
-#define ELC_TYPEDEF_HashMap_CReader
-typedef struct HashMap_CReader HashMap_CReader;
+#ifndef ELC_TYPEDEF_HashMap_String_CReader
+#define ELC_TYPEDEF_HashMap_String_CReader
+typedef struct HashMap_String_CReader HashMap_String_CReader;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_CReader
 #define ELC_TYPEDEF_Dynarr_CReader
@@ -207,9 +213,9 @@ typedef struct Pre Pre;
 typedef struct Dynarr_Macro Dynarr_Macro;
 #endif
 typedef struct Macro Macro;
-#ifndef ELC_TYPEDEF_HashMap_int
-#define ELC_TYPEDEF_HashMap_int
-typedef struct HashMap_int HashMap_int;
+#ifndef ELC_TYPEDEF_HashMap_String_int
+#define ELC_TYPEDEF_HashMap_String_int
+typedef struct HashMap_String_int HashMap_String_int;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_CFile
 #define ELC_TYPEDEF_Dynarr_CFile
@@ -309,9 +315,9 @@ struct Dynarr_int
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_Dynarr_int
-#define ELC_STRUCT_HashMap_Dynarr_int
-struct HashMap_Dynarr_int
+#ifndef ELC_STRUCT_HashMap_String_Dynarr_int
+#define ELC_STRUCT_HashMap_String_Dynarr_int
+struct HashMap_String_Dynarr_int
 {
     Dynarr_String keys;
     Dynarr_Dynarr_int values;
@@ -353,7 +359,7 @@ struct Dynarr_Use
 struct Unit
 {
     Dynarr_Decl decls;
-    HashMap_Dynarr_int names;
+    HashMap_String_Dynarr_int names;
     int main_len;
     Dynarr_Diag diags;
     Dynarr_charp seen;
@@ -388,7 +394,7 @@ struct Dynarr_Type
 struct Eval
 {
     Dynarr_Decl decls;
-    HashMap_Dynarr_int names;
+    HashMap_String_Dynarr_int names;
     int has_c;
     Dynarr_Var vars;
     Decl* current;
@@ -477,6 +483,12 @@ struct Type
     int is_const;
 };
 
+struct Bound
+{
+    String name;
+    String trait;
+};
+
 #ifndef ELC_STRUCT_Dynarr_Expr
 #define ELC_STRUCT_Dynarr_Expr
 struct Dynarr_Expr
@@ -507,6 +519,16 @@ struct Field
 struct Dynarr_Attr
 {
     Attr* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Bound
+#define ELC_STRUCT_Dynarr_Bound
+struct Dynarr_Bound
+{
+    Bound* data;
     int length;
     int capacity;
 };
@@ -555,6 +577,8 @@ struct Decl
     Dynarr_String path;
     Dynarr_String names;
     Dynarr_String generics;
+    Dynarr_Bound bounds;
+    String trait;
     Dynarr_Field fields;
     Ptr_Type type;
     Dynarr_Expr sizes;
@@ -680,9 +704,9 @@ struct Dynarr_CReader
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_CReader
-#define ELC_STRUCT_HashMap_CReader
-struct HashMap_CReader
+#ifndef ELC_STRUCT_HashMap_String_CReader
+#define ELC_STRUCT_HashMap_String_CReader
+struct HashMap_String_CReader
 {
     Dynarr_String keys;
     Dynarr_CReader values;
@@ -710,9 +734,9 @@ struct Dynarr_Macro
 };
 #endif
 
-#ifndef ELC_STRUCT_HashMap_int
-#define ELC_STRUCT_HashMap_int
-struct HashMap_int
+#ifndef ELC_STRUCT_HashMap_String_int
+#define ELC_STRUCT_HashMap_String_int
+struct HashMap_String_int
 {
     Dynarr_String keys;
     Dynarr_int values;
@@ -735,7 +759,7 @@ struct Pre
 {
     Dynarr_charp dirs;
     Dynarr_Macro macros;
-    HashMap_int names;
+    HashMap_String_int names;
     Dynarr_CFile files;
     Dynarr_CToken out;
     int depth;
@@ -819,6 +843,7 @@ int main(int argc, char** argv);
 String String_from_c_string(char* text);
 int String_is(String self, char* text);
 int String_eq(String self, String other);
+int String_hash(String self);
 String String_head(String self, int n);
 int String_starts(String self, String head);
 int String_ends(String self, char* tail);
@@ -867,7 +892,7 @@ Stat Parser_stat(Parser* self);
 Expr Parser_block(Parser* self);
 void Parser_sizes(Parser* self, Dynarr_Expr* sizes, Type* type);
 Decl Parser_decl(Parser* self);
-Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_Dynarr_int names);
+Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names);
 int Eval_run(Eval* self);
 void Eval_error(Eval* self, int line, String span, char* msg, String name);
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
@@ -886,11 +911,15 @@ void Eval_type_ok(Eval* self, Type type, int line);
 Type Eval_unalias(Eval* self, Type type);
 Type Eval_expand(Eval* self, Type type);
 Maybe_Type Eval_unalias_maybe(Eval* self, Maybe_Type type);
-HashMap_Dynarr_int Names_new(Dynarr_Decl decls);
-Dynarr_int Names_of(HashMap_Dynarr_int* names, String name);
+HashMap_String_Dynarr_int Names_new(Dynarr_Decl decls);
+Dynarr_int Names_of(HashMap_String_Dynarr_int* names, String name);
 int Eval_find(Eval* self, DeclKind kind, String name);
 int Eval_find_func(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
+int Eval_find_call(Eval* self, Dynarr_String path);
+int Eval_has_impl(Eval* self, String trait, Type type);
+void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func);
+void Eval_impl_func(Eval* self, Decl* decl, int index);
 String Inline_value(String code);
 void Eval_inline_value(Eval* self, Expr* expr);
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);
@@ -977,7 +1006,6 @@ static int write_units(Unit* unit, char* dir);
 static void print_usage(void);
 static void Buf_grow(Buf* self, int n);
 static char* Unit_lib(char* path);
-static int HashMap_hash(String key);
 static int is_alpha(char c);
 static int is_digit(char c);
 static int is_two(char* s);
@@ -1016,7 +1044,11 @@ static Attr Parser_attr(Parser* self);
 static Decl Parser_directive(Parser* self, Decl decl);
 static Decl Parser_include(Parser* self, Decl decl);
 static Decl Parser_define(Parser* self, Decl decl);
+static void Parser_generics(Parser* self, Decl* decl);
+static void Parser_bound(Parser* self, Decl* decl, String name);
 static Decl Parser_func(Parser* self, Decl decl);
+static Decl Parser_trait_decl(Parser* self, Decl decl);
+static Decl Parser_impl_func(Parser* self, Decl decl);
 static void Eval_global(Eval* self, Decl* decl);
 static void Eval_unique(Eval* self, Decl* decl, int index);
 static int Eval_is_known(Eval* self, Type type);
@@ -1025,6 +1057,13 @@ static Type Eval_open_alias(Eval* self, Type type, int c_too);
 static String Names_key(Decl* decl);
 static int has_name(Dynarr_String names, String name);
 static int same_path(Dynarr_String path, Dynarr_String other);
+static int Eval_generic(Eval* self, String name);
+static int Eval_impl_of(Eval* self, Decl* member, String type);
+static int Eval_is_bound(Eval* self, Type arg, String trait);
+static void Eval_missing(Eval* self, Decl* decl, int trait, int index);
+static int Eval_is_member(Decl* decl, String trait);
+static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args);
+static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type args);
 static int Inline_has_statements(String code);
 static void Eval_var(Eval* self, Decl* decl);
 static Maybe_Type Eval_cast(Eval* self, Expr* expr);
@@ -1138,43 +1177,44 @@ static Ptr_Type Mem_Box_Type(Type value);
 static Ptr_Decl Mem_Box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
+static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value);
 static Maybe_Type Maybe_just_Type(Type value);
 static Maybe_Type Maybe_nothing_Type(void);
-static int HashMap_find_Dynarr_int(HashMap_Dynarr_int* self, String key);
-static void HashMap_set_Dynarr_int(HashMap_Dynarr_int* self, String key, Dynarr_int value);
+static int HashMap_find_String_Dynarr_int(HashMap_String_Dynarr_int* self, String key);
+static void HashMap_set_String_Dynarr_int(HashMap_String_Dynarr_int* self, String key, Dynarr_int value);
 static void Dynarr_push_int(Dynarr_int* self, int value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
-static Maybe_CReader HashMap_get_CReader(HashMap_CReader* self, String key);
-static void HashMap_set_CReader(HashMap_CReader* self, String key, CReader value);
+static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key);
+static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key, CReader value);
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value);
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value);
 static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value);
 static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value);
-static Maybe_int HashMap_get_int(HashMap_int* self, String key);
+static Maybe_int HashMap_get_String_int(HashMap_String_int* self, String key);
 static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value);
-static void HashMap_set_int(HashMap_int* self, String key, int value);
+static void HashMap_set_String_int(HashMap_String_int* self, String key, int value);
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value);
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value);
 static Ptr_Expr Mem_Alloc_Expr(int count);
 static Ptr_Stat Mem_Alloc_Stat(int count);
 static Ptr_Type Mem_Alloc_Type(int count);
 static Ptr_Decl Mem_Alloc_Decl(int count);
-static void HashMap_grow_Dynarr_int(HashMap_Dynarr_int* self);
+static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
-static int HashMap_find_CReader(HashMap_CReader* self, String key);
+static int HashMap_find_String_CReader(HashMap_String_CReader* self, String key);
 static Maybe_CReader Maybe_nothing_CReader(void);
 static Maybe_CReader Maybe_just_CReader(CReader value);
-static void HashMap_grow_CReader(HashMap_CReader* self);
+static void HashMap_grow_String_CReader(HashMap_String_CReader* self);
 static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value);
-static int HashMap_find_int(HashMap_int* self, String key);
+static int HashMap_find_String_int(HashMap_String_int* self, String key);
 static Maybe_int Maybe_nothing_int(void);
 static Maybe_int Maybe_just_int(int value);
-static void HashMap_grow_int(HashMap_int* self);
+static void HashMap_grow_String_int(HashMap_String_int* self);
 static void Dynarr_free_int(Dynarr_int* self);
 
-static HashMap_CReader readers;
+static HashMap_String_CReader readers;
 static void print_diag(Unit* unit, Diag diag)
 {
     String  msg = Diag_message(diag);
@@ -1282,6 +1322,18 @@ int String_is(String self, char* text)
 int String_eq(String self, String other)
 {
     return self.len == other.len && memcmp(self.data, other.data, self.len) == 0;
+}
+
+int String_hash(String self)
+{
+    unsigned h = 2166136261u;
+
+    for (int i = 0; i < self.len; i++)
+    {
+        h = (h ^ (unsigned char)self.data[i]) * 16777619u;
+    }
+
+    return (int)(h & 0x7fffffff);
 }
 
 String String_head(String self, int n)
@@ -1584,18 +1636,6 @@ char* Path_entry(char* dir, char* ext, int index)
     closedir(d);
 
     return found;
-}
-
-static int HashMap_hash(String key)
-{
-    unsigned h = 2166136261u;
-
-    for (int i = 0; i < key.len; i++)
-    {
-        h = (h ^ (unsigned char)key.data[i]) * 16777619u;
-    }
-
-    return (int)(h & 0x7fffffff);
 }
 
 Parser Parser_new(char* src)
@@ -2685,6 +2725,14 @@ Decl Parser_decl(Parser* self)
     {
         return Parser_enum_decl(self, decl);
     }
+    if (Parser_eat(self, "trait"))
+    {
+        return Parser_trait_decl(self, decl);
+    }
+    if (Parser_eat(self, "impl"))
+    {
+        return Parser_impl_func(self, decl);
+    }
     if ((Parser_is(self, "func") && (!Parser_is_var((*self)))))
     {
         Parser_advance(self);
@@ -2931,15 +2979,43 @@ static Decl Parser_define(Parser* self, Decl decl)
     return decl;
 }
 
+static void Parser_generics(Parser* self, Decl* decl)
+{
+    if ((!Parser_eat(self, "<")))
+    {
+        return;
+    }
+    while (Parser_until(self, ">"))
+    {
+        String name = Parser_ident(self);
+        Dynarr_push_String((&decl->generics), name);
+        if (Parser_eat(self, ":"))
+        {
+            Parser_bound(self, decl, name);
+        }
+        Parser_eat(self, ",");
+    }
+}
+
+static void Parser_bound(Parser* self, Decl* decl, String name)
+{
+    Bound bound = (Bound){ .name = name, .trait = Parser_ident(self), };
+    Dynarr_push_Bound((&decl->bounds), bound);
+    if (Parser_eat(self, "+"))
+    {
+        Parser_bound(self, decl, name);
+    }
+}
+
 static Decl Parser_func(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Func;
     Dynarr_push_String((&decl.path), Parser_ident(self));
-    Parser_names(self, (&decl.generics));
+    Parser_generics(self, (&decl));
     while (Parser_eat(self, "::"))
     {
         Dynarr_push_String((&decl.path), Parser_ident(self));
-        Parser_names(self, (&decl.generics));
+        Parser_generics(self, (&decl));
     }
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
@@ -2950,6 +3026,10 @@ static Decl Parser_func(Parser* self, Decl decl)
     if (Parser_eat(self, "->"))
     {
         decl.type = Mem_Box_Type(Parser_type(self));
+    }
+    if (Parser_eat(self, ";"))
+    {
+        return decl;
     }
     if (Parser_eat(self, "inline"))
     {
@@ -2962,7 +3042,34 @@ static Decl Parser_func(Parser* self, Decl decl)
     return decl;
 }
 
-Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_Dynarr_int names)
+static Decl Parser_trait_decl(Parser* self, Decl decl)
+{
+    decl.kind = DeclKind_Trait;
+    decl.name = Parser_ident(self);
+    Parser_names(self, (&decl.generics));
+    Parser_expect(self, "{");
+    while (Parser_until(self, "}"))
+    {
+        Decl member = (Decl){ .line = self->token.line, };
+        for (int i = 0; (i < decl.generics.length); (i++))
+        {
+            Dynarr_push_String((&member.generics), decl.generics.data[i]);
+        }
+        Dynarr_push_String((&member.path), decl.name);
+        Parser_expect(self, "func");
+        Dynarr_push_Decl((&self->inner), Parser_func(self, member));
+    }
+    return decl;
+}
+
+static Decl Parser_impl_func(Parser* self, Decl decl)
+{
+    decl.trait = Parser_ident(self);
+    Parser_expect(self, "for");
+    return Parser_func(self, decl);
+}
+
+Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
 {
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; (i < decls.length); (i++))
@@ -3022,6 +3129,7 @@ int Eval_run(Eval* self)
         }
         else if ((decl->kind == DeclKind_Func))
         {
+            Eval_impl_func(self, decl, i);
             Eval_func(self, decl);
         }
         else if ((decl->kind == DeclKind_Var))
@@ -3338,16 +3446,16 @@ static String Names_key(Decl* decl)
     return decl->name;
 }
 
-HashMap_Dynarr_int Names_new(Dynarr_Decl decls)
+HashMap_String_Dynarr_int Names_new(Dynarr_Decl decls)
 {
-    HashMap_Dynarr_int names = (HashMap_Dynarr_int){ 0 };
+    HashMap_String_Dynarr_int names = (HashMap_String_Dynarr_int){ 0 };
     for (int i = 0; (i < decls.length); (i++))
     {
         String key = Names_key((&decls.data[i]));
-        int at = HashMap_find_Dynarr_int((&names), key);
+        int at = HashMap_find_String_Dynarr_int((&names), key);
         if ((at < 0))
         {
-            HashMap_set_Dynarr_int((&names), key, (Dynarr_int){ 0 });
+            HashMap_set_String_Dynarr_int((&names), key, (Dynarr_int){ 0 });
             at = (names.keys.length - 1);
         }
         Dynarr_push_int((&names.values.data[at]), i);
@@ -3355,9 +3463,9 @@ HashMap_Dynarr_int Names_new(Dynarr_Decl decls)
     return names;
 }
 
-Dynarr_int Names_of(HashMap_Dynarr_int* names, String name)
+Dynarr_int Names_of(HashMap_String_Dynarr_int* names, String name)
 {
-    int at = HashMap_find_Dynarr_int(names, name);
+    int at = HashMap_find_String_Dynarr_int(names, name);
     if ((at < 0))
     {
         return (Dynarr_int){ 0 };
@@ -3431,6 +3539,201 @@ static int same_path(Dynarr_String path, Dynarr_String other)
         }
     }
     return 1;
+}
+
+static int Eval_generic(Eval* self, String name)
+{
+    if ((self->current == 0))
+    {
+        return (-1);
+    }
+    for (int i = 0; (i < self->current->generics.length); (i++))
+    {
+        if (String_eq(self->current->generics.data[i], name))
+        {
+            return i;
+        }
+    }
+    return (-1);
+}
+
+int Eval_find_call(Eval* self, Dynarr_String path)
+{
+    int g = ((path.length == 2) ? Eval_generic(self, path.data[0]) : (-1));
+    if ((g < 0))
+    {
+        return Eval_find_func(self, path);
+    }
+    Dynarr_String real = (Dynarr_String){ 0 };
+    if ((g < self->args.length))
+    {
+        Dynarr_push_String((&real), self->args.data[g].name);
+        Dynarr_push_String((&real), path.data[1]);
+        return Eval_find_func(self, real);
+    }
+    for (int i = 0; (i < self->current->bounds.length); (i++))
+    {
+        Bound bound = self->current->bounds.data[i];
+        if (String_eq(bound.name, path.data[0]))
+        {
+            real.length = 0;
+            Dynarr_push_String((&real), bound.trait);
+            Dynarr_push_String((&real), path.data[1]);
+            int index = Eval_find_func(self, real);
+            if ((index >= 0))
+            {
+                return index;
+            }
+        }
+    }
+    return (-1);
+}
+
+int Eval_has_impl(Eval* self, String trait, Type type)
+{
+    int index = Eval_find(self, DeclKind_Trait, trait);
+    if (((index < 0) || (type.is_ptr > 0)))
+    {
+        return 0;
+    }
+    for (int i = (index + 1); ((i < self->decls.length) && Eval_is_member((&self->decls.data[i]), trait)); (i++))
+    {
+        if ((Eval_impl_of(self, (&self->decls.data[i]), type.name) < 0))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int Eval_impl_of(Eval* self, Decl* member, String type)
+{
+    Dynarr_String path = (Dynarr_String){ 0 };
+    Dynarr_push_String((&path), type);
+    Dynarr_push_String((&path), member->path.data[1]);
+    int index = Eval_find_func(self, path);
+    if (((index < 0) || (!String_eq(self->decls.data[index].trait, member->path.data[0]))))
+    {
+        return (-1);
+    }
+    return index;
+}
+
+void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func)
+{
+    for (int i = 0; (i < func->bounds.length); (i++))
+    {
+        Bound bound = func->bounds.data[i];
+        int g = 0;
+        while (((g < func->generics.length) && (!String_eq(func->generics.data[g], bound.name))))
+        {
+            (g++);
+        }
+        if ((g >= callee->types.length))
+        {
+            continue;
+        }
+        Type arg = callee->types.data[g];
+        if ((!Eval_is_bound(self, arg, bound.trait)))
+        {
+            Eval_error(self, callee->line, callee->span, "type does not impl", bound.trait);
+        }
+    }
+}
+
+static int Eval_is_bound(Eval* self, Type arg, String trait)
+{
+    if (((arg.is_ptr == 0) && (Eval_generic(self, arg.name) >= 0)))
+    {
+        for (int i = 0; (i < self->current->bounds.length); (i++))
+        {
+            Bound bound = self->current->bounds.data[i];
+            if ((String_eq(bound.name, arg.name) && String_eq(bound.trait, trait)))
+            {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    return Eval_has_impl(self, trait, Eval_expand(self, arg));
+}
+
+void Eval_impl_func(Eval* self, Decl* decl, int index)
+{
+    if ((decl->trait.len == 0))
+    {
+        return;
+    }
+    int trait = Eval_find(self, DeclKind_Trait, decl->trait);
+    if ((trait < 0))
+    {
+        Eval_error(self, decl->line, decl->trait, "unknown trait", decl->trait);
+        return;
+    }
+    Dynarr_String path = (Dynarr_String){ 0 };
+    Dynarr_push_String((&path), decl->trait);
+    Dynarr_push_String((&path), decl->path.data[(decl->path.length - 1)]);
+    int member = Eval_find_func(self, path);
+    if ((((decl->path.length != 2) || (member < 0)) || (!Eval_is_member((&self->decls.data[member]), decl->trait))))
+    {
+        Eval_error(self, decl->line, decl->trait, "not a func of the trait", path.data[1]);
+        return;
+    }
+    Dynarr_Type args = (Dynarr_Type){ 0 };
+    Dynarr_push_Type((&args), (Type){ .name = decl->path.data[0], });
+    if ((!Eval_same_func(decl, (&self->decls.data[member]), args)))
+    {
+        Eval_error(self, decl->line, decl->trait, "func does not match the trait", path.data[1]);
+    }
+    Eval_missing(self, decl, trait, index);
+}
+
+static void Eval_missing(Eval* self, Decl* decl, int trait, int index)
+{
+    String type = decl->path.data[0];
+    int first = index;
+    for (int i = (trait + 1); ((i < self->decls.length) && Eval_is_member((&self->decls.data[i]), decl->trait)); (i++))
+    {
+        int at = Eval_impl_of(self, (&self->decls.data[i]), type);
+        if (((at >= 0) && (at < first)))
+        {
+            first = at;
+        }
+    }
+    for (int i = (trait + 1); (((first == index) && (i < self->decls.length)) && Eval_is_member((&self->decls.data[i]), decl->trait)); (i++))
+    {
+        if ((Eval_impl_of(self, (&self->decls.data[i]), type) < 0))
+        {
+            Eval_error(self, decl->line, decl->trait, "impl is missing func", self->decls.data[i].path.data[1]);
+        }
+    }
+}
+
+static int Eval_is_member(Decl* decl, String trait)
+{
+    return ((((decl->kind == DeclKind_Func) && (decl->body.data == 0)) && (decl->path.length == 2)) && String_eq(decl->path.data[0], trait));
+}
+
+static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args)
+{
+    if (((func->fields.length != member->fields.length) || ((func->type.data == 0) != (member->type.data == 0))))
+    {
+        return 0;
+    }
+    for (int i = 0; (i < func->fields.length); (i++))
+    {
+        if ((!Eval_same_subst(func->fields.data[i].type, member->fields.data[i].type, member->generics, args)))
+        {
+            return 0;
+        }
+    }
+    return ((func->type.data == 0) || Eval_same_subst(func->type.data[0], member->type.data[0], member->generics, args));
+}
+
+static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type args)
+{
+    Maybe_Type type = Type_subst(want, names, args);
+    return ((type.kind == MaybeKind_Nothing) || Type_same(got, type.value));
 }
 
 String Inline_value(String code)
@@ -3763,7 +4066,7 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
     {
         return Maybe_nothing_Type();
     }
-    int func = Eval_find_func(self, expr->path);
+    int func = Eval_find_call(self, expr->path);
     if (((func < 0) && (!(self->has_c && (expr->path.length == 1)))))
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
@@ -3848,7 +4151,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
         return Eval_call_value(self, expr, Eval_unalias_maybe(self, Eval_expr(self, callee)));
     }
     String name = callee->path.data[(callee->path.length - 1)];
-    int index = Eval_find_func(self, callee->path);
+    int index = Eval_find_call(self, callee->path);
     if ((((index < 0) && (callee->path.length == 1)) && (Eval_find(self, DeclKind_Macro, name) >= 0)))
     {
         return Eval_macro_call(self, expr, (&self->decls.data[Eval_find(self, DeclKind_Macro, name)]));
@@ -3868,6 +4171,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
         Eval_error(self, expr->line, expr->span, "wrong number of args to", name);
     }
     Eval_args(self, expr, func);
+    Eval_bounds_ok(self, callee, func);
     if ((func->type.data == 0))
     {
         return Maybe_just_Type(Type_named("void"));
@@ -4111,6 +4415,14 @@ void Eval_func(Eval* self, Decl* decl)
         {
             Eval_type_ok(self, ret.value, decl->line);
         }
+    }
+    if ((decl->body.data == 0))
+    {
+        if (((decl->path.length != 2) || (Eval_find(self, DeclKind_Trait, decl->path.data[0]) < 0)))
+        {
+            Eval_error(self, decl->line, String_from_c_string(""), "func has no body", decl->path.data[(decl->path.length - 1)]);
+        }
+        return;
     }
     if ((decl->body.data->kind == ExprKind_Block))
     {
@@ -4357,7 +4669,7 @@ Dynarr_charp Unit_deps(Unit* self, char* unit)
 
 CReader CReader_header(String name)
 {
-    Maybe_CReader cached = HashMap_get_CReader((&readers), name);
+    Maybe_CReader cached = HashMap_get_String_CReader((&readers), name);
     CReader reader = (CReader){ 0 };
     if ((cached.kind == MaybeKind_Just))
     {
@@ -4368,7 +4680,7 @@ CReader CReader_header(String name)
     reader.tokens = pre.out;
     CReader_read((&reader));
     CReader_macros((&reader), (&pre));
-    HashMap_set_CReader((&readers), String_from_c_string(CLex_cstr(name)), reader);
+    HashMap_set_String_CReader((&readers), String_from_c_string(CLex_cstr(name)), reader);
     return reader;
 }
 
@@ -4905,7 +5217,7 @@ static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file)
 
 int Pre_macro(Pre* self, String name)
 {
-    Maybe_int at = HashMap_get_int((&self->names), name);
+    Maybe_int at = HashMap_get_String_int((&self->names), name);
     if (((at.kind == MaybeKind_Nothing) || self->macros.data[at.value].gone))
     {
         return (-1);
@@ -4916,7 +5228,7 @@ int Pre_macro(Pre* self, String name)
 static void Pre_add(Pre* self, Macro macro)
 {
     Dynarr_push_Macro((&self->macros), macro);
-    HashMap_set_int((&self->names), macro.name, (self->macros.length - 1));
+    HashMap_set_String_int((&self->names), macro.name, (self->macros.length - 1));
 }
 
 void Pre_undef(Pre* self, String name)
@@ -6763,7 +7075,7 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
 void Transpiler_path(Transpiler* self, Expr* expr)
 {
     String last = expr->path.data[(expr->path.length - 1)];
-    int index = Eval_find_func((&self->eval), expr->path);
+    int index = Eval_find_call((&self->eval), expr->path);
     if (((expr->path.length == 1) && (Eval_find_var((&self->eval), last) >= 0)))
     {
         Buf_add_str(self->out, last);
@@ -7143,6 +7455,17 @@ static void Dynarr_push_Field(Dynarr_Field* self, Field value)
     self->data[self->length++] = value;
 }
 
+static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Bound) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
 static Maybe_Type Maybe_just_Type(Type value)
 {
     return (Maybe_Type){ .kind = MaybeKind_Just, .value = value, };
@@ -7153,13 +7476,13 @@ static Maybe_Type Maybe_nothing_Type(void)
     return (Maybe_Type){ .kind = MaybeKind_Nothing, };
 }
 
-static int HashMap_find_Dynarr_int(HashMap_Dynarr_int* self, String key)
+static int HashMap_find_String_Dynarr_int(HashMap_String_Dynarr_int* self, String key)
 {
     if ((self->heads.length == 0))
     {
         return (-1);
     }
-    for (int i = self->heads.data[(HashMap_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    for (int i = self->heads.data[(String_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
     {
         if (String_eq(self->keys.data[i], key))
         {
@@ -7169,9 +7492,9 @@ static int HashMap_find_Dynarr_int(HashMap_Dynarr_int* self, String key)
     return (-1);
 }
 
-static void HashMap_set_Dynarr_int(HashMap_Dynarr_int* self, String key, Dynarr_int value)
+static void HashMap_set_String_Dynarr_int(HashMap_String_Dynarr_int* self, String key, Dynarr_int value)
 {
-    int at = HashMap_find_Dynarr_int(self, key);
+    int at = HashMap_find_String_Dynarr_int(self, key);
     if ((at >= 0))
     {
         self->values.data[at] = value;
@@ -7179,9 +7502,9 @@ static void HashMap_set_Dynarr_int(HashMap_Dynarr_int* self, String key, Dynarr_
     }
     if (((self->keys.length * 2) >= self->heads.length))
     {
-        HashMap_grow_Dynarr_int(self);
+        HashMap_grow_String_Dynarr_int(self);
     }
-    int h = (HashMap_hash(key) % self->heads.length);
+    int h = (String_hash(key) % self->heads.length);
     Dynarr_push_String((&self->keys), key);
     Dynarr_push_Dynarr_int((&self->values), value);
     Dynarr_push_int((&self->next), self->heads.data[h]);
@@ -7232,9 +7555,9 @@ static void Dynarr_push_Use(Dynarr_Use* self, Use value)
     self->data[self->length++] = value;
 }
 
-static Maybe_CReader HashMap_get_CReader(HashMap_CReader* self, String key)
+static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key)
 {
-    int at = HashMap_find_CReader(self, key);
+    int at = HashMap_find_String_CReader(self, key);
     if ((at < 0))
     {
         return Maybe_nothing_CReader();
@@ -7242,9 +7565,9 @@ static Maybe_CReader HashMap_get_CReader(HashMap_CReader* self, String key)
     return Maybe_just_CReader(self->values.data[at]);
 }
 
-static void HashMap_set_CReader(HashMap_CReader* self, String key, CReader value)
+static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key, CReader value)
 {
-    int at = HashMap_find_CReader(self, key);
+    int at = HashMap_find_String_CReader(self, key);
     if ((at >= 0))
     {
         self->values.data[at] = value;
@@ -7252,9 +7575,9 @@ static void HashMap_set_CReader(HashMap_CReader* self, String key, CReader value
     }
     if (((self->keys.length * 2) >= self->heads.length))
     {
-        HashMap_grow_CReader(self);
+        HashMap_grow_String_CReader(self);
     }
-    int h = (HashMap_hash(key) % self->heads.length);
+    int h = (String_hash(key) % self->heads.length);
     Dynarr_push_String((&self->keys), key);
     Dynarr_push_CReader((&self->values), value);
     Dynarr_push_int((&self->next), self->heads.data[h]);
@@ -7305,9 +7628,9 @@ static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value)
     self->data[self->length++] = value;
 }
 
-static Maybe_int HashMap_get_int(HashMap_int* self, String key)
+static Maybe_int HashMap_get_String_int(HashMap_String_int* self, String key)
 {
-    int at = HashMap_find_int(self, key);
+    int at = HashMap_find_String_int(self, key);
     if ((at < 0))
     {
         return Maybe_nothing_int();
@@ -7326,9 +7649,9 @@ static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value)
     self->data[self->length++] = value;
 }
 
-static void HashMap_set_int(HashMap_int* self, String key, int value)
+static void HashMap_set_String_int(HashMap_String_int* self, String key, int value)
 {
-    int at = HashMap_find_int(self, key);
+    int at = HashMap_find_String_int(self, key);
     if ((at >= 0))
     {
         self->values.data[at] = value;
@@ -7336,9 +7659,9 @@ static void HashMap_set_int(HashMap_int* self, String key, int value)
     }
     if (((self->keys.length * 2) >= self->heads.length))
     {
-        HashMap_grow_int(self);
+        HashMap_grow_String_int(self);
     }
-    int h = (HashMap_hash(key) % self->heads.length);
+    int h = (String_hash(key) % self->heads.length);
     Dynarr_push_String((&self->keys), key);
     Dynarr_push_int((&self->values), value);
     Dynarr_push_int((&self->next), self->heads.data[h]);
@@ -7387,7 +7710,7 @@ static Ptr_Decl Mem_Alloc_Decl(int count)
     return (Ptr_Decl){ .data = (malloc(sizeof(Decl) * count)), };
 }
 
-static void HashMap_grow_Dynarr_int(HashMap_Dynarr_int* self)
+static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)
 {
     int size = (self->heads.length * 2);
     if ((size == 0))
@@ -7401,7 +7724,7 @@ static void HashMap_grow_Dynarr_int(HashMap_Dynarr_int* self)
     }
     for (int i = 0; (i < self->keys.length); (i++))
     {
-        int h = (HashMap_hash(self->keys.data[i]) % size);
+        int h = (String_hash(self->keys.data[i]) % size);
         self->next.data[i] = self->heads.data[h];
         self->heads.data[h] = i;
     }
@@ -7418,13 +7741,13 @@ static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value)
     self->data[self->length++] = value;
 }
 
-static int HashMap_find_CReader(HashMap_CReader* self, String key)
+static int HashMap_find_String_CReader(HashMap_String_CReader* self, String key)
 {
     if ((self->heads.length == 0))
     {
         return (-1);
     }
-    for (int i = self->heads.data[(HashMap_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    for (int i = self->heads.data[(String_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
     {
         if (String_eq(self->keys.data[i], key))
         {
@@ -7444,7 +7767,7 @@ static Maybe_CReader Maybe_just_CReader(CReader value)
     return (Maybe_CReader){ .kind = MaybeKind_Just, .value = value, };
 }
 
-static void HashMap_grow_CReader(HashMap_CReader* self)
+static void HashMap_grow_String_CReader(HashMap_String_CReader* self)
 {
     int size = (self->heads.length * 2);
     if ((size == 0))
@@ -7458,7 +7781,7 @@ static void HashMap_grow_CReader(HashMap_CReader* self)
     }
     for (int i = 0; (i < self->keys.length); (i++))
     {
-        int h = (HashMap_hash(self->keys.data[i]) % size);
+        int h = (String_hash(self->keys.data[i]) % size);
         self->next.data[i] = self->heads.data[h];
         self->heads.data[h] = i;
     }
@@ -7475,13 +7798,13 @@ static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
     self->data[self->length++] = value;
 }
 
-static int HashMap_find_int(HashMap_int* self, String key)
+static int HashMap_find_String_int(HashMap_String_int* self, String key)
 {
     if ((self->heads.length == 0))
     {
         return (-1);
     }
-    for (int i = self->heads.data[(HashMap_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    for (int i = self->heads.data[(String_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
     {
         if (String_eq(self->keys.data[i], key))
         {
@@ -7501,7 +7824,7 @@ static Maybe_int Maybe_just_int(int value)
     return (Maybe_int){ .kind = MaybeKind_Just, .value = value, };
 }
 
-static void HashMap_grow_int(HashMap_int* self)
+static void HashMap_grow_String_int(HashMap_String_int* self)
 {
     int size = (self->heads.length * 2);
     if ((size == 0))
@@ -7515,7 +7838,7 @@ static void HashMap_grow_int(HashMap_int* self)
     }
     for (int i = 0; (i < self->keys.length); (i++))
     {
-        int h = (HashMap_hash(self->keys.data[i]) % size);
+        int h = (String_hash(self->keys.data[i]) % size);
         self->next.data[i] = self->heads.data[h];
         self->heads.data[h] = i;
     }

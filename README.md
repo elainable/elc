@@ -80,6 +80,11 @@ func main() -> int
 - In a struct, `union { T ok; E err; };` lets `r.ok` read the union; as C99 has no
   nameless unions, C gets a field `anon_1` and `r.anon_1.ok`. With a name,
   `union { ... } value;` is read as `r.value.ok`. `struct { ... }` works the same.
+- Traits, checked and then called straight, with no func pointers in C:
+  `trait Hash<Self> { func hash(Self self) -> int; }` lists funcs, `impl Hash for
+  String::hash(String self) -> int { ... }` is the func `String::hash`, checked against the
+  trait (a type impls it once it has all its funcs), and in `func f<K: Hash + Eq>(K key)`,
+  `K::hash(key)` is `String_hash(key)` in the copy for `K = String`.
 - `if`/`else`, `while`, `for (int i = 0; i < n; i++)`, `switch`/`case`/`default`, `break`,
   `continue`, `return`; `+ - * / %`, `++ --`, `+= -= *= /= %=`, comparisons, `&& || !`,
   `a ? b : c`, `(T)x`, `sizeof(T)`, `sizeof(x)`.
@@ -111,7 +116,7 @@ both are written to C as the type they name.
 ## Files
 
 - `elc_compiler/`: elcc, the compiler (lexer, parser, eval, transpiler)
-- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Arr`, `HashMap`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
+- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Arr`, `List`, `HashMap` with the traits `Hash` and `Eq`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
 - `elc_lsp/`: elcs, the language server (errors, completion, go to definition, hover, references, symbols, signature help)
 - `elc_vim/`: syntax highlighting for Vim and Neovim
 

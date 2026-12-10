@@ -1,0 +1,7 @@
+#header "elcl_eq.h"
+
+// 1 when two values are the same
+trait Eq<Self>
+{
+    func eq(Self self, Self other) -> int;
+}

@@ -38,7 +38,11 @@ static Attr Parser_attr(Parser* self);
 static Decl Parser_directive(Parser* self, Decl decl);
 static Decl Parser_include(Parser* self, Decl decl);
 static Decl Parser_define(Parser* self, Decl decl);
+static void Parser_generics(Parser* self, Decl* decl);
+static void Parser_bound(Parser* self, Decl* decl, String name);
 static Decl Parser_func(Parser* self, Decl decl);
+static Decl Parser_trait_decl(Parser* self, Decl decl);
+static Decl Parser_impl_func(Parser* self, Decl decl);
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static void Dynarr_push_Type(Dynarr_Type* self, Type value);
@@ -52,6 +56,7 @@ static Ptr_Type Mem_Box_Type(Type value);
 static Ptr_Decl Mem_Box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
+static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value);
 static Ptr_Expr Mem_Alloc_Expr(int count);
 static Ptr_Stat Mem_Alloc_Stat(int count);
 static Ptr_Type Mem_Alloc_Type(int count);
@@ -1087,6 +1092,14 @@ Decl Parser_decl(Parser* self)
     {
         return Parser_enum_decl(self, decl);
     }
+    if (Parser_eat(self, "trait"))
+    {
+        return Parser_trait_decl(self, decl);
+    }
+    if (Parser_eat(self, "impl"))
+    {
+        return Parser_impl_func(self, decl);
+    }
     if ((Parser_is(self, "func") && (!Parser_is_var((*self)))))
     {
         Parser_advance(self);
@@ -1333,15 +1346,43 @@ static Decl Parser_define(Parser* self, Decl decl)
     return decl;
 }
 
+static void Parser_generics(Parser* self, Decl* decl)
+{
+    if ((!Parser_eat(self, "<")))
+    {
+        return;
+    }
+    while (Parser_until(self, ">"))
+    {
+        String name = Parser_ident(self);
+        Dynarr_push_String((&decl->generics), name);
+        if (Parser_eat(self, ":"))
+        {
+            Parser_bound(self, decl, name);
+        }
+        Parser_eat(self, ",");
+    }
+}
+
+static void Parser_bound(Parser* self, Decl* decl, String name)
+{
+    Bound bound = (Bound){ .name = name, .trait = Parser_ident(self), };
+    Dynarr_push_Bound((&decl->bounds), bound);
+    if (Parser_eat(self, "+"))
+    {
+        Parser_bound(self, decl, name);
+    }
+}
+
 static Decl Parser_func(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Func;
     Dynarr_push_String((&decl.path), Parser_ident(self));
-    Parser_names(self, (&decl.generics));
+    Parser_generics(self, (&decl));
     while (Parser_eat(self, "::"))
     {
         Dynarr_push_String((&decl.path), Parser_ident(self));
-        Parser_names(self, (&decl.generics));
+        Parser_generics(self, (&decl));
     }
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
@@ -1353,6 +1394,10 @@ static Decl Parser_func(Parser* self, Decl decl)
     {
         decl.type = Mem_Box_Type(Parser_type(self));
     }
+    if (Parser_eat(self, ";"))
+    {
+        return decl;
+    }
     if (Parser_eat(self, "inline"))
     {
         decl.body = Mem_Box_Expr(Parser_inline_c(self));
@@ -1362,6 +1407,33 @@ static Decl Parser_func(Parser* self, Decl decl)
         decl.body = Mem_Box_Expr(Parser_block(self));
     }
     return decl;
+}
+
+static Decl Parser_trait_decl(Parser* self, Decl decl)
+{
+    decl.kind = DeclKind_Trait;
+    decl.name = Parser_ident(self);
+    Parser_names(self, (&decl.generics));
+    Parser_expect(self, "{");
+    while (Parser_until(self, "}"))
+    {
+        Decl member = (Decl){ .line = self->token.line, };
+        for (int i = 0; (i < decl.generics.length); (i++))
+        {
+            Dynarr_push_String((&member.generics), decl.generics.data[i]);
+        }
+        Dynarr_push_String((&member.path), decl.name);
+        Parser_expect(self, "func");
+        Dynarr_push_Decl((&self->inner), Parser_func(self, member));
+    }
+    return decl;
+}
+
+static Decl Parser_impl_func(Parser* self, Decl decl)
+{
+    decl.trait = Parser_ident(self);
+    Parser_expect(self, "for");
+    return Parser_func(self, decl);
 }
 
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
@@ -1486,6 +1558,17 @@ static void Dynarr_push_Field(Dynarr_Field* self, Field value)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Field) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Bound) * self->capacity);
     }
 
     self->data[self->length++] = value;

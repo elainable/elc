@@ -1,16 +1,54 @@
 #module "./elcc_parser.elc"
 
-// func DynArray<T>::new(int a) -> DynArray<T> { ... }
+// <K: Hash + Eq, V>
+static func Parser::generics(Parser* self, Decl* decl)
+{
+    if (!Parser::eat(self, "<"))
+    {
+        return;
+    }
+
+    while (Parser::until(self, ">"))
+    {
+        String name = Parser::ident(self);
+
+        Dynarr::push::<String>(&decl.generics, name);
+
+        if (Parser::eat(self, ":"))
+        {
+            Parser::bound(self, decl, name);
+        }
+
+        Parser::eat(self, ",");
+    }
+}
+
+static func Parser::bound(Parser* self, Decl* decl, String name)
+{
+    Bound bound = Bound {
+        .name = name,
+        .trait = Parser::ident(self),
+    };
+
+    Dynarr::push::<Bound>(&decl.bounds, bound);
+
+    if (Parser::eat(self, "+"))
+    {
+        Parser::bound(self, decl, name);
+    }
+}
+
+// func DynArray<T>::new(int a) -> DynArray<T> { ... }; in a trait the body is just ;
 static func Parser::func(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Func;
     Dynarr::push::<String>(&decl.path, Parser::ident(self));
-    Parser::names(self, &decl.generics);
+    Parser::generics(self, &decl);
 
     while (Parser::eat(self, "::"))
     {
         Dynarr::push::<String>(&decl.path, Parser::ident(self));
-        Parser::names(self, &decl.generics);
+        Parser::generics(self, &decl);
     }
 
     Parser::expect(self, "(");
@@ -24,6 +62,11 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
     if (Parser::eat(self, "->"))
     {
         decl.type = Mem::Box::<Type>(Parser::type(self));
+    }
+
+    if (Parser::eat(self, ";"))
+    {
+        return decl;
     }
 
     if (Parser::eat(self, "inline"))

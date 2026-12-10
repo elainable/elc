@@ -802,7 +802,7 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
 void Transpiler_path(Transpiler* self, Expr* expr)
 {
     String last = expr->path.data[(expr->path.length - 1)];
-    int index = Eval_find_func((&self->eval), expr->path);
+    int index = Eval_find_call((&self->eval), expr->path);
     if (((expr->path.length == 1) && (Eval_find_var((&self->eval), last) >= 0)))
     {
         Buf_add_str(self->out, last);

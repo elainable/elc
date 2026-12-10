@@ -76,6 +76,10 @@ typedef struct Dynarr_Attr Dynarr_Attr;
 #define ELC_TYPEDEF_Dynarr_Field
 typedef struct Dynarr_Field Dynarr_Field;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Bound
+#define ELC_TYPEDEF_Dynarr_Bound
+typedef struct Dynarr_Bound Dynarr_Bound;
+#endif
 
 struct Lexer
 {
@@ -220,6 +224,16 @@ struct Dynarr_Attr
 struct Dynarr_Field
 {
     Field* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Bound
+#define ELC_STRUCT_Dynarr_Bound
+struct Dynarr_Bound
+{
+    Bound* data;
     int length;
     int capacity;
 };

@@ -1,0 +1,7 @@
+#header "elcl_hash.h"
+
+// a number for a value: equal values give the same one
+trait Hash<Self>
+{
+    func hash(Self self) -> int;
+}

@@ -38,7 +38,7 @@ func Define::scoped(Eval* eval, String scope, String name, Spot* spot) -> int
     Dynarr::push::<String>(&path, scope);
     Dynarr::push::<String>(&path, name);
 
-    int index = Eval::find_func(eval, path);
+    int index = Eval::find_call(eval, path);
 
     if (index < 0 && Eval::is_enum_member(eval, scope, name))
     {
@@ -111,6 +111,11 @@ static func Define::find_type(Eval* eval, String name) -> int
     if (index < 0)
     {
         index = Eval::find(eval, DeclKind::Alias, name);
+    }
+
+    if (index < 0)
+    {
+        index = Eval::find(eval, DeclKind::Trait, name);
     }
 
     return index;

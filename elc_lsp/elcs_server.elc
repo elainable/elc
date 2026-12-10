@@ -49,7 +49,9 @@ func Server::handle(Server* self, char* body)
     Maybe<String>   method = Json::get(body, "method");
     Maybe<String>   id = Json::get(body, "id");
 
-    if (method.kind == MaybeKind::Nothing)
+    // $/cancelRequest and the like are notifications: the "id" in their params is another
+    // message's, and an answer to it would be a second one
+    if (method.kind == MaybeKind::Nothing || String::starts(method.value, String::from_c_string("\"$/")))
     {
         return;
     }

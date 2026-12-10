@@ -81,7 +81,8 @@ static func Hover::code(char* text, int line, Buf* out)
     Buf::add_str(out, Hover::trim(first));
     Buf::add(out, "\n");
 
-    if (!String::starts(first, String::from_c_string("struct")) && !String::starts(first, String::from_c_string("union")) && !String::starts(first, String::from_c_string("enum")))
+    if (!String::starts(first, String::from_c_string("struct")) && !String::starts(first, String::from_c_string("union")) && !String::starts(first, String::from_c_string("enum"))
+        && !String::starts(first, String::from_c_string("trait")))
     {
         return;
     }

@@ -23,8 +23,10 @@ typedef enum
     DeclKind_Var,
     DeclKind_Alias,
     DeclKind_Macro,
+    DeclKind_Trait,
 } DeclKind;
 
+typedef struct Bound Bound;
 typedef struct Attr Attr;
 #ifndef ELC_TYPEDEF_Dynarr_String
 #define ELC_TYPEDEF_Dynarr_String
@@ -40,6 +42,10 @@ typedef struct Decl Decl;
 #ifndef ELC_TYPEDEF_Dynarr_Attr
 #define ELC_TYPEDEF_Dynarr_Attr
 typedef struct Dynarr_Attr Dynarr_Attr;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Bound
+#define ELC_TYPEDEF_Dynarr_Bound
+typedef struct Dynarr_Bound Dynarr_Bound;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Field
 #define ELC_TYPEDEF_Dynarr_Field
@@ -130,6 +136,12 @@ struct Type
     int is_const;
 };
 
+struct Bound
+{
+    String name;
+    String trait;
+};
+
 #ifndef ELC_STRUCT_Dynarr_String
 #define ELC_STRUCT_Dynarr_String
 struct Dynarr_String
@@ -170,6 +182,16 @@ struct Field
 struct Dynarr_Attr
 {
     Attr* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Bound
+#define ELC_STRUCT_Dynarr_Bound
+struct Dynarr_Bound
+{
+    Bound* data;
     int length;
     int capacity;
 };
@@ -218,6 +240,8 @@ struct Decl
     Dynarr_String path;
     Dynarr_String names;
     Dynarr_String generics;
+    Dynarr_Bound bounds;
+    String trait;
     Dynarr_Field fields;
     Ptr_Type type;
     Dynarr_Expr sizes;

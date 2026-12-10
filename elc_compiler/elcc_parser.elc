@@ -16,6 +16,7 @@
 #include "./elcc_parser_attr.elc"
 #include "./elcc_parser_directive.elc"
 #include "./elcc_parser_func.elc"
+#include "./elcc_parser_trait.elc"
 
 struct Parser
 {

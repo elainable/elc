@@ -28,12 +28,12 @@ struct CReader
 }
 
 // the readers made so far by header name: headers do not change while the language server runs
-static HashMap<CReader> readers;
+static HashMap<String, CReader> readers;
 
 // the decls of a C header like <stdio.h>: its funcs, types, globals and macros
 func CReader::header(String name) -> CReader
 {
-    Maybe<CReader>  cached = HashMap::get::<CReader>(&readers, name);
+    Maybe<CReader>  cached = HashMap::get::<String, CReader>(&readers, name);
     CReader         reader = CReader {};
 
     if (cached.kind == MaybeKind::Just)
@@ -47,7 +47,7 @@ func CReader::header(String name) -> CReader
     reader.tokens = pre.out;
     CReader::read(&reader);
     CReader::macros(&reader, &pre);
-    HashMap::set::<CReader>(&readers, String::from_c_string(CLex::cstr(name)), reader);
+    HashMap::set::<String, CReader>(&readers, String::from_c_string(CLex::cstr(name)), reader);
 
     return reader;
 }

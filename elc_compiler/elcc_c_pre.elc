@@ -13,14 +13,14 @@ struct CFile
 // the C preprocessor: #include, #define, #if; the tokens it lets through go to out
 struct Pre
 {
-    Dynarr<c_string>    dirs;
-    Dynarr<Macro>       macros;
+    Dynarr<c_string>        dirs;
+    Dynarr<Macro>           macros;
 
     // a name to its last #define in macros
-    HashMap<int>        names;
-    Dynarr<CFile>       files;
-    Dynarr<CToken>      out;
-    int                 depth;
+    HashMap<String, int>    names;
+    Dynarr<CFile>           files;
+    Dynarr<CToken>          out;
+    int                     depth;
 }
 
 // #if states: skip all (the #if around is off), on, done (one branch was taken), waiting

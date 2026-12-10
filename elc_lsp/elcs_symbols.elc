@@ -1,6 +1,6 @@
 #module "./elcs.elc"
 
-// symbol kinds: 12 func, 10 enum, 13 var, 23 struct, 5 typedef, 14 macro; 0 when it is not one
+// symbol kinds: 12 func, 10 enum, 13 var, 23 struct, 5 typedef, 14 macro, 11 trait; 0 when it is not one
 static func Symbols::kind(Decl* decl) -> int
 {
     if (decl.kind == DeclKind::Func)
@@ -31,6 +31,11 @@ static func Symbols::kind(Decl* decl) -> int
     if (decl.kind == DeclKind::Macro)
     {
         return 14;
+    }
+
+    if (decl.kind == DeclKind::Trait)
+    {
+        return 11;
     }
 
     return 0;

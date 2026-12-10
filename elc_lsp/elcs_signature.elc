@@ -167,11 +167,10 @@ func Signature::run(Doc* doc, int line, int column) -> Buf
 
     if (open >= 0 && doc.unit.kind == MaybeKind::Just)
     {
-        Unit            unit = doc.unit.value;
-        Eval            eval = Eval::new(unit.decls, 0, unit.names);
+        Eval            eval = Look::eval(doc, line);
         Dynarr<String>  path = Signature::path(String::head(before, open));
 
-        index = Eval::find_func(&eval, path);
+        index = Eval::find_call(&eval, path);
     }
 
     if (index < 0)

@@ -2,7 +2,7 @@
 
 // the decls by name, so a lookup does not read all of them: C headers bring thousands.
 // Each name has the places of its decls in the order they come
-typedef HashMap<Dynarr<int>> Names;
+typedef HashMap<String, Dynarr<int>> Names;
 
 // a func by the last part of its path, anything else by its name
 static func Names::key(Decl* decl) -> String
@@ -22,11 +22,11 @@ func Names::new(Dynarr<Decl> decls) -> Names
     for (int i = 0; i < decls.length; i++)
     {
         String  key = Names::key(&decls.data[i]);
-        int     at = HashMap::find::<Dynarr<int>>(&names, key);
+        int     at = HashMap::find::<String, Dynarr<int>>(&names, key);
 
         if (at < 0)
         {
-            HashMap::set::<Dynarr<int>>(&names, key, Dynarr<int> {});
+            HashMap::set::<String, Dynarr<int>>(&names, key, Dynarr<int> {});
             at = names.keys.length - 1;
         }
 
@@ -39,7 +39,7 @@ func Names::new(Dynarr<Decl> decls) -> Names
 // the places of the decls called name, maybe none
 func Names::of(Names* names, String name) -> Dynarr<int>
 {
-    int at = HashMap::find::<Dynarr<int>>(names, name);
+    int at = HashMap::find::<String, Dynarr<int>>(names, name);
 
     if (at < 0)
     {
