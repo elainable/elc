@@ -104,6 +104,18 @@ elc_tests/      x.elc prints x.out, or fails with x.err
 
 Neovim: `:trust .nvim.lua` once, then `make`.
 
+## Bootstrap
+
+The compiler is written in elc. So who compiled the first one?
+
+| Stage | Compiler | Output |
+|---|---|---|
+| 0 | an LLM, reading `.elc` and writing C by hand | the first `build/elcc.c` |
+| 1 | the seed | a compiler from the sources |
+| 2, 3 | the last stage | `elcc.c`, twice: `make` checks they match |
+
+The first elc compiler was a chatbot. `build/elcc.c` is its great-grandchild.
+
 ## License
 
 Copyright (C) 2026 yaejunim@gmail.com
