@@ -1912,6 +1912,10 @@ void CReader_typedef(CReader* self, int start, int end)
     {
         return;
     }
+    if (CReader_is(self, start, "enum") && open >= 0)
+    {
+        CReader_members(self, open, CReader_closing(self, open));
+    }
     if ((CReader_is(self, start, "struct") || CReader_is(self, start, "union")) && open >= 0)
     {
         CReader_typedef_body(self, start, open, name);

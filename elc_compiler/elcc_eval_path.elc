@@ -40,8 +40,8 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
 
     int func = Eval::find_call(self, expr.path);
 
-    // with a C header, a name elc does not know may be C's, like EOF: C checks it
-    if (func < 0 && !(self.has_c && expr.path.len == 1))
+    // C's names are known too: elc reads the headers
+    if (func < 0)
     {
         Eval::error(self, expr.line, expr.span, "unknown name", last);
     }

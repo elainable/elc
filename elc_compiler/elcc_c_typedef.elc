@@ -48,6 +48,12 @@ func CReader::typedef(CReader* self, int start, int end)
         return;
     }
 
+    // typedef enum { A, B } Name: A and B are int constants too
+    if (CReader::is(self, start, "enum") && open >= 0)
+    {
+        CReader::members(self, open, CReader::closing(self, open));
+    }
+
     if ((CReader::is(self, start, "struct") || CReader::is(self, start, "union")) && open >= 0)
     {
         CReader::typedef_body(self, start, open, name);

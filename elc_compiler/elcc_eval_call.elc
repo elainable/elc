@@ -89,11 +89,8 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (index < 0)
     {
-        // with a C header, a func elc does not know may be C's, like printf: C checks it
-        if (!self.has_c || callee.path.len > 1)
-        {
-            Eval::error(self, expr.line, callee.span, "unknown func", name);
-        }
+        // C's funcs are known too: elc reads the headers
+        Eval::error(self, expr.line, callee.span, "unknown func", name);
 
         Eval::args(self, expr, 0);
 

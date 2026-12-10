@@ -4550,7 +4550,7 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
-    if (func < 0 && !(self->has_c && expr->path.len == 1))
+    if (func < 0)
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
     }
@@ -4644,10 +4644,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
     }
     if (index < 0)
     {
-        if (!self->has_c || callee->path.len > 1)
-        {
-            Eval_error(self, expr->line, callee->span, "unknown func", name);
-        }
+        Eval_error(self, expr->line, callee->span, "unknown func", name);
         Eval_args(self, expr, 0);
         return Maybe_nothing_Type();
     }
@@ -6735,6 +6732,10 @@ void CReader_typedef(CReader* self, int start, int end)
     if (name < after || CReader_find_at(self, after, end, ",") >= 0)
     {
         return;
+    }
+    if (CReader_is(self, start, "enum") && open >= 0)
+    {
+        CReader_members(self, open, CReader_closing(self, open));
     }
     if ((CReader_is(self, start, "struct") || CReader_is(self, start, "union")) && open >= 0)
     {

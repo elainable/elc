@@ -1,0 +1,12 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+func main() -> int
+{
+    prinf("typo\n");
+    printf("%d\n", EOF);
+
+    int n = EXIT_SUCES;
+
+    return abs(n);
+}

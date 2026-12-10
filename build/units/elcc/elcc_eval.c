@@ -1138,7 +1138,7 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
-    if (func < 0 && !(self->has_c && expr->path.len == 1))
+    if (func < 0)
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
     }
@@ -1232,10 +1232,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
     }
     if (index < 0)
     {
-        if (!self->has_c || callee->path.len > 1)
-        {
-            Eval_error(self, expr->line, callee->span, "unknown func", name);
-        }
+        Eval_error(self, expr->line, callee->span, "unknown func", name);
         Eval_args(self, expr, 0);
         return Maybe_nothing_Type();
     }
