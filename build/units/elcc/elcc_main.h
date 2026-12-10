@@ -26,7 +26,7 @@ typedef struct Dynarr_charp Dynarr_charp;
 struct Dynarr_charp
 {
     char** data;
-    int length;
+    int len;
     int capacity;
 };
 #endif

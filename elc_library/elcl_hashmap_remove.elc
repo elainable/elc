@@ -11,7 +11,7 @@ func HashMap::remove<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
     }
 
     V   value = self.values.data[at];
-    int last = self.keys.length - 1;
+    int last = self.keys.len - 1;
 
     HashMap::unlink(self, at);
 
@@ -23,9 +23,9 @@ func HashMap::remove<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
         HashMap::link(self, at);
     }
 
-    self.keys.length--;
-    self.values.length--;
-    self.next.length--;
+    self.keys.len--;
+    self.values.len--;
+    self.next.len--;
 
     return Maybe::just(value);
 }
@@ -33,7 +33,7 @@ func HashMap::remove<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
 // take the place at out of the chain of its hash
 static func HashMap::unlink<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
 {
-    int h = K::hash(self.keys.data[at]) % self.heads.length;
+    int h = K::hash(self.keys.data[at]) % self.heads.len;
 
     if (self.heads.data[h] == at)
     {
@@ -55,7 +55,7 @@ static func HashMap::unlink<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
 // put the place at first in the chain of its hash
 static func HashMap::link<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
 {
-    int h = K::hash(self.keys.data[at]) % self.heads.length;
+    int h = K::hash(self.keys.data[at]) % self.heads.len;
 
     self.next.data[at] = self.heads.data[h];
     self.heads.data[h] = at;
@@ -64,9 +64,9 @@ static func HashMap::link<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
 // no keys, keeping the room
 func HashMap::clear<K: Hash + Eq, V>(HashMap<K, V>* self)
 {
-    self.keys.length = 0;
-    self.values.length = 0;
-    self.next.length = 0;
+    self.keys.len = 0;
+    self.values.len = 0;
+    self.next.len = 0;
     Slice::fill(Dynarr::slice(&self.heads), -1);
 }
 

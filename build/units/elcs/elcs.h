@@ -52,13 +52,17 @@ typedef struct Place Place;
 #define ELC_TYPEDEF_Dynarr_Place
 typedef struct Dynarr_Place Dynarr_Place;
 #endif
+#ifndef ELC_TYPEDEF_Slice_String
+#define ELC_TYPEDEF_Slice_String
+typedef struct Slice_String Slice_String;
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Doc
 #define ELC_STRUCT_Dynarr_Doc
 struct Dynarr_Doc
 {
     Doc* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -68,7 +72,7 @@ struct Dynarr_Doc
 struct Dynarr_charp
 {
     char** data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -93,7 +97,7 @@ struct Maybe_String
 struct Dynarr_Diag
 {
     Diag* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -129,7 +133,7 @@ struct Maybe_Type
 struct Dynarr_String
 {
     String* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -154,8 +158,17 @@ struct Place
 struct Dynarr_Place
 {
     Place* data;
-    int length;
+    int len;
     int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Slice_String
+#define ELC_STRUCT_Slice_String
+struct Slice_String
+{
+    String* data;
+    int len;
 };
 #endif
 

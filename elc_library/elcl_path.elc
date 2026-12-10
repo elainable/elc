@@ -31,7 +31,7 @@ func Path::join(char* dir, String name) -> char*
 {
     Buf path = Buf {};
 
-    if (String::starts(name, String::from_c_string("./")))
+    if (String::starts(name, String::from_cstr("./")))
     {
         name.data = name.data + 2;
         name.len = name.len - 2;

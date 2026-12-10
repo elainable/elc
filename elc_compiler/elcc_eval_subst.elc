@@ -11,11 +11,11 @@ func Type::subst(Type self, Dynarr<String> names, Dynarr<Type> args)
         .is_const = self.is_const,
     };
 
-    for (int i = 0; i < names.length; i++)
+    for (int i = 0; i < names.len; i++)
     {
         if (String::eq(self.name, names.data[i]))
         {
-            if (i >= args.length)
+            if (i >= args.len)
             {
                 return Maybe::nothing::<Type>();
             }
@@ -24,11 +24,11 @@ func Type::subst(Type self, Dynarr<String> names, Dynarr<Type> args)
             out.is_ptr += self.is_ptr;
             out.is_const = out.is_const || self.is_const;
 
-            return Maybe::just::<Type>(out);
+            return Maybe::just(out);
         }
     }
 
-    for (int i = 0; i < self.args.length; i++)
+    for (int i = 0; i < self.args.len; i++)
     {
         Maybe<Type> arg = Type::subst(self.args.data[i], names, args);
 
@@ -37,10 +37,10 @@ func Type::subst(Type self, Dynarr<String> names, Dynarr<Type> args)
             return arg;
         }
 
-        Dynarr::push::<Type>(&out.args, arg.value);
+        Dynarr::push(&out.args, arg.value);
     }
 
-    return Maybe::just::<Type>(out);
+    return Maybe::just(out);
 }
 
 // none when the type uses a generic name: T, Ptr<T>

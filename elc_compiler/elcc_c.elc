@@ -33,7 +33,7 @@ static HashMap<String, CReader> readers;
 // the decls of a C header like <stdio.h>: its funcs, types, globals and macros
 func CReader::header(String name) -> CReader
 {
-    Maybe<CReader>  cached = HashMap::get::<String, CReader>(&readers, name);
+    Maybe<CReader>  cached = HashMap::get(&readers, name);
     CReader         reader = CReader {};
 
     if (cached.kind == MaybeKind::Just)
@@ -47,7 +47,7 @@ func CReader::header(String name) -> CReader
     reader.tokens = pre.out;
     CReader::read(&reader);
     CReader::macros(&reader, &pre);
-    HashMap::set::<String, CReader>(&readers, String::from_c_string(CLex::cstr(name)), reader);
+    HashMap::set(&readers, String::from_cstr(String::to_c(name)), reader);
 
     return reader;
 }
@@ -55,13 +55,13 @@ func CReader::header(String name) -> CReader
 func CReader::add(CReader* self, Decl decl)
 {
     decl.is_c = 1;
-    Dynarr::push::<Decl>(&self.decls, decl);
+    Dynarr::push(&self.decls, decl);
 }
 
 // index of a C decl with this kind and name, or -1
 func CReader::find(CReader* self, DeclKind kind, String name) -> int
 {
-    for (int i = 0; i < self.decls.length; i++)
+    for (int i = 0; i < self.decls.len; i++)
     {
         if (self.decls.data[i].kind == kind && String::eq(self.decls.data[i].name, name))
         {

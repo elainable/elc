@@ -31,7 +31,7 @@ void Buf_add_str(Buf* self, String text)
 
 void Buf_add(Buf* self, char* text)
 {
-    Buf_add_str(self, String_from_c_string(text));
+    Buf_add_str(self, String_from_cstr(text));
 }
 
 void Buf_add_int(Buf* self, int value)

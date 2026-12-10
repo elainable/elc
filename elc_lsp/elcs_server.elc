@@ -20,9 +20,9 @@ static func Server::roots(Server* self, char* body)
 {
     Maybe<String> folders = Json::get(body, "workspaceFolders");
 
-    if (folders.kind == MaybeKind::Just && String::starts(folders.value, String::from_c_string("[")))
+    if (folders.kind == MaybeKind::Just && String::starts(folders.value, String::from_cstr("[")))
     {
-        c_string    at = CLex::cstr(folders.value);
+        c_string    at = String::to_c(folders.value);
         int         len = 0;
 
         for (c_string uri = Json::find(at, "uri", &len); uri != 0; uri = Json::find(uri + len, "uri", &len))
@@ -32,15 +32,15 @@ static func Server::roots(Server* self, char* body)
                 .len = len,
             };
 
-            Dynarr::push::<c_string>(&self.roots, Path::from_uri(Json::text(raw)));
+            Dynarr::push(&self.roots, Path::from_uri(Json::text(raw)));
         }
     }
 
     Maybe<String> root = Json::get(body, "rootUri");
 
-    if (self.roots.length == 0 && root.kind == MaybeKind::Just && String::starts(root.value, String::from_c_string("\"")))
+    if (self.roots.len == 0 && root.kind == MaybeKind::Just && String::starts(root.value, String::from_cstr("\"")))
     {
-        Dynarr::push::<c_string>(&self.roots, Path::from_uri(Json::text(root.value)));
+        Dynarr::push(&self.roots, Path::from_uri(Json::text(root.value)));
     }
 }
 
@@ -51,7 +51,7 @@ func Server::handle(Server* self, char* body)
 
     // $/cancelRequest and the like are notifications: the "id" in their params is another
     // message's, and an answer to it would be a second one
-    if (method.kind == MaybeKind::Nothing || String::starts(method.value, String::from_c_string("\"$/")))
+    if (method.kind == MaybeKind::Nothing || String::starts(method.value, String::from_cstr("\"$/")))
     {
         return;
     }

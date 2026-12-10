@@ -1,22 +1,22 @@
 #module "./elcc_eval.elc"
 
-// the type args of a call to a generic func: the ones written, Mem::Push::<Decl>(...),
+// the type args of a call to a generic func: the ones written, Mem::Push(...),
 // else found from the args, HashMap::set(&ages, key, 30). A type arg not found has no name
 func Eval::type_args(Eval* self, Expr* callee, Decl* func, Dynarr<Maybe<Type>> got) -> Dynarr<Type>
 {
-    if (callee.types.length > 0 || func.generics.length == 0)
+    if (callee.types.len > 0 || func.generics.len == 0)
     {
         return callee.types;
     }
 
     Dynarr<Type> found = Dynarr<Type> {};
 
-    for (int i = 0; i < func.generics.length; i++)
+    for (int i = 0; i < func.generics.len; i++)
     {
-        Dynarr::push::<Type>(&found, Type {});
+        Dynarr::push(&found, Type {});
     }
 
-    for (int i = 0; i < got.length && i < func.fields.length; i++)
+    for (int i = 0; i < got.len && i < func.fields.len; i++)
     {
         if (got.data[i].kind == MaybeKind::Just)
         {
@@ -33,9 +33,9 @@ static func Eval::unify(Eval* self, Type param, Type arg, Dynarr<String> names, 
 {
     arg = Eval::expand(self, arg);
 
-    for (int i = 0; i < names.length; i++)
+    for (int i = 0; i < names.len; i++)
     {
-        if (String::eq(param.name, names.data[i]) && param.args.length == 0)
+        if (String::eq(param.name, names.data[i]) && param.args.len == 0)
         {
             if (found.data[i].name.len == 0 && arg.is_ptr >= param.is_ptr)
             {
@@ -48,12 +48,12 @@ static func Eval::unify(Eval* self, Type param, Type arg, Dynarr<String> names, 
         }
     }
 
-    if (!String::eq(param.name, arg.name) || param.is_ptr != arg.is_ptr || param.args.length != arg.args.length)
+    if (!String::eq(param.name, arg.name) || param.is_ptr != arg.is_ptr || param.args.len != arg.args.len)
     {
         return;
     }
 
-    for (int i = 0; i < param.args.length; i++)
+    for (int i = 0; i < param.args.len; i++)
     {
         Eval::unify(self, param.args.data[i], arg.args.data[i], names, found);
     }
@@ -65,9 +65,9 @@ func Eval::ret_type(Eval* self, Decl* func, Dynarr<Type> args) -> Maybe<Type>
 {
     Dynarr<Type> known = Dynarr<Type> {};
 
-    for (int i = 0; i < args.length; i++)
+    for (int i = 0; i < args.len; i++)
     {
-        Maybe<Type> arg = Maybe::just::<Type>(args.data[i]);
+        Maybe<Type> arg = Maybe::just(args.data[i]);
 
         if (self.current != 0)
         {
@@ -79,7 +79,7 @@ func Eval::ret_type(Eval* self, Decl* func, Dynarr<Type> args) -> Maybe<Type>
             return Type::erase(func.type.data[0], func.generics);
         }
 
-        Dynarr::push::<Type>(&known, arg.value);
+        Dynarr::push(&known, arg.value);
     }
 
     return Type::subst(func.type.data[0], func.generics, known);
@@ -89,9 +89,9 @@ func Eval::ret_type(Eval* self, Decl* func, Dynarr<Type> args) -> Maybe<Type>
 // in a generic func the args may only be known when it is written for its type args
 func Eval::infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr<Type> args)
 {
-    for (int i = 0; i < args.length; i++)
+    for (int i = 0; i < args.len; i++)
     {
-        int generic = self.current != 0 && self.current.generics.length > 0;
+        int generic = self.current != 0 && self.current.generics.len > 0;
 
         if (args.data[i].name.len == 0 && (!generic || !Eval::uses(func, func.generics.data[i])))
         {
@@ -107,9 +107,9 @@ static func Eval::uses(Decl* func, String name) -> int
 {
     Dynarr<String> names = Dynarr<String> {};
 
-    Dynarr::push::<String>(&names, name);
+    Dynarr::push(&names, name);
 
-    for (int i = 0; i < func.fields.length; i++)
+    for (int i = 0; i < func.fields.len; i++)
     {
         if (Type::erase(func.fields.data[i].type, names).kind == MaybeKind::Nothing)
         {

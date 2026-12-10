@@ -48,13 +48,17 @@ typedef struct Dynarr_Expr Dynarr_Expr;
 #define ELC_TYPEDEF_Dynarr_Maybe_Type
 typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Slice_String
+#define ELC_TYPEDEF_Slice_String
+typedef struct Slice_String Slice_String;
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Type
 #define ELC_STRUCT_Dynarr_Type
 struct Dynarr_Type
 {
     Type* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -70,7 +74,7 @@ struct Inst
 struct Dynarr_charp
 {
     char** data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -80,7 +84,7 @@ struct Dynarr_charp
 struct Dynarr_String
 {
     String* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -90,7 +94,7 @@ struct Dynarr_String
 struct Dynarr_Inst
 {
     Inst* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -100,7 +104,7 @@ struct Dynarr_Inst
 struct Dynarr_Stat
 {
     Stat* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -145,7 +149,7 @@ struct Maybe_Type
 struct Dynarr_Expr
 {
     Expr* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -155,8 +159,17 @@ struct Dynarr_Expr
 struct Dynarr_Maybe_Type
 {
     Maybe_Type* data;
-    int length;
+    int len;
     int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Slice_String
+#define ELC_STRUCT_Slice_String
+struct Slice_String
+{
+    String* data;
+    int len;
 };
 #endif
 

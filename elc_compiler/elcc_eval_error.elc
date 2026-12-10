@@ -11,7 +11,7 @@ func Eval::error(Eval* self, int line, String span, c_string msg, String name)
         .name = name,
     };
 
-    Dynarr::push::<Diag>(&self.diags, diag);
+    Dynarr::push(&self.diags, diag);
 }
 
 func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
@@ -26,7 +26,7 @@ func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
         .other = Type::text(got),
     };
 
-    Dynarr::push::<Diag>(&self.diags, diag);
+    Dynarr::push(&self.diags, diag);
 }
 
 // a type elc knows: built in, a struct or an enum

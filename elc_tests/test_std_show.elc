@@ -9,7 +9,7 @@ func main() -> int
     Show::print(' ');
     Show::print(2.5);
     Show::print(' ');
-    Show::print(String::from_c_string("text"));
+    Show::print(String::from_cstr("text"));
     Show::print('\n');
 
     Buf out = Buf {};
@@ -27,7 +27,7 @@ func main() -> int
     many[99999] = 1;
     *one = 2;
     *next = 3;
-    printf("arena %ld blocks=%d aligned=%d\n", many[99999] + *one + *next, arena.blocks.length, (int)((long)next % 16));
+    printf("arena %ld blocks=%d aligned=%d\n", many[99999] + *one + *next, arena.blocks.len, (int)((long)next % 16));
     Arena::free(&arena);
 
     return 0;

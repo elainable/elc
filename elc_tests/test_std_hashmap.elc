@@ -36,10 +36,10 @@ func main() -> int
         ok = ok && (i % 2 == 0 ? got.kind == MaybeKind::Nothing : got.value == want);
     }
 
-    printf("map ok=%d len=%d\n", ok, ages.keys.length);
+    printf("map ok=%d len=%d\n", ok, ages.keys.len);
     printf("remove missing %d\n", HashMap::remove(&ages, name(0)).kind == MaybeKind::Nothing);
     HashMap::clear(&ages);
-    printf("cleared %d %d\n", HashMap::has(&ages, name(1)), ages.keys.length);
+    printf("cleared %d %d\n", HashMap::has(&ages, name(1)), ages.keys.len);
     HashMap::set(&ages, name(1), 1);
     printf("again %d\n", HashMap::get(&ages, name(1)).value);
     HashMap::free(&ages);
@@ -59,7 +59,7 @@ func main() -> int
     HashSet::add(&seen, 10L);
     HashSet::add(&seen, 20L);
     HashSet::remove(&seen, 10L);
-    printf("set %d %d %d\n", HashSet::has(&seen, 10L), HashSet::has(&seen, 20L), seen.map.keys.length);
+    printf("set %d %d %d\n", HashSet::has(&seen, 10L), HashSet::has(&seen, 20L), seen.map.keys.len);
     HashSet::free(&seen);
 
     return 0;

@@ -44,7 +44,7 @@ func Buf::add_str(Buf* self, String text)
 
 func Buf::add(Buf* self, char* text)
 {
-    Buf::add_str(self, String::from_c_string(text));
+    Buf::add_str(self, String::from_cstr(text));
 }
 
 func Buf::add_int(Buf* self, int value)

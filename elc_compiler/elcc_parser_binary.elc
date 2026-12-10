@@ -1,5 +1,4 @@
 #module "./elcc_parser.elc"
-#include <string.h>
 
 // as in C: || && | ^ & == < << + *, each binding tighter than the one before
 static func precedence(String op) -> int
@@ -8,28 +7,10 @@ static func precedence(String op) -> int
 
     for (int i = 0; i < 10; i++)
     {
-        if (has_word(ops[i], op))
+        if (String::is_any(op, ops[i]))
         {
             return i + 1;
         }
-    }
-
-    return 0;
-}
-
-// op is one of the words in words, split by spaces
-static func has_word(c_string words, String op) -> int
-inline {
-    for (const char *at = words; *at; )
-    {
-        size_t len = strcspn(at, " ");
-
-        if (len == (size_t)op.len && strncmp(at, op.data, len) == 0)
-        {
-            return 1;
-        }
-
-        at += len + (at[len] == ' ');
     }
 
     return 0;
@@ -70,8 +51,8 @@ static func Parser::binary(Parser* self, int min) -> Expr
             .kind = ExprKind::Binary,
             .line = op.line,
             .text = op.text,
-            .lhs = Mem::Box::<Expr>(lhs),
-            .rhs = Mem::Box::<Expr>(rhs),
+            .lhs = Mem::Box(lhs),
+            .rhs = Mem::Box(rhs),
         };
 
         lhs.span = Parser::span(self, lhs.lhs.data.span.data);

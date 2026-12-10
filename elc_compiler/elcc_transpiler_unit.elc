@@ -34,7 +34,7 @@ func Transpiler::header(Transpiler* self) -> String
     Buf::add(&h, "\n\n");
     Buf::add_str(&h, Buf::text(self.includes));
 
-    for (int i = 0; i < self.deps.length; i++)
+    for (int i = 0; i < self.deps.len; i++)
     {
         Buf::add(&h, "#include \"");
         Buf::add(&h, self.deps.data[i]);

@@ -68,3 +68,19 @@ func String::next(String* rest, char sep) -> String
 
     return part;
 }
+
+// self is one of the words of words, split by spaces: String::is_any(op, "+ - *")
+func String::is_any(String self, char* words) -> int
+{
+    String rest = String::from_cstr(words);
+
+    while (rest.len > 0)
+    {
+        if (String::eq(String::next(&rest, ' '), self))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}

@@ -16,7 +16,7 @@ func main() -> int
 
     printf("%d %u %ld %d %d %d\n", x, u, big, ~0, 256 >> 4, 1 | 2 & 3 ^ 4);
     printf("%d %d %d\n", 1 + 2 << 1, (5 & 4) == 4, 5 & 4 == 4);
-    printf("%d\n", nested.length);
+    printf("%d\n", nested.len);
 
     return 0;
 }

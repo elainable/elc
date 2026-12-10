@@ -23,7 +23,7 @@ char* Path_base(char* path)
 char* Path_join(char* dir, String name)
 {
     Buf path = (Buf){ 0 };
-    if (String_starts(name, String_from_c_string("./")))
+    if (String_starts(name, String_from_cstr("./")))
     {
         name.data = name.data + 2;
         name.len = name.len - 2;

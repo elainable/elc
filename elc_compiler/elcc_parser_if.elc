@@ -4,9 +4,9 @@
 static func Parser::cond(Parser* self, Stat* stat)
 {
     Parser::expect(self, "(");
-    stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+    stat.expr = Mem::Box(Parser::expr(self));
     Parser::expect(self, ")");
-    stat.body = Mem::Box::<Expr>(Parser::block(self));
+    stat.body = Mem::Box(Parser::block(self));
 }
 
 static func Parser::if_stat(Parser* self, Stat stat) -> Stat
@@ -21,7 +21,7 @@ static func Parser::if_stat(Parser* self, Stat stat) -> Stat
 
     if (Parser::is(self, "if"))
     {
-        stat.other = Mem::Box::<Stat>(Parser::stat(self));
+        stat.other = Mem::Box(Parser::stat(self));
     }
     else
     {
@@ -30,8 +30,8 @@ static func Parser::if_stat(Parser* self, Stat stat) -> Stat
             .line = self.token.line,
         };
 
-        other.expr = Mem::Box::<Expr>(Parser::block(self));
-        stat.other = Mem::Box::<Stat>(other);
+        other.expr = Mem::Box(Parser::block(self));
+        stat.other = Mem::Box(other);
     }
 
     return stat;
@@ -57,28 +57,28 @@ static func Parser::for_stat(Parser* self, Stat stat) -> Stat
         }
         else
         {
-            init.expr = Mem::Box::<Expr>(Parser::expr(self));
+            init.expr = Mem::Box(Parser::expr(self));
         }
 
-        stat.init = Mem::Box::<Stat>(init);
+        stat.init = Mem::Box(init);
     }
 
     Parser::expect(self, ";");
 
     if (!Parser::is(self, ";"))
     {
-        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+        stat.expr = Mem::Box(Parser::expr(self));
     }
 
     Parser::expect(self, ";");
 
     if (!Parser::is(self, ")"))
     {
-        stat.step = Mem::Box::<Expr>(Parser::expr(self));
+        stat.step = Mem::Box(Parser::expr(self));
     }
 
     Parser::expect(self, ")");
-    stat.body = Mem::Box::<Expr>(Parser::block(self));
+    stat.body = Mem::Box(Parser::block(self));
 
     return stat;
 }

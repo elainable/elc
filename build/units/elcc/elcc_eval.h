@@ -1,8 +1,6 @@
 #ifndef ELC_ELCC_EVAL_H
 #define ELC_ELCC_EVAL_H
 
-#include <ctype.h>
-#include <string.h>
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"
@@ -55,13 +53,17 @@ typedef struct Maybe_Type Maybe_Type;
 #define ELC_TYPEDEF_Dynarr_Maybe_Type
 typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Slice_String
+#define ELC_TYPEDEF_Slice_String
+typedef struct Slice_String Slice_String;
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Decl
 #define ELC_STRUCT_Dynarr_Decl
 struct Dynarr_Decl
 {
     Decl* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -71,7 +73,7 @@ struct Dynarr_Decl
 struct Dynarr_String
 {
     String* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -81,7 +83,7 @@ struct Dynarr_String
 struct Dynarr_Dynarr_int
 {
     Dynarr_int* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -91,7 +93,7 @@ struct Dynarr_Dynarr_int
 struct Dynarr_int
 {
     int* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -112,7 +114,7 @@ struct HashMap_String_Dynarr_int
 struct Dynarr_Var
 {
     Var* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -122,7 +124,7 @@ struct Dynarr_Var
 struct Dynarr_Type
 {
     Type* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -132,7 +134,7 @@ struct Dynarr_Type
 struct Dynarr_Diag
 {
     Diag* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -168,7 +170,7 @@ struct Maybe_Type
 struct Dynarr_Maybe_Type
 {
     Maybe_Type* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -179,6 +181,15 @@ struct Var
     String name;
     int line;
 };
+
+#ifndef ELC_STRUCT_Slice_String
+#define ELC_STRUCT_Slice_String
+struct Slice_String
+{
+    String* data;
+    int len;
+};
+#endif
 
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names);
 int Eval_run(Eval* self);

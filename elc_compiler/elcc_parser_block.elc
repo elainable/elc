@@ -11,7 +11,7 @@ func Parser::block(Parser* self) -> Expr
 
     while (Parser::until(self, "}"))
     {
-        Dynarr::push::<Stat>(&expr.stats, Parser::stat(self));
+        Dynarr::push(&expr.stats, Parser::stat(self));
     }
 
     return expr;

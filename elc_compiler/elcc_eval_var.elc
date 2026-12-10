@@ -16,13 +16,13 @@ func Eval::push_var(Eval* self, Maybe<Type> type, String name, int line)
         .line = line,
     };
 
-    Dynarr::push::<Var>(&self.vars, var);
+    Dynarr::push(&self.vars, var);
 }
 
 // index of the nearest local variable, or -1
 func Eval::find_var(Eval* self, String name) -> int
 {
-    int i = self.vars.length - 1;
+    int i = self.vars.len - 1;
 
     while (i >= 0)
     {
@@ -63,10 +63,10 @@ func Eval::snapshot(Eval* self, int line)
     }
 
     self.seen = Dynarr<Var> {};
-    self.seen.length = 0;
+    self.seen.len = 0;
 
-    for (int i = 0; i < self.vars.length; i++)
+    for (int i = 0; i < self.vars.len; i++)
     {
-        Dynarr::push::<Var>(&self.seen, self.vars.data[i]);
+        Dynarr::push(&self.seen, self.vars.data[i]);
     }
 }

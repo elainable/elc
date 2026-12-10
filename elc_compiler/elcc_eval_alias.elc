@@ -28,9 +28,9 @@ static func Eval::open_alias(Eval* self, Type type, int c_too) -> Type
         depth++;
     }
 
-    for (int i = 0; i < type.args.length; i++)
+    for (int i = 0; i < type.args.len; i++)
     {
-        Dynarr::push::<Type>(&args, Eval::open_alias(self, type.args.data[i], c_too));
+        Dynarr::push(&args, Eval::open_alias(self, type.args.data[i], c_too));
     }
 
     type.args = args;

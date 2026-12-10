@@ -7,7 +7,7 @@ func CReader::text(CReader* self, int i) -> String
 
 func CReader::is(CReader* self, int i, c_string text) -> int
 {
-    if (i < 0 || i >= self.tokens.length)
+    if (i < 0 || i >= self.tokens.len)
     {
         return 0;
     }
@@ -20,7 +20,7 @@ func CReader::is(CReader* self, int i, c_string text) -> int
 
 func CReader::is_ident(CReader* self, int i) -> int
 {
-    return i >= 0 && i < self.tokens.length && self.tokens.data[i].token.kind == TokenKind::Ident;
+    return i >= 0 && i < self.tokens.len && self.tokens.data[i].token.kind == TokenKind::Ident;
 }
 
 static func CReader::is_open(CReader* self, int i) -> int
@@ -63,7 +63,7 @@ func CReader::closing(CReader* self, int open) -> int
 {
     int depth = 0;
 
-    for (int i = open; i < self.tokens.length; i++)
+    for (int i = open; i < self.tokens.len; i++)
     {
         if (CReader::is_open(self, i))
         {
@@ -80,7 +80,7 @@ func CReader::closing(CReader* self, int open) -> int
         }
     }
 
-    return self.tokens.length;
+    return self.tokens.len;
 }
 
 // split the tokens into top-level declarations; a func body ends one too
@@ -88,7 +88,7 @@ func CReader::read(CReader* self)
 {
     int start = 0;
 
-    for (int i = 0; i < self.tokens.length; i++)
+    for (int i = 0; i < self.tokens.len; i++)
     {
         if (CReader::is(self, i, "{") && CReader::is(self, i - 1, ")"))
         {

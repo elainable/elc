@@ -41,7 +41,7 @@ func Arena::bytes(Arena* self, long size) -> c_string
 // free every allocation at once
 func Arena::free(Arena* self)
 {
-    for (int i = 0; i < self.blocks.length; i++)
+    for (int i = 0; i < self.blocks.len; i++)
     {
         free(self.blocks.data[i]);
     }

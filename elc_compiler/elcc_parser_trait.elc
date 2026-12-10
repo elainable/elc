@@ -15,14 +15,14 @@ static func Parser::trait_decl(Parser* self, Decl decl) -> Decl
             .line = self.token.line,
         };
 
-        for (int i = 0; i < decl.generics.length; i++)
+        for (int i = 0; i < decl.generics.len; i++)
         {
-            Dynarr::push::<String>(&member.generics, decl.generics.data[i]);
+            Dynarr::push(&member.generics, decl.generics.data[i]);
         }
 
-        Dynarr::push::<String>(&member.path, decl.name);
+        Dynarr::push(&member.path, decl.name);
         Parser::expect(self, "func");
-        Dynarr::push::<Decl>(&self.inner, Parser::func(self, member));
+        Dynarr::push(&self.inner, Parser::func(self, member));
     }
 
     return decl;

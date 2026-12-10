@@ -39,26 +39,26 @@ func Transpiler::line_alone(Transpiler* self, int line)
 // { stats }; local variables and defers end with the block
 func Transpiler::block(Transpiler* self, Expr* expr)
 {
-    int vars_len = self.eval.vars.length;
-    int defers_len = self.defers.length;
+    int vars_len = self.eval.vars.len;
+    int defers_len = self.defers.len;
 
     Buf::add(self.out, "{");
     self.indent++;
 
-    for (int i = 0; i < expr.stats.length; i++)
+    for (int i = 0; i < expr.stats.len; i++)
     {
         Transpiler::stat(self, &expr.stats.data[i]);
     }
 
     // after a return, break or continue the end is not reached
-    if (expr.stats.length == 0 || !Transpiler::is_jump(&expr.stats.data[expr.stats.length - 1]))
+    if (expr.stats.len == 0 || !Transpiler::is_jump(&expr.stats.data[expr.stats.len - 1]))
     {
         Transpiler::run_defers(self, defers_len);
     }
 
-    self.defers.length = defers_len;
+    self.defers.len = defers_len;
     self.indent--;
     Transpiler::newline(self);
     Buf::add(self.out, "}");
-    self.eval.vars.length = vars_len;
+    self.eval.vars.len = vars_len;
 }

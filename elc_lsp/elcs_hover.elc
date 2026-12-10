@@ -28,7 +28,7 @@ static func Hover::comments(char* text, int line, Buf* out)
 {
     int start = line;
 
-    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), String::from_c_string("//")))
+    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), String::from_cstr("//")))
     {
         start = start - 1;
     }
@@ -48,7 +48,7 @@ static func Hover::comments(char* text, int line, Buf* out)
 // C from a header: a #define and its \ lines, a struct up to its }, else the lines up to a ;
 static func Hover::c_code(char* text, int line, Buf* out)
 {
-    int is_define = String::starts(Hover::trim(Text::line(text, line)), String::from_c_string("#"));
+    int is_define = String::starts(Hover::trim(Text::line(text, line)), String::from_cstr("#"));
     int depth = 0;
 
     for (int end = line + 30; line < end; line++)
@@ -81,8 +81,8 @@ static func Hover::code(char* text, int line, Buf* out)
     Buf::add_str(out, Hover::trim(first));
     Buf::add(out, "\n");
 
-    if (!String::starts(first, String::from_c_string("struct")) && !String::starts(first, String::from_c_string("union")) && !String::starts(first, String::from_c_string("enum"))
-        && !String::starts(first, String::from_c_string("trait")))
+    if (!String::starts(first, String::from_cstr("struct")) && !String::starts(first, String::from_cstr("union")) && !String::starts(first, String::from_cstr("enum"))
+        && !String::starts(first, String::from_cstr("trait")))
     {
         return;
     }
@@ -96,7 +96,7 @@ static func Hover::code(char* text, int line, Buf* out)
         Buf::add_str(out, next);
         Buf::add(out, "\n");
 
-        if (next.len == 0 || String::starts(next, String::from_c_string("}")))
+        if (next.len == 0 || String::starts(next, String::from_cstr("}")))
         {
             return;
         }
@@ -126,7 +126,7 @@ func Hover::run(Doc* doc, int line, int column) -> Buf
         return out;
     }
 
-    if (String::ends(String::from_c_string(spot.file), ".elc"))
+    if (String::ends(String::from_cstr(spot.file), ".elc"))
     {
         Buf::add(&value, "```elc\n");
         Hover::code(text, spot.line - 1, &value);

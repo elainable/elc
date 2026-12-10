@@ -12,8 +12,8 @@ func Eval::type_ok(Eval* self, Type type, int line)
     }
 
     // a generic struct or typedef needs one type arg for each <T>: List<int>
-    if (generic >= 0 && self.decls.data[generic].generics.length != type.args.length
-        && self.decls.data[generic].generics.length > 0)
+    if (generic >= 0 && self.decls.data[generic].generics.len != type.args.len
+        && self.decls.data[generic].generics.len > 0)
     {
         Eval::error(self, line, type.name, "wrong number of type args to", type.name);
     }
@@ -27,12 +27,12 @@ func Eval::type_ok(Eval* self, Type type, int line)
         Eval::error(self, line, type.name, "unknown type", type.name);
     }
 
-    for (int i = 0; i < type.args.length; i++)
+    for (int i = 0; i < type.args.len; i++)
     {
         Eval::type_ok(self, type.args.data[i], line);
     }
 
-    if (generic >= 0 && self.decls.data[generic].generics.length == type.args.length)
+    if (generic >= 0 && self.decls.data[generic].generics.len == type.args.len)
     {
         Eval::type_bounds(self, type, &self.decls.data[generic], line);
     }
@@ -41,17 +41,17 @@ func Eval::type_ok(Eval* self, Type type, int line)
 // HashMap<long, int> for struct HashMap<K: Hash + Eq, V>: long must impl Hash and Eq
 static func Eval::type_bounds(Eval* self, Type type, Decl* decl, int line)
 {
-    for (int i = 0; i < decl.bounds.length; i++)
+    for (int i = 0; i < decl.bounds.len; i++)
     {
         Bound   bound = decl.bounds.data[i];
         int     g = 0;
 
-        while (g < decl.generics.length && !String::eq(decl.generics.data[g], bound.name))
+        while (g < decl.generics.len && !String::eq(decl.generics.data[g], bound.name))
         {
             g++;
         }
 
-        if (g < type.args.length && !Eval::is_bound(self, type.args.data[g], bound.trait))
+        if (g < type.args.len && !Eval::is_bound(self, type.args.data[g], bound.trait))
         {
             Eval::error(self, line, type.name, "type does not impl", bound.trait);
         }

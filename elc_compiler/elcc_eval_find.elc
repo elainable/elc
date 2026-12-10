@@ -1,12 +1,11 @@
 #module "./elcc_eval.elc"
-#include "./elcc_eval_name.elc"
 
 // index of a struct or enum decl, or -1
 func Eval::find(Eval* self, DeclKind kind, String name) -> int
 {
     Dynarr<int> found = Names::of(&self.names, name);
 
-    for (int k = 0; k < found.length; k++)
+    for (int k = 0; k < found.len; k++)
     {
         int i = found.data[k];
 
@@ -22,14 +21,14 @@ func Eval::find(Eval* self, DeclKind kind, String name) -> int
 // index of a func decl like Vector3::add, or -1
 func Eval::find_func(Eval* self, Dynarr<String> path) -> int
 {
-    Dynarr<int> found = Names::of(&self.names, path.data[path.length - 1]);
+    Dynarr<int> found = Names::of(&self.names, path.data[path.len - 1]);
 
-    for (int k = 0; k < found.length; k++)
+    for (int k = 0; k < found.len; k++)
     {
         int     i = found.data[k];
         Decl*   decl = &self.decls.data[i];
 
-        if (decl.kind == DeclKind::Func && same_path(decl.path, path))
+        if (decl.kind == DeclKind::Func && Slice::eq(Dynarr::slice(&decl.path), Dynarr::slice(&path)))
         {
             return i;
         }
@@ -50,5 +49,5 @@ func Eval::is_enum_member(Eval* self, String name, String member) -> int
 
     Decl* decl = &self.decls.data[index];
 
-    return has_name(decl.names, member);
+    return Slice::has(Dynarr::slice(&decl.names), member);
 }

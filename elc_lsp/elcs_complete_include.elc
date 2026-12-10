@@ -45,7 +45,7 @@ static func Complete::some_files(Doc* doc, char* prefix, char* suffix, int heade
             text = File::read(entry);
         }
 
-        if (!Path::same(name, self_name) && (!headers || (text != 0 && String::starts(String::from_c_string(text), String::from_c_string("#header")))))
+        if (!Path::same(name, self_name) && (!headers || (text != 0 && String::starts(String::from_cstr(text), String::from_cstr("#header")))))
         {
             Complete::item(out, Buf::text(label), 17);
         }

@@ -8,19 +8,19 @@ static func Parser::path(Parser* self) -> Expr
         .line = self.token.line,
     };
 
-    Dynarr::push::<String>(&expr.path, Parser::ident(self));
+    Dynarr::push(&expr.path, Parser::ident(self));
 
     while (Parser::eat(self, "::"))
     {
         if (!Parser::eat(self, "<"))
         {
-            Dynarr::push::<String>(&expr.path, Parser::ident(self));
+            Dynarr::push(&expr.path, Parser::ident(self));
             continue;
         }
 
         while (Parser::until(self, ">"))
         {
-            Dynarr::push::<Type>(&expr.types, Parser::type(self));
+            Dynarr::push(&expr.types, Parser::type(self));
             Parser::eat(self, ",");
         }
     }

@@ -89,12 +89,11 @@ static func Transpiler::operand(Transpiler* self, Expr* expr, int level, int is_
 // ops by how tight they bind, as in C: 1 || 2 && 3 | 4 ^ 5 & 6 == 7 < 8 << 9 + 10 *
 static func op_level(String op) -> int
 {
-    c_string ops[10] = { "||", "&&", "|", "^", "&", "==", "<", "<<", "+", "*" };
-    c_string same[10] = { "", "", "", "", "", "!=", "> <= >=", ">>", "-", "/ %" };
+    c_string ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %" };
 
     for (int i = 0; i < 10; i++)
     {
-        if (String::is(op, ops[i]) || is_op_in(same[i], op))
+        if (String::is_any(op, ops[i]))
         {
             return i + 1;
         }
@@ -161,22 +160,4 @@ static func Transpiler::cast(Transpiler* self, Expr* expr)
     Buf::add(self.out, ")");
     Transpiler::expr(self, expr.lhs.data);
     Transpiler::close(self, parens);
-}
-
-// op is one of the words of "a b c"
-static func is_op_in(c_string words, String op) -> int
-inline {
-    for (const char *at = words; *at; )
-    {
-        size_t len = strcspn(at, " ");
-
-        if (len > 0 && len == (size_t)op.len && strncmp(at, op.data, len) == 0)
-        {
-            return 1;
-        }
-
-        at += len + (at[len] == ' ');
-    }
-
-    return 0;
 }

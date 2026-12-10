@@ -25,7 +25,7 @@ static func Rename::file(Buf* out, Dynarr<Place> places, c_string path, String n
     Buf::add_json(out, Buf::text(uri));
     Buf::add(out, ":[");
 
-    for (int i = 0; i < places.length; i++)
+    for (int i = 0; i < places.len; i++)
     {
         if (!Path::same(places.data[i].path, path))
         {
@@ -56,7 +56,7 @@ func Rename::run(Server* server, Doc* doc, int line, int column, String name) ->
     Spot                target = Spot {};
     Dynarr<c_string>    paths = Dynarr<c_string> {};
 
-    if (!Define::spot(doc, line, column, &target) || !String::ends(String::from_c_string(target.file), ".elc"))
+    if (!Define::spot(doc, line, column, &target) || !String::ends(String::from_cstr(target.file), ".elc"))
     {
         Buf::add(&out, "null");
 
@@ -67,19 +67,19 @@ func Rename::run(Server* server, Doc* doc, int line, int column, String name) ->
 
     Buf::add(&out, "{\"changes\":{");
 
-    for (int i = 0; i < places.length; i++)
+    for (int i = 0; i < places.len; i++)
     {
         if (Refs::has(paths, places.data[i].path))
         {
             continue;
         }
 
-        if (paths.length > 0)
+        if (paths.len > 0)
         {
             Buf::add(&out, ",");
         }
 
-        Dynarr::push::<c_string>(&paths, places.data[i].path);
+        Dynarr::push(&paths, places.data[i].path);
         Rename::file(&out, places, places.data[i].path, name);
     }
 

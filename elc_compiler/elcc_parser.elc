@@ -45,20 +45,20 @@ func Parser::file(Parser* self, Dynarr<Decl>* decls)
 {
     while (self.token.kind != TokenKind::End)
     {
-        Dynarr::push::<Decl>(decls, Parser::decl(self));
+        Dynarr::push(decls, Parser::decl(self));
 
-        for (int i = 0; i < self.inner.length; i++)
+        for (int i = 0; i < self.inner.len; i++)
         {
-            Dynarr::push::<Decl>(decls, self.inner.data[i]);
+            Dynarr::push(decls, self.inner.data[i]);
         }
 
-        self.inner.length = 0;
+        self.inner.len = 0;
     }
 
     // a lexer error comes first: the parser error after it is only its result
     if (self.lexer.error != 0)
     {
-        self.diags.length = 0;
+        self.diags.len = 0;
 
         Diag diag = Diag {
             .line = self.lexer.error_line,
@@ -66,6 +66,6 @@ func Parser::file(Parser* self, Dynarr<Decl>* decls)
             .msg = self.lexer.error,
         };
 
-        Dynarr::push::<Diag>(&self.diags, diag);
+        Dynarr::push(&self.diags, diag);
     }
 }

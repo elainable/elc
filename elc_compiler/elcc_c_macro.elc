@@ -9,7 +9,7 @@ static func C::macro_type(Dynarr<PTok> body) -> Maybe<Type>
     int     strings = 0;
     int     voids = 0;
 
-    for (int i = 0; i < body.length; i++)
+    for (int i = 0; i < body.len; i++)
     {
         PTok tok = body.data[i];
 
@@ -49,7 +49,7 @@ static func C::macro_type(Dynarr<PTok> body) -> Maybe<Type>
         type.is_ptr = 1;
     }
 
-    return Maybe::just::<Type>(type);
+    return Maybe::just(type);
 }
 
 // the params without __VA_ARGS__, as for an elc #define
@@ -57,11 +57,11 @@ static func C::params(Macro macro) -> Dynarr<String>
 {
     Dynarr<String> params = Dynarr<String> {};
 
-    for (int i = 0; i < macro.params.length; i++)
+    for (int i = 0; i < macro.params.len; i++)
     {
         if (!String::is(macro.params.data[i], "__VA_ARGS__"))
         {
-            Dynarr::push::<String>(&params, macro.params.data[i]);
+            Dynarr::push(&params, macro.params.data[i]);
         }
     }
 
@@ -72,12 +72,12 @@ static func C::params(Macro macro) -> Dynarr<String>
 // names with _ first and the compiler's own are left out
 func CReader::macros(CReader* self, Pre* pre)
 {
-    for (int i = 0; i < pre.macros.length; i++)
+    for (int i = 0; i < pre.macros.len; i++)
     {
         Macro macro = pre.macros.data[i];
 
         if (Pre::macro(pre, macro.name) != i || macro.name.data[0] == '_'
-            || String::is(String::from_c_string(macro.file), "<built-in>")
+            || String::is(String::from_cstr(macro.file), "<built-in>")
             || CReader::find(self, DeclKind::Var, macro.name) >= 0)
         {
             continue;
@@ -98,7 +98,7 @@ func CReader::macros(CReader* self, Pre* pre)
         if (!macro.has_params && type.kind == MaybeKind::Just)
         {
             decl.kind = DeclKind::Var;
-            decl.type = Mem::Box::<Type>(type.value);
+            decl.type = Mem::Box(type.value);
         }
 
         CReader::add(self, decl);

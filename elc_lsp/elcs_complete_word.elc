@@ -27,7 +27,7 @@ static func Complete::words(Eval* eval, Buf* out)
     Complete::list(out, "func struct union enum typedef trait impl static const return defer if else while for switch case default break continue inline sizeof ", 14);
     Complete::list(out, "int char long float double void ", 22);
 
-    while (i < eval.decls.length)
+    while (i < eval.decls.len)
     {
         Decl* decl = &eval.decls.data[i];
 
@@ -52,14 +52,14 @@ static func Complete::words(Eval* eval, Buf* out)
         {
             Complete::item(out, decl.name, 8);
         }
-        else if (decl.kind == DeclKind::Func && decl.path.length == 1)
+        else if (decl.kind == DeclKind::Func && decl.path.len == 1)
         {
             Complete::item(out, decl.path.data[0], 3);
         }
-        else if (decl.kind == DeclKind::Func && !has_name(spaces, decl.path.data[0])
+        else if (decl.kind == DeclKind::Func && !Slice::has(Dynarr::slice(&spaces), decl.path.data[0])
             && Eval::find(eval, DeclKind::Struct, decl.path.data[0]) < 0)
         {
-            Dynarr::push::<String>(&spaces, decl.path.data[0]);
+            Dynarr::push(&spaces, decl.path.data[0]);
             Complete::item(out, decl.path.data[0], 9);
         }
 
@@ -68,7 +68,7 @@ static func Complete::words(Eval* eval, Buf* out)
 
     i = 0;
 
-    while (i < eval.seen.length)
+    while (i < eval.seen.len)
     {
         Complete::item(out, eval.seen.data[i].name, 6);
         i = i + 1;

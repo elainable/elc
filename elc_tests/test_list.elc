@@ -19,9 +19,9 @@ func main() -> int
     Maybe<int> last = List::pop::<int>(&list);
     Maybe<int> first = List::shift::<int>(&list);
 
-    printf("| %d %d %d\n", last.value, first.value, list.length);
+    printf("| %d %d %d\n", last.value, first.value, list.len);
     List::free::<int>(&list);
-    printf("%d %d\n", list.length, List::pop::<int>(&list).kind == MaybeKind::Nothing);
+    printf("%d %d\n", list.len, List::pop::<int>(&list).kind == MaybeKind::Nothing);
 
     return 0;
 }

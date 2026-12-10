@@ -22,12 +22,12 @@ static void print_diag(Unit* unit, Diag diag)
 
 int main(int argc, char** argv)
 {
-    if (argc == 2 && String_is(String_from_c_string(argv[1]), "--version"))
+    if (argc == 2 && String_is(String_from_cstr(argv[1]), "--version"))
     {
         printf("elcc %s\n", ELC_VERSION);
         return 0;
     }
-    int lines = argc == 4 && String_is(String_from_c_string(argv[1]), "-g");
+    int lines = argc == 4 && String_is(String_from_cstr(argv[1]), "-g");
     char** args = argv + lines;
     if (argc - lines != 3)
     {
@@ -41,15 +41,15 @@ int main(int argc, char** argv)
         return 1;
     }
     Unit unit = Unit_check(args[1], text);
-    for (int i = 0; i < unit.diags.length; i++)
+    for (int i = 0; i < unit.diags.len; i++)
     {
         print_diag(&unit, unit.diags.data[i]);
     }
-    if (unit.diags.length > 0)
+    if (unit.diags.len > 0)
     {
         return 1;
     }
-    if (String_ends(String_from_c_string(args[2]), "/"))
+    if (String_ends(String_from_cstr(args[2]), "/"))
     {
         return write_units(&unit, args[2], lines);
     }
@@ -65,19 +65,15 @@ int main(int argc, char** argv)
 
 static String source_name(char* unit)
 {
-    size_t  len = strlen(unit);
-    char    *name = malloc(len + 3);
-
-    strcpy(name, unit);
-
-    if (len > 2 && strcmp(name + len - 2, ".h") == 0)
+    String name = String_from_cstr(unit);
+    Buf out = (Buf){ 0 };
+    if (String_ends(name, ".h"))
     {
-        len -= 2;
+        name.len -= 2;
     }
-
-    strcpy(name + len, ".c");
-
-    return (String){ .data = name, .len = strlen(name) };
+    Buf_add_str(&out, name);
+    Buf_add(&out, ".c");
+    return Buf_text(out);
 }
 
 static int write_units(Unit* unit, char* dir, int lines)
@@ -86,7 +82,7 @@ static int write_units(Unit* unit, char* dir, int lines)
     {
         mkdir(dir, 0777);
     }
-    for (int i = 0; i < names.length; i++)
+    for (int i = 0; i < names.len; i++)
     {
         Transpiler transpiler = Transpiler_new(unit);
         char* name = names.data[i];
@@ -94,7 +90,7 @@ static int write_units(Unit* unit, char* dir, int lines)
         transpiler.lines = lines;
         transpiler.deps = Unit_deps(unit, name);
         Transpiler_write(&transpiler);
-        if (!File_write(Path_join(dir, String_from_c_string(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
+        if (!File_write(Path_join(dir, String_from_cstr(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
         {
             print_usage();
             return 1;

@@ -52,7 +52,7 @@ static func Symbols::name(Decl* decl) -> String
         return decl.name;
     }
 
-    while (i < decl.path.length)
+    while (i < decl.path.len)
     {
         if (i > 0)
         {

@@ -59,7 +59,7 @@ static func Signature::path(String callee) -> Dynarr<String>
             .len = callee.len - rest.len,
         };
 
-        Dynarr::push::<String>(&path, part);
+        Dynarr::push(&path, part);
         callee = rest;
 
         if (!String::ends(callee, "::"))
@@ -73,12 +73,12 @@ static func Signature::path(String callee) -> Dynarr<String>
     // the parts were found from the end
     int i = 0;
 
-    while (i < path.length / 2)
+    while (i < path.len / 2)
     {
         String part = path.data[i];
 
-        path.data[i] = path.data[path.length - 1 - i];
-        path.data[path.length - 1 - i] = part;
+        path.data[i] = path.data[path.len - 1 - i];
+        path.data[path.len - 1 - i] = part;
         i = i + 1;
     }
 
@@ -90,7 +90,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
 {
     int i = 0;
 
-    while (i < decl.path.length)
+    while (i < decl.path.len)
     {
         if (i > 0)
         {
@@ -103,7 +103,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
 
     i = 0;
 
-    while (i < decl.generics.length)
+    while (i < decl.generics.len)
     {
         if (i == 0)
         {
@@ -118,7 +118,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
         i = i + 1;
     }
 
-    if (decl.generics.length > 0)
+    if (decl.generics.len > 0)
     {
         Buf::add(label, ">");
     }
@@ -126,7 +126,7 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
     Buf::add(label, "(");
     i = 0;
 
-    while (i < decl.fields.length)
+    while (i < decl.fields.len)
     {
         if (i > 0)
         {

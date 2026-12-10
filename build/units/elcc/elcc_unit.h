@@ -149,7 +149,7 @@ struct Use
 struct Dynarr_Decl
 {
     Decl* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -159,7 +159,7 @@ struct Dynarr_Decl
 struct Dynarr_String
 {
     String* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -169,7 +169,7 @@ struct Dynarr_String
 struct Dynarr_Dynarr_int
 {
     Dynarr_int* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -179,7 +179,7 @@ struct Dynarr_Dynarr_int
 struct Dynarr_int
 {
     int* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -200,7 +200,7 @@ struct HashMap_String_Dynarr_int
 struct Dynarr_Diag
 {
     Diag* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -210,7 +210,7 @@ struct Dynarr_Diag
 struct Dynarr_charp
 {
     char** data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -220,7 +220,7 @@ struct Dynarr_charp
 struct Dynarr_Use
 {
     Use* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -245,7 +245,7 @@ struct Unit
 struct Dynarr_CToken
 {
     CToken* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -268,7 +268,7 @@ struct CToken
 struct Dynarr_CReader
 {
     CReader* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -298,7 +298,7 @@ struct Maybe_CReader
 struct Dynarr_Macro
 {
     Macro* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -319,7 +319,7 @@ struct HashMap_String_int
 struct Dynarr_CFile
 {
     CFile* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -347,7 +347,7 @@ struct PTok
 struct Dynarr_PTok
 {
     PTok* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -366,7 +366,7 @@ struct CFile
 struct Dynarr_Cond
 {
     Cond* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -397,7 +397,7 @@ struct Maybe_int
 struct Dynarr_Dynarr_PTok
 {
     Dynarr_PTok* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -424,7 +424,7 @@ struct Ptr_Type
 struct Dynarr_Field
 {
     Field* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -434,7 +434,7 @@ struct Dynarr_Field
 struct Dynarr_Type
 {
     Type* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -450,7 +450,6 @@ CReader CReader_header(String name);
 void CReader_add(CReader* self, Decl decl);
 int CReader_find(CReader* self, DeclKind kind, String name);
 Dynarr_PTok CLex_all(char* text);
-char* CLex_cstr(String text);
 PTok CLex_make(String text, int line);
 Dynarr_charp Pre_dirs(void);
 int Pre_exists(char* path);

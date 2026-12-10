@@ -55,9 +55,9 @@ func Eval::new(Dynarr<Decl> decls, int check_len, Names names) -> Eval
         .check_len = check_len,
     };
 
-    for (int i = 0; i < decls.length; i++)
+    for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind::Include && String::starts(decls.data[i].name, String::from_c_string("<")))
+        if (decls.data[i].kind == DeclKind::Include && String::starts(decls.data[i].name, String::from_cstr("<")))
         {
             eval.has_c = 1;
         }
@@ -75,7 +75,7 @@ static func Eval::global(Eval* self, Decl* decl)
 
     if (decl.body.data != 0)
     {
-        Maybe<Type> want = Maybe::just::<Type>(decl.type.data[0]);
+        Maybe<Type> want = Maybe::just(decl.type.data[0]);
 
         Eval::check(self, decl.line, decl.body.data.span, want, Eval::expr(self, decl.body.data));
     }
@@ -90,7 +90,7 @@ static func Eval::unique(Eval* self, Decl* decl, int index)
     if (decl.kind == DeclKind::Func)
     {
         first = Eval::find_func(self, decl.path);
-        name = decl.path.data[decl.path.length - 1];
+        name = decl.path.data[decl.path.len - 1];
     }
     else if (decl.kind == DeclKind::Struct || decl.kind == DeclKind::Enum || decl.kind == DeclKind::Alias
         || decl.kind == DeclKind::Var)
@@ -100,7 +100,7 @@ static func Eval::unique(Eval* self, Decl* decl, int index)
 
     if (first >= 0 && first != index)
     {
-        Eval::error(self, decl.line, String::from_c_string(""), "already declared", name);
+        Eval::error(self, decl.line, String::from_cstr(""), "already declared", name);
     }
 }
 
@@ -144,5 +144,5 @@ func Eval::run(Eval* self) -> int
         }
     }
 
-    return self.diags.length;
+    return self.diags.len;
 }

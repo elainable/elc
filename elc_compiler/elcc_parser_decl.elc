@@ -13,7 +13,7 @@ func Parser::decl(Parser* self) -> Decl
 
     while (Parser::is(self, "["))
     {
-        Dynarr::push::<Attr>(&decl.attrs, Parser::attr(self));
+        Dynarr::push(&decl.attrs, Parser::attr(self));
     }
 
     decl.is_static = Parser::eat(self, "static");
@@ -100,11 +100,11 @@ static func Parser::struct_decl(Parser* self, Decl decl) -> Decl
     {
         if (Parser::is_inner(*self))
         {
-            Dynarr::push::<Field>(&decl.fields, Parser::inner(self, &decl));
+            Dynarr::push(&decl.fields, Parser::inner(self, &decl));
         }
         else
         {
-            Dynarr::push::<Field>(&decl.fields, Parser::field(self));
+            Dynarr::push(&decl.fields, Parser::field(self));
         }
 
         Parser::expect(self, ";");
@@ -144,7 +144,7 @@ static func Parser::inner(Parser* self, Decl* owner) -> Field
 
     while (Parser::until(self, "}"))
     {
-        Dynarr::push::<Field>(&inner.fields, Parser::field(self));
+        Dynarr::push(&inner.fields, Parser::field(self));
         Parser::expect(self, ";");
     }
 
@@ -157,7 +157,7 @@ static func Parser::inner(Parser* self, Decl* owner) -> Field
         Buf anon = Buf {};
 
         Buf::add(&anon, "anon_");
-        Buf::add_int(&anon, owner.fields.length);
+        Buf::add_int(&anon, owner.fields.len);
         field.name = Buf::text(anon);
         field.is_anon = 1;
     }
@@ -174,16 +174,16 @@ static func Parser::inner(Parser* self, Decl* owner) -> Field
         .name = inner.name,
     };
 
-    for (int i = 0; i < owner.generics.length; i++)
+    for (int i = 0; i < owner.generics.len; i++)
     {
         Type arg = Type {
             .name = owner.generics.data[i],
         };
 
-        Dynarr::push::<Type>(&field.type.args, arg);
+        Dynarr::push(&field.type.args, arg);
     }
 
-    Dynarr::push::<Decl>(&self.inner, inner);
+    Dynarr::push(&self.inner, inner);
 
     return field;
 }
@@ -192,7 +192,7 @@ static func Parser::inner(Parser* self, Decl* owner) -> Field
 static func Parser::typedef_decl(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Alias;
-    decl.type = Mem::Box::<Type>(Parser::type(self));
+    decl.type = Mem::Box(Parser::type(self));
     decl.name = Parser::ident(self);
     Parser::names(self, &decl.generics);
     Parser::expect(self, ";");
@@ -208,7 +208,7 @@ static func Parser::enum_decl(Parser* self, Decl decl) -> Decl
 
     while (Parser::until(self, "}"))
     {
-        Dynarr::push::<String>(&decl.names, Parser::ident(self));
+        Dynarr::push(&decl.names, Parser::ident(self));
         Parser::eat(self, ",");
     }
 

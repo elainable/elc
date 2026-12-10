@@ -6,7 +6,7 @@ static func Complete::members(Eval* eval, String chain, Buf* out)
     Decl*   decl = Look::struct_of(eval, chain);
     int     i = 0;
 
-    while (decl != 0 && i < decl.fields.length)
+    while (decl != 0 && i < decl.fields.len)
     {
         Field   field = decl.fields.data[i];
         int     inner = Eval::find(eval, DeclKind::Struct, field.type.name);
@@ -29,7 +29,7 @@ static func Complete::fields(Decl* decl, Buf* out)
 {
     int i = 0;
 
-    while (i < decl.fields.length)
+    while (i < decl.fields.len)
     {
         Complete::item(out, decl.fields.data[i].name, 5);
         i = i + 1;

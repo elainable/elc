@@ -10,7 +10,6 @@ static Type Parser_func_type(Parser* self);
 static Expr Parser_ternary(Parser* self);
 static int Parser_is_assign(Parser* self);
 static int precedence(String op);
-static int has_word(char* words, String op);
 static String Parser_op(Parser* self);
 static Expr Parser_binary(Parser* self, int min);
 static int Parser_type_parens(Parser self);
@@ -76,15 +75,15 @@ void Parser_file(Parser* self, Dynarr_Decl* decls)
     while (self->token.kind != TokenKind_End)
     {
         Dynarr_push_Decl(decls, Parser_decl(self));
-        for (int i = 0; i < self->inner.length; i++)
+        for (int i = 0; i < self->inner.len; i++)
         {
             Dynarr_push_Decl(decls, self->inner.data[i]);
         }
-        self->inner.length = 0;
+        self->inner.len = 0;
     }
     if (self->lexer.error != 0)
     {
-        self->diags.length = 0;
+        self->diags.len = 0;
         Diag diag = (Diag){ .line = self->lexer.error_line, .span = (String){ .data = self->lexer.error_at, .len = 1, }, .msg = self->lexer.error, };
         Dynarr_push_Diag(&self->diags, diag);
     }
@@ -179,7 +178,7 @@ String Lexer_raw(Lexer* self)
         if (c == 0)
         {
             Lexer_fail(self, "unclosed inline block");
-            return String_from_c_string("");
+            return String_from_cstr("");
         }
         if (c == '"' || c == '\'')
         {
@@ -307,9 +306,9 @@ Token Lexer_next(Lexer* self)
 
 void Parser_fail(Parser* self, char* expected)
 {
-    if (self->diags.length == 0)
+    if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c_string(expected), .join = "but found", .other = self->token.text, };
+        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_cstr(expected), .join = "but found", .other = self->token.text, };
         Dynarr_push_Diag(&self->diags, diag);
     }
     Lexer_stop(&self->lexer);
@@ -384,9 +383,9 @@ static int Parser_is_number_word(String word)
 
 static Type Parser_func_type(Parser* self)
 {
-    Type type = (Type){ .name = String_from_c_string("func"), };
+    Type type = (Type){ .name = String_from_cstr("func"), };
     Dynarr_Type params = (Dynarr_Type){ 0 };
-    Type ret = (Type){ .name = String_from_c_string("void"), };
+    Type ret = (Type){ .name = String_from_cstr("void"), };
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
     {
@@ -398,7 +397,7 @@ static Type Parser_func_type(Parser* self)
         ret = Parser_type(self);
     }
     Dynarr_push_Type(&type.args, ret);
-    for (int i = 0; i < params.length; i++)
+    for (int i = 0; i < params.len; i++)
     {
         Dynarr_push_Type(&type.args, params.data[i]);
     }
@@ -496,28 +495,11 @@ static int precedence(String op)
     char* ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %", };
     for (int i = 0; i < 10; i++)
     {
-        if (has_word(ops[i], op))
+        if (String_is_any(op, ops[i]))
         {
             return i + 1;
         }
     }
-    return 0;
-}
-
-static int has_word(char* words, String op)
-{
-    for (const char *at = words; *at; )
-    {
-        size_t len = strcspn(at, " ");
-
-        if (len == (size_t)op.len && strncmp(at, op.data, len) == 0)
-        {
-            return 1;
-        }
-
-        at += len + (at[len] == ' ');
-    }
-
     return 0;
 }
 
@@ -933,9 +915,9 @@ static void Parser_end(Parser* self)
     {
         return;
     }
-    if (self->diags.length == 0)
+    if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_c_string(";"), .join = "after", .other = self->last.text, };
+        Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_cstr(";"), .join = "after", .other = self->last.text, };
         Dynarr_push_Diag(&self->diags, diag);
     }
     Parser_fail(self, ";");
@@ -1048,7 +1030,7 @@ static Stat Parser_var(Parser* self, Stat stat)
     Parser_sizes(self, &var.sizes, var.type.data);
     if (Parser_eat(self, "="))
     {
-        if (var.sizes.length > 0 && Parser_is(self, "{"))
+        if (var.sizes.len > 0 && Parser_is(self, "{"))
         {
             var.body = Mem_Box_Expr(Parser_array_lit(self));
         }
@@ -1207,7 +1189,7 @@ static Field Parser_inner(Parser* self, Decl* owner)
     {
         Buf anon = (Buf){ 0 };
         Buf_add(&anon, "anon_");
-        Buf_add_int(&anon, owner->fields.length);
+        Buf_add_int(&anon, owner->fields.len);
         field.name = Buf_text(anon);
         field.is_anon = 1;
     }
@@ -1220,7 +1202,7 @@ static Field Parser_inner(Parser* self, Decl* owner)
     Buf_add_str(&name, field.name);
     inner.name = Buf_text(name);
     field.type = (Type){ .name = inner.name, };
-    for (int i = 0; i < owner->generics.length; i++)
+    for (int i = 0; i < owner->generics.len; i++)
     {
         Type arg = (Type){ .name = owner->generics.data[i], };
         Dynarr_push_Type(&field.type.args, arg);
@@ -1458,7 +1440,7 @@ static Decl Parser_trait_decl(Parser* self, Decl decl)
     while (Parser_until(self, "}"))
     {
         Decl member = (Decl){ .line = self->token.line, };
-        for (int i = 0; i < decl.generics.length; i++)
+        for (int i = 0; i < decl.generics.len; i++)
         {
             Dynarr_push_String(&member.generics, decl.generics.data[i]);
         }
@@ -1478,46 +1460,46 @@ static Decl Parser_impl_func(Parser* self, Decl decl)
 
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Decl) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Diag) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Type) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(String) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static Ptr_Expr Mem_Box_Expr(Expr value)
@@ -1529,24 +1511,24 @@ static Ptr_Expr Mem_Box_Expr(Expr value)
 
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Expr) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(FieldInit) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static Ptr_Stat Mem_Box_Stat(Stat value)
@@ -1558,13 +1540,13 @@ static Ptr_Stat Mem_Box_Stat(Stat value)
 
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Stat) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static Ptr_Type Mem_Box_Type(Type value)
@@ -1583,35 +1565,35 @@ static Ptr_Decl Mem_Box_Decl(Decl value)
 
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Attr) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Field) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value)
 {
-    if (self->length == self->capacity)
+    if (self->len == self->capacity)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Bound) * self->capacity);
     }
 
-    self->data[self->length++] = value;
+    self->data[self->len++] = value;
 }
 
 static Ptr_Expr Mem_Alloc_Expr(int count)

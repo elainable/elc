@@ -28,14 +28,14 @@ inline {
 // elcc [-g] file.elc out.c, or out/
 func main(int argc, c_string* argv) -> int
 {
-    if (argc == 2 && String::is(String::from_c_string(argv[1]), "--version"))
+    if (argc == 2 && String::is(String::from_cstr(argv[1]), "--version"))
     {
         printf("elcc %s\n", ELC_VERSION);
 
         return 0;
     }
 
-    int         lines = argc == 4 && String::is(String::from_c_string(argv[1]), "-g");
+    int         lines = argc == 4 && String::is(String::from_cstr(argv[1]), "-g");
     c_string*   args = argv + lines;
 
     if (argc - lines != 3)
@@ -56,17 +56,17 @@ func main(int argc, c_string* argv) -> int
 
     Unit unit = Unit::check(args[1], text);
 
-    for (int i = 0; i < unit.diags.length; i++)
+    for (int i = 0; i < unit.diags.len; i++)
     {
         print_diag(&unit, unit.diags.data[i]);
     }
 
-    if (unit.diags.length > 0)
+    if (unit.diags.len > 0)
     {
         return 1;
     }
 
-    if (String::ends(String::from_c_string(args[2]), "/"))
+    if (String::ends(String::from_cstr(args[2]), "/"))
     {
         return write_units(&unit, args[2], lines);
     }
@@ -87,20 +87,19 @@ func main(int argc, c_string* argv) -> int
 
 // elcc_parser.h -> elcc_parser.c
 static func source_name(c_string unit) -> String
-inline {
-    size_t  len = strlen(unit);
-    char    *name = malloc(len + 3);
+{
+    String  name = String::from_cstr(unit);
+    Buf     out = Buf {};
 
-    strcpy(name, unit);
-
-    if (len > 2 && strcmp(name + len - 2, ".h") == 0)
+    if (String::ends(name, ".h"))
     {
-        len -= 2;
+        name.len -= 2;
     }
 
-    strcpy(name + len, ".c");
+    Buf::add_str(&out, name);
+    Buf::add(&out, ".c");
 
-    return (String){ .data = name, .len = strlen(name) };
+    return Buf::text(out);
 }
 
 // elcc file.elc out/: a .c and a .h for each #header; lines is -g
@@ -112,7 +111,7 @@ static func write_units(Unit* unit, c_string dir, int lines) -> int
         mkdir(dir, 0777);
     }
 
-    for (int i = 0; i < names.length; i++)
+    for (int i = 0; i < names.len; i++)
     {
         Transpiler  transpiler = Transpiler::new(unit);
         c_string    name = names.data[i];
@@ -122,7 +121,7 @@ static func write_units(Unit* unit, c_string dir, int lines) -> int
         transpiler.deps = Unit::deps(unit, name);
         Transpiler::write(&transpiler);
 
-        if (!File::write(Path::join(dir, String::from_c_string(name)), Transpiler::header(&transpiler))
+        if (!File::write(Path::join(dir, String::from_cstr(name)), Transpiler::header(&transpiler))
             || !File::write(Path::join(dir, source_name(name)), Transpiler::source(&transpiler)))
         {
             print_usage();

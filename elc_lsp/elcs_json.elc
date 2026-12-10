@@ -18,5 +18,5 @@ func Json::get(char* json, char* key) -> Maybe<String>
         .len = len,
     };
 
-    return Maybe::just::<String>(raw);
+    return Maybe::just(raw);
 }

@@ -66,7 +66,7 @@ func Pre::include_name(Pre* self, String name, c_string from, int next)
         }
     }
 
-    for (int i = start; i < self.dirs.length; i++)
+    for (int i = start; i < self.dirs.len; i++)
     {
         c_string path = Path::join(self.dirs.data[i], inner);
 
@@ -82,7 +82,7 @@ func Pre::include_name(Pre* self, String name, c_string from, int next)
 // the cached file, read and split on first use
 static func Pre::file(Pre* self, c_string path, int dir) -> int
 {
-    for (int i = 0; i < self.files.length; i++)
+    for (int i = 0; i < self.files.len; i++)
     {
         if (inline { strcmp(self->files.data[i].path, path) == 0 })
         {
@@ -104,9 +104,9 @@ static func Pre::file(Pre* self, c_string path, int dir) -> int
     };
 
     file.guard = Pre::guard(file.toks);
-    Dynarr::push::<CFile>(&self.files, file);
+    Dynarr::push(&self.files, file);
 
-    return self.files.length - 1;
+    return self.files.len - 1;
 }
 
 // X when the file starts with #ifndef X then #define X
@@ -114,12 +114,12 @@ static func Pre::guard(Dynarr<PTok> toks) -> String
 {
     int i = 0;
 
-    while (i < toks.length && toks.data[i].kind == PKind::Newline)
+    while (i < toks.len && toks.data[i].kind == PKind::Newline)
     {
         i++;
     }
 
-    if (i + 6 < toks.length && String::is(toks.data[i].text, "#") && String::is(toks.data[i + 1].text, "ifndef")
+    if (i + 6 < toks.len && String::is(toks.data[i].text, "#") && String::is(toks.data[i + 1].text, "ifndef")
         && String::is(toks.data[i + 4].text, "#") && String::is(toks.data[i + 5].text, "define")
         && String::eq(toks.data[i + 2].text, toks.data[i + 6].text))
     {
@@ -151,7 +151,7 @@ static func Pre::run_file(Pre* self, c_string path, int dir)
 
 static func Pre::active(Dynarr<Cond> conds) -> int
 {
-    return conds.length == 0 || conds.data[conds.length - 1] == Cond::On;
+    return conds.len == 0 || conds.data[conds.len - 1] == Cond::On;
 }
 
 // the lines of a file: # lines are directives, the rest is expanded and kept when on
@@ -163,7 +163,7 @@ static func Pre::run(Pre* self, int at)
     int             start = 1;
     int             i = 0;
 
-    while (i < toks.length)
+    while (i < toks.len)
     {
         PTok tok = toks.data[i];
 
@@ -182,7 +182,7 @@ static func Pre::run(Pre* self, int at)
 
             for (i++; toks.data[i].kind != PKind::Newline; i++)
             {
-                Dynarr::push::<PTok>(&line, toks.data[i]);
+                Dynarr::push(&line, toks.data[i]);
             }
 
             Pre::directive(self, at, line, &conds);
@@ -193,7 +193,7 @@ static func Pre::run(Pre* self, int at)
 
         if (Pre::active(conds))
         {
-            Dynarr::push::<PTok>(&text, tok);
+            Dynarr::push(&text, tok);
         }
 
         i++;
@@ -207,9 +207,9 @@ static func Pre::rest(Dynarr<PTok> line, int start) -> Dynarr<PTok>
 {
     Dynarr<PTok> rest = Dynarr<PTok> {};
 
-    for (int i = start; i < line.length; i++)
+    for (int i = start; i < line.len; i++)
     {
-        Dynarr::push::<PTok>(&rest, line.data[i]);
+        Dynarr::push(&rest, line.data[i]);
     }
 
     return rest;
@@ -217,14 +217,14 @@ static func Pre::rest(Dynarr<PTok> line, int start) -> Dynarr<PTok>
 
 static func Pre::directive(Pre* self, int at, Dynarr<PTok> line, Dynarr<Cond>* conds)
 {
-    if (line.length == 0)
+    if (line.len == 0)
     {
         return;
     }
 
     String  name = line.data[0].text;
     int     on = Pre::active(conds[0]);
-    int     top = conds.length - 1;
+    int     top = conds.len - 1;
 
     if (String::is(name, "if") || String::is(name, "ifdef") || String::is(name, "ifndef"))
     {
@@ -235,7 +235,7 @@ static func Pre::directive(Pre* self, int at, Dynarr<PTok> line, Dynarr<Cond>* c
             state = Pre::test(self, name, line) ? Cond::On : Cond::Waiting;
         }
 
-        Dynarr::push::<Cond>(conds, state);
+        Dynarr::push(conds, state);
 
         return;
     }
@@ -270,7 +270,7 @@ static func Pre::directive(Pre* self, int at, Dynarr<PTok> line, Dynarr<Cond>* c
 
     if (String::is(name, "endif") && top >= 0)
     {
-        conds.length--;
+        conds.len--;
 
         return;
     }
@@ -284,7 +284,7 @@ static func Pre::directive(Pre* self, int at, Dynarr<PTok> line, Dynarr<Cond>* c
     {
         Pre::define(self, Pre::rest(line, 1), self.files.data[at].path);
     }
-    else if (String::is(name, "undef") && line.length > 1)
+    else if (String::is(name, "undef") && line.len > 1)
     {
         Pre::undef(self, line.data[1].text);
     }
@@ -292,7 +292,7 @@ static func Pre::directive(Pre* self, int at, Dynarr<PTok> line, Dynarr<Cond>* c
     {
         Pre::include_line(self, at, Pre::rest(line, 1), String::is(name, "include_next"));
     }
-    else if (String::is(name, "pragma") && line.length > 1 && String::is(line.data[1].text, "once"))
+    else if (String::is(name, "pragma") && line.len > 1 && String::is(line.data[1].text, "once"))
     {
         self.files.data[at].once = 1;
     }
@@ -306,7 +306,7 @@ static func Pre::test(Pre* self, String name, Dynarr<PTok> line) -> int
         return Pre::eval(self, Pre::rest(line, 1));
     }
 
-    int defined = line.length > 1 && Pre::macro(self, line.data[1].text) >= 0;
+    int defined = line.len > 1 && Pre::macro(self, line.data[1].text) >= 0;
 
     return String::is(name, "ifdef") ? defined : !defined;
 }
@@ -314,7 +314,7 @@ static func Pre::test(Pre* self, String name, Dynarr<PTok> line) -> int
 // #include <x.h>, #include "x.h", or a macro that gives one of them
 static func Pre::include_line(Pre* self, int at, Dynarr<PTok> line, int is_next)
 {
-    if (line.length > 0 && line.data[0].kind == PKind::Ident)
+    if (line.len > 0 && line.data[0].kind == PKind::Ident)
     {
         line = Pre::expand(self, line, Dynarr<String> {});
     }
@@ -341,7 +341,7 @@ static func Pre::header_name(Dynarr<PTok> line) -> String
 {
     Buf name = Buf {};
 
-    if (line.length == 0)
+    if (line.len == 0)
     {
         return String {};
     }
@@ -351,7 +351,7 @@ static func Pre::header_name(Dynarr<PTok> line) -> String
         return line.data[0].text;
     }
 
-    for (int i = 0; i < line.length; i++)
+    for (int i = 0; i < line.len; i++)
     {
         Buf::add_str(&name, line.data[i].text);
 
@@ -405,7 +405,7 @@ static func Pre::flush(Pre* self, Dynarr<PTok>* text, c_string file)
 {
     Dynarr<PTok> toks = Pre::expand(self, text[0], Dynarr<String> {});
 
-    for (int i = 0; i < toks.length; i++)
+    for (int i = 0; i < toks.len; i++)
     {
         PTok tok = toks.data[i];
 
@@ -419,7 +419,7 @@ static func Pre::flush(Pre* self, Dynarr<PTok>* text, c_string file)
         {
             int depth = 0;
 
-            for (i++; i < toks.length; i++)
+            for (i++; i < toks.len; i++)
             {
                 if (String::is(toks.data[i].text, "("))
                 {
@@ -449,8 +449,8 @@ static func Pre::flush(Pre* self, Dynarr<PTok>* text, c_string file)
             .line = tok.line,
         };
 
-        Dynarr::push::<CToken>(&self.out, ctoken);
+        Dynarr::push(&self.out, ctoken);
     }
 
-    text.length = 0;
+    text.len = 0;
 }

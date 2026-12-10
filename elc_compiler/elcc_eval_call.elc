@@ -5,13 +5,13 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func) -> Dynarr<Maybe<Type>
 {
     Dynarr<Maybe<Type>> types = Dynarr<Maybe<Type>> {};
 
-    for (int i = 0; i < expr.args.length; i++)
+    for (int i = 0; i < expr.args.len; i++)
     {
         Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
 
-        Dynarr::push::<Maybe<Type>>(&types, Eval::unalias_maybe(self, got));
+        Dynarr::push(&types, Eval::unalias_maybe(self, got));
 
-        if (func != 0 && i < func.fields.length)
+        if (func != 0 && i < func.fields.len)
         {
             Field       param = func.fields.data[i];
             Maybe<Type> want = Type::erase(param.type, func.generics);
@@ -26,8 +26,8 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func) -> Dynarr<Maybe<Type>
 // MAX(a, b): C works out the type
 static func Eval::macro_call(Eval* self, Expr* expr, Decl* macro) -> Maybe<Type>
 {
-    if (macro.has_params && macro.names.length != expr.args.length
-        && !(macro.is_variadic && expr.args.length >= macro.names.length))
+    if (macro.has_params && macro.names.len != expr.args.len
+        && !(macro.is_variadic && expr.args.len >= macro.names.len))
     {
         Eval::error(self, expr.line, expr.span, "wrong number of args to", macro.name);
     }
@@ -49,22 +49,22 @@ static func Eval::call_value(Eval* self, Expr* expr, Maybe<Type> callee) -> Mayb
 
     Type func = callee.value;
 
-    if (func.args.length - 1 != expr.args.length)
+    if (func.args.len - 1 != expr.args.len)
     {
         Eval::error(self, expr.line, expr.span, "wrong number of args to", expr.lhs.data.span);
     }
 
-    for (int i = 0; i < expr.args.length; i++)
+    for (int i = 0; i < expr.args.len; i++)
     {
         Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
 
-        if (i + 1 < func.args.length)
+        if (i + 1 < func.args.len)
         {
-            Eval::check(self, expr.line, expr.args.data[i].span, Maybe::just::<Type>(func.args.data[i + 1]), got);
+            Eval::check(self, expr.line, expr.args.data[i].span, Maybe::just(func.args.data[i + 1]), got);
         }
     }
 
-    return Maybe::just::<Type>(func.args.data[0]);
+    return Maybe::just(func.args.data[0]);
 }
 
 static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
@@ -73,16 +73,16 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     // f(x) where f is a variable, b.click(b) where click is a field: a func pointer
     if (callee.kind != ExprKind::Path
-        || (callee.path.length == 1 && (Eval::find_var(self, callee.path.data[0]) >= 0
+        || (callee.path.len == 1 && (Eval::find_var(self, callee.path.data[0]) >= 0
             || Eval::find(self, DeclKind::Var, callee.path.data[0]) >= 0)))
     {
         return Eval::call_value(self, expr, Eval::unalias_maybe(self, Eval::expr(self, callee)));
     }
 
-    String  name = callee.path.data[callee.path.length - 1];
+    String  name = callee.path.data[callee.path.len - 1];
     int     index = Eval::find_call(self, callee.path);
 
-    if (index < 0 && callee.path.length == 1 && Eval::find(self, DeclKind::Macro, name) >= 0)
+    if (index < 0 && callee.path.len == 1 && Eval::find(self, DeclKind::Macro, name) >= 0)
     {
         return Eval::macro_call(self, expr, &self.decls.data[Eval::find(self, DeclKind::Macro, name)]);
     }
@@ -90,7 +90,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
     if (index < 0)
     {
         // with a C header, a func elc does not know may be C's, like printf: C checks it
-        if (!self.has_c || callee.path.length > 1)
+        if (!self.has_c || callee.path.len > 1)
         {
             Eval::error(self, expr.line, callee.span, "unknown func", name);
         }
@@ -102,7 +102,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     Decl* func = &self.decls.data[index];
 
-    if (func.fields.length != expr.args.length && !(func.is_variadic && expr.args.length > func.fields.length))
+    if (func.fields.len != expr.args.len && !(func.is_variadic && expr.args.len > func.fields.len))
     {
         Eval::error(self, expr.line, expr.span, "wrong number of args to", name);
     }
@@ -114,7 +114,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (func.type.data == 0)
     {
-        return Maybe::just::<Type>(Type::named("void"));
+        return Maybe::just(Type::named("void"));
     }
 
     return Eval::ret_type(self, func, args);

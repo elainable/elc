@@ -46,7 +46,7 @@ static func Parser::struct_lit(Parser* self) -> Expr
         .line = self.token.line,
     };
 
-    Dynarr::push::<Type>(&expr.types, Parser::type(self));
+    Dynarr::push(&expr.types, Parser::type(self));
     Parser::expect(self, "{");
 
     while (Parser::until(self, "}"))
@@ -58,8 +58,8 @@ static func Parser::struct_lit(Parser* self) -> Expr
         };
 
         Parser::expect(self, "=");
-        field.value = Mem::Box::<Expr>(Parser::expr(self));
-        Dynarr::push::<FieldInit>(&expr.fields, field);
+        field.value = Mem::Box(Parser::expr(self));
+        Dynarr::push(&expr.fields, field);
         Parser::eat(self, ",");
     }
 

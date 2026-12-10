@@ -44,7 +44,7 @@ static func Parser::var(Parser* self, Stat stat) -> Stat
     Decl    var = Decl {
         .kind = DeclKind::Var,
         .line = stat.line,
-        .type = Mem::Box::<Type>(type),
+        .type = Mem::Box(type),
     };
 
     var.name = Parser::ident(self);
@@ -52,18 +52,18 @@ static func Parser::var(Parser* self, Stat stat) -> Stat
 
     if (Parser::eat(self, "="))
     {
-        if (var.sizes.length > 0 && Parser::is(self, "{"))
+        if (var.sizes.len > 0 && Parser::is(self, "{"))
         {
-            var.body = Mem::Box::<Expr>(Parser::array_lit(self));
+            var.body = Mem::Box(Parser::array_lit(self));
         }
         else
         {
-            var.body = Mem::Box::<Expr>(Parser::expr(self));
+            var.body = Mem::Box(Parser::expr(self));
         }
     }
 
     stat.kind = StatKind::Decl;
-    stat.decl = Mem::Box::<Decl>(var);
+    stat.decl = Mem::Box(var);
 
     return stat;
 }
@@ -84,7 +84,7 @@ func Parser::sizes(Parser* self, Dynarr<Expr>* sizes, Type* type)
         }
 
         Parser::expect(self, "]");
-        Dynarr::push::<Expr>(sizes, size);
+        Dynarr::push(sizes, size);
         type.is_ptr++;
     }
 }
@@ -104,11 +104,11 @@ static func Parser::array_lit(Parser* self) -> Expr
     {
         if (Parser::is(self, "{"))
         {
-            Dynarr::push::<Expr>(&lit.args, Parser::array_lit(self));
+            Dynarr::push(&lit.args, Parser::array_lit(self));
         }
         else
         {
-            Dynarr::push::<Expr>(&lit.args, Parser::expr(self));
+            Dynarr::push(&lit.args, Parser::expr(self));
         }
 
         Parser::eat(self, ",");

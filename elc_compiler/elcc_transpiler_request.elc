@@ -17,6 +17,6 @@ func Transpiler::request(Transpiler* self, Decl* decl, Dynarr<Type> args)
         .args = args,
     };
 
-    Dynarr::push::<String>(&self.done, Buf::text(name));
-    Dynarr::push::<Inst>(&self.insts, inst);
+    Dynarr::push(&self.done, Buf::text(name));
+    Dynarr::push(&self.insts, inst);
 }

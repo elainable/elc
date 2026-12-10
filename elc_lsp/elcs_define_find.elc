@@ -14,7 +14,7 @@ func Define::member(Eval* eval, String chain, String name, Spot* spot) -> int
         decl = &eval.decls.data[inner];
     }
 
-    while (decl != 0 && i < decl.fields.length)
+    while (decl != 0 && i < decl.fields.len)
     {
         if (String::eq(decl.fields.data[i].name, name))
         {
@@ -35,8 +35,8 @@ func Define::scoped(Eval* eval, String scope, String name, Spot* spot) -> int
 {
     Dynarr<String> path = Dynarr<String> {};
 
-    Dynarr::push::<String>(&path, scope);
-    Dynarr::push::<String>(&path, name);
+    Dynarr::push(&path, scope);
+    Dynarr::push(&path, name);
 
     int index = Eval::find_call(eval, path);
 
@@ -127,11 +127,11 @@ static func Define::find_space(Eval* eval, String name) -> int
     Dynarr<String>  path = Dynarr<String> {};
     int             i = 0;
 
-    Dynarr::push::<String>(&path, name);
+    Dynarr::push(&path, name);
 
     int index = Eval::find_func(eval, path);
 
-    while (index < 0 && i < eval.decls.length)
+    while (index < 0 && i < eval.decls.len)
     {
         Decl* decl = &eval.decls.data[i];
 

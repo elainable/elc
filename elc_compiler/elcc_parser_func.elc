@@ -12,7 +12,7 @@ static func Parser::generics(Parser* self, Decl* decl)
     {
         String name = Parser::ident(self);
 
-        Dynarr::push::<String>(&decl.generics, name);
+        Dynarr::push(&decl.generics, name);
 
         if (Parser::eat(self, ":"))
         {
@@ -30,7 +30,7 @@ static func Parser::bound(Parser* self, Decl* decl, String name)
         .trait = Parser::ident(self),
     };
 
-    Dynarr::push::<Bound>(&decl.bounds, bound);
+    Dynarr::push(&decl.bounds, bound);
 
     if (Parser::eat(self, "+"))
     {
@@ -42,12 +42,12 @@ static func Parser::bound(Parser* self, Decl* decl, String name)
 static func Parser::func(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Func;
-    Dynarr::push::<String>(&decl.path, Parser::ident(self));
+    Dynarr::push(&decl.path, Parser::ident(self));
     Parser::generics(self, &decl);
 
     while (Parser::eat(self, "::"))
     {
-        Dynarr::push::<String>(&decl.path, Parser::ident(self));
+        Dynarr::push(&decl.path, Parser::ident(self));
         Parser::generics(self, &decl);
     }
 
@@ -64,7 +64,7 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
         }
         else
         {
-            Dynarr::push::<Field>(&decl.fields, Parser::field(self));
+            Dynarr::push(&decl.fields, Parser::field(self));
         }
 
         Parser::eat(self, ",");
@@ -72,7 +72,7 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
 
     if (Parser::eat(self, "->"))
     {
-        decl.type = Mem::Box::<Type>(Parser::type(self));
+        decl.type = Mem::Box(Parser::type(self));
     }
 
     if (Parser::eat(self, ";"))
@@ -82,11 +82,11 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
 
     if (Parser::eat(self, "inline"))
     {
-        decl.body = Mem::Box::<Expr>(Parser::inline_c(self));
+        decl.body = Mem::Box(Parser::inline_c(self));
     }
     else
     {
-        decl.body = Mem::Box::<Expr>(Parser::block(self));
+        decl.body = Mem::Box(Parser::block(self));
     }
 
     return decl;

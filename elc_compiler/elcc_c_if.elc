@@ -8,18 +8,18 @@ func Pre::eval(Pre* self, Dynarr<PTok> line) -> int
     Dynarr<PTok>    toks = Dynarr<PTok> {};
     int             at = 0;
 
-    for (int i = 0; i < line.length; i++)
+    for (int i = 0; i < line.len; i++)
     {
         String text = line.data[i].text;
 
         if (String::is(text, "defined"))
         {
-            int paren = i + 1 < line.length && String::is(line.data[i + 1].text, "(");
+            int paren = i + 1 < line.len && String::is(line.data[i + 1].text, "(");
             int name = i + 1 + paren;
 
-            if (name < line.length)
+            if (name < line.len)
             {
-                Dynarr::push::<PTok>(&toks, Pre::number(Pre::macro(self, line.data[name].text) >= 0));
+                Dynarr::push(&toks, Pre::number(Pre::macro(self, line.data[name].text) >= 0));
             }
 
             i = name + paren;
@@ -29,17 +29,17 @@ func Pre::eval(Pre* self, Dynarr<PTok> line) -> int
             Dynarr<PTok>    inner = Dynarr<PTok> {};
             int             k = i + 2;
 
-            for (; k < line.length && !String::is(line.data[k].text, ")"); k++)
+            for (; k < line.len && !String::is(line.data[k].text, ")"); k++)
             {
-                Dynarr::push::<PTok>(&inner, line.data[k]);
+                Dynarr::push(&inner, line.data[k]);
             }
 
-            Dynarr::push::<PTok>(&toks, Pre::number(Pre::found(self, Pre::header_name(inner))));
+            Dynarr::push(&toks, Pre::number(Pre::found(self, Pre::header_name(inner))));
             i = k;
         }
         else
         {
-            Dynarr::push::<PTok>(&toks, line.data[i]);
+            Dynarr::push(&toks, line.data[i]);
         }
     }
 
@@ -56,7 +56,7 @@ static func Pre::found(Pre* self, String name) -> int
         .len = name.len - 2,
     };
 
-    for (int i = 0; i < self.dirs.length && name.len > 2; i++)
+    for (int i = 0; i < self.dirs.len && name.len > 2; i++)
     {
         if (Pre::exists(Path::join(self.dirs.data[i], inner)))
         {
@@ -71,13 +71,13 @@ static func Pre::number(int value) -> PTok
 {
     return PTok {
         .kind = PKind::Number,
-        .text = String::from_c_string(value ? "1" : "0"),
+        .text = String::from_cstr(value ? "1" : "0"),
     };
 }
 
 static func If::is(Dynarr<PTok> toks, int at, c_string text) -> int
 {
-    return at < toks.length && toks.data[at].kind == PKind::Punct && String::is(toks.data[at].text, text);
+    return at < toks.len && toks.data[at].kind == PKind::Punct && String::is(toks.data[at].text, text);
 }
 
 // a ? b : c
@@ -103,16 +103,14 @@ func If::cond(Dynarr<PTok> toks, int* at) -> long
 
 // how tightly an operator binds, 0 when it is not one
 static func If::precedence(String op) -> int
-inline {
-    static const char   *ops[] = { "||", "&&", "|", "^", "&", "==", "!=", "<", ">", "<=", ">=",
-                                   "<<", ">>", "+", "-", "*", "/", "%" };
-    static const int    levels[] = { 1, 2, 3, 4, 5, 6, 6, 7, 7, 7, 7, 8, 8, 9, 9, 10, 10, 10 };
+{
+    c_string ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %" };
 
-    for (int i = 0; i < 18; i++)
+    for (int i = 0; i < 10; i++)
     {
-        if (strlen(ops[i]) == (size_t)op.len && strncmp(ops[i], op.data, op.len) == 0)
+        if (String::is_any(op, ops[i]))
         {
-            return levels[i];
+            return i + 1;
         }
     }
 
@@ -123,7 +121,7 @@ static func If::binary(Dynarr<PTok> toks, int* at, int min) -> long
 {
     long lhs = If::unary(toks, at);
 
-    while (at[0] < toks.length && toks.data[at[0]].kind == PKind::Punct
+    while (at[0] < toks.len && toks.data[at[0]].kind == PKind::Punct
         && If::precedence(toks.data[at[0]].text) >= min)
     {
         String  op = toks.data[at[0]].text;
@@ -141,7 +139,7 @@ static func If::binary(Dynarr<PTok> toks, int* at, int min) -> long
 
 static func If::apply(String op, long a, long b) -> long
 inline {
-    char *o = CLex_cstr(op);
+    char *o = String_to_c(op);
 
     if (!strcmp(o, "||")) return a || b;
     if (!strcmp(o, "&&")) return a && b;
@@ -168,7 +166,7 @@ inline {
 // ! ~ - + (expr), a number, a 'c'; any name left is 0
 static func If::unary(Dynarr<PTok> toks, int* at) -> long
 {
-    if (at[0] >= toks.length)
+    if (at[0] >= toks.len)
     {
         return 0;
     }
@@ -224,7 +222,7 @@ static func If::unary(Dynarr<PTok> toks, int* at) -> long
 // 10, 0x1F, 017, 1UL
 static func If::number(String text) -> long
 inline {
-    return (long)strtoull(CLex_cstr(text), 0, 0);
+    return (long)strtoull(String_to_c(text), 0, 0);
 }
 
 // 'a', '\n', '\0'

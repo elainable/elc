@@ -11,13 +11,13 @@ func CReader::func(CReader* self, int start, int paren)
         .line = self.tokens.data[name].line,
     };
 
-    Dynarr::push::<String>(&decl.path, CReader::text(self, name));
+    Dynarr::push(&decl.path, CReader::text(self, name));
 
     Type ret = CReader::type(self, start, name);
 
     if (!String::is(ret.name, "void") || ret.is_ptr > 0)
     {
-        decl.type = Mem::Box::<Type>(ret);
+        decl.type = Mem::Box(ret);
     }
 
     CReader::params(self, paren + 1, close, &decl);
@@ -65,7 +65,7 @@ static func CReader::param(CReader* self, int start, int end, Decl* decl)
 
     int     name = -1;
     Field   param = Field {
-        .name = String::from_c_string("arg"),
+        .name = String::from_cstr("arg"),
         .type = CReader::param_type(self, start, end, &name),
         .line = decl.line,
     };
@@ -75,7 +75,7 @@ static func CReader::param(CReader* self, int start, int end, Decl* decl)
         param.name = CReader::text(self, name);
     }
 
-    Dynarr::push::<Field>(&decl.fields, param);
+    Dynarr::push(&decl.fields, param);
 }
 
 // the type of a param like `int x`, `const char *`, `int a[]` or `int (*f)(int)`;
@@ -134,7 +134,7 @@ func CReader::func_ptr(CReader* self, int start, int end, int* name) -> Maybe<Ty
     int     last = CReader::closing(self, params);
     int     i = params + 1;
 
-    Dynarr::push::<Type>(&type.args, CReader::type(self, start, open));
+    Dynarr::push(&type.args, CReader::type(self, start, open));
     name[0] = CReader::name_at(self, open + 1, close);
 
     // (**name): a pointer to a func pointer
@@ -155,11 +155,11 @@ func CReader::func_ptr(CReader* self, int start, int end, int* name) -> Maybe<Ty
 
         if (stop > i && !CReader::is(self, i, "...") && !(stop - i == 1 && CReader::is(self, i, "void")))
         {
-            Dynarr::push::<Type>(&type.args, CReader::param_type(self, i, stop, &inner));
+            Dynarr::push(&type.args, CReader::param_type(self, i, stop, &inner));
         }
 
         i = stop + 1;
     }
 
-    return Maybe::just::<Type>(type);
+    return Maybe::just(type);
 }

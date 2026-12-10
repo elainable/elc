@@ -47,8 +47,8 @@ func main() -> int
 
     defer HashMap::free(&places);
 
-    HashMap::set(&places, String::from_c_string("home"), Point { .x = 1, .y = 2 });
-    Show::print(HashMap::get(&places, String::from_c_string("home")).value);
+    HashMap::set(&places, String::from_cstr("home"), Point { .x = 1, .y = 2 });
+    Show::print(HashMap::get(&places, String::from_cstr("home")).value);
 
     return 0;
 }

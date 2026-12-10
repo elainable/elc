@@ -21,7 +21,7 @@ static func Server::changed(Server* self, char* body)
     // completion keeps using the last version that parsed
     if (unit.parsed)
     {
-        doc.unit = Maybe::just::<Unit>(unit);
+        doc.unit = Maybe::just(unit);
     }
 
     Publish::diags(doc, unit.diags);
@@ -155,7 +155,7 @@ static func Server::rename(Server* self, char* body, String id)
         return;
     }
 
-    Server::respond(id, Rename::run(self, doc, line, column, String::from_c_string(Json::text(name.value))).data);
+    Server::respond(id, Rename::run(self, doc, line, column, String::from_cstr(Json::text(name.value))).data);
 }
 
 // the request has no cursor, only the uri

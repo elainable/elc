@@ -15,12 +15,12 @@ struct HashMap<K: Hash + Eq, V>
 // the place of key in keys and values, or -1
 func HashMap::find<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> int
 {
-    if (self.heads.length == 0)
+    if (self.heads.len == 0)
     {
         return -1;
     }
 
-    for (int i = self.heads.data[K::hash(key) % self.heads.length]; i >= 0; i = self.next.data[i])
+    for (int i = self.heads.data[K::hash(key) % self.heads.len]; i >= 0; i = self.next.data[i])
     {
         if (K::eq(self.keys.data[i], key))
         {
@@ -60,23 +60,23 @@ func HashMap::set<K: Hash + Eq, V>(HashMap<K, V>* self, K key, V value)
         return;
     }
 
-    if (self.keys.length * 2 >= self.heads.length)
+    if (self.keys.len * 2 >= self.heads.len)
     {
         HashMap::grow::<K, V>(self);
     }
 
-    int h = K::hash(key) % self.heads.length;
+    int h = K::hash(key) % self.heads.len;
 
     Dynarr::push::<K>(&self.keys, key);
     Dynarr::push::<V>(&self.values, value);
     Dynarr::push::<int>(&self.next, self.heads.data[h]);
-    self.heads.data[h] = self.keys.length - 1;
+    self.heads.data[h] = self.keys.len - 1;
 }
 
 // twice the heads, and every key chained again
 static func HashMap::grow<K: Hash + Eq, V>(HashMap<K, V>* self)
 {
-    int size = self.heads.length * 2;
+    int size = self.heads.len * 2;
 
     if (size == 0)
     {
@@ -90,7 +90,7 @@ static func HashMap::grow<K: Hash + Eq, V>(HashMap<K, V>* self)
         Dynarr::push::<int>(&self.heads, -1);
     }
 
-    for (int i = 0; i < self.keys.length; i++)
+    for (int i = 0; i < self.keys.len; i++)
     {
         int h = K::hash(self.keys.data[i]) % size;
 

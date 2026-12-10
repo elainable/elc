@@ -1,21 +1,11 @@
 #module "./elcc_eval.elc"
-#include <ctype.h>
 
 // the C of an inline value without its spaces and last `;`: " strlen(s); " -> strlen(s)
 func Inline::value(String code) -> String
-inline {
-    while (code.len > 0 && isspace((unsigned char)code.data[0]))
-    {
-        code.data++;
-        code.len--;
-    }
+{
+    code = String::trim(code);
 
-    while (code.len > 0 && isspace((unsigned char)code.data[code.len - 1]))
-    {
-        code.len--;
-    }
-
-    if (code.len > 0 && code.data[code.len - 1] == ';')
+    if (String::ends(code, ";"))
     {
         code.len--;
     }
@@ -64,6 +54,6 @@ func Eval::inline_value(Eval* self, Expr* expr)
 {
     if (Inline::has_statements(Inline::value(expr.text)))
     {
-        Eval::error(self, expr.line, expr.span, "an inline value is one C expression; for statements use an inline func body, not", String::from_c_string(";"));
+        Eval::error(self, expr.line, expr.span, "an inline value is one C expression; for statements use an inline func body, not", String::from_cstr(";"));
     }
 }

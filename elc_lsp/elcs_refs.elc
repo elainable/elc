@@ -73,7 +73,7 @@ static func Refs::doc(Doc* doc, String name, Spot target, Dynarr<Place>* places)
                     .end = column + name.len,
                 };
 
-                Dynarr::push::<Place>(places, place);
+                Dynarr::push(places, place);
             }
         }
     }
@@ -81,7 +81,7 @@ static func Refs::doc(Doc* doc, String name, Spot target, Dynarr<Place>* places)
 
 static func Refs::push_file(Dynarr<c_string>* files, c_string path)
 {
-    Dynarr::push::<c_string>(files, path);
+    Dynarr::push(files, path);
 }
 
 // the .elc files under dir; folders like .git and build are left out
@@ -131,23 +131,23 @@ static func Refs::files(Server* server, Doc* doc) -> Dynarr<c_string>
     Dynarr<c_string>    files = Dynarr<c_string> {};
     c_string            dir = Path::dir(doc.path);
 
-    for (int i = 0; i < server.roots.length; i++)
+    for (int i = 0; i < server.roots.len; i++)
     {
         Refs::walk(&files, server.roots.data[i], 0);
     }
 
-    for (int i = 0; server.roots.length == 0 && Path::entry(dir, ".elc", i) != 0; i++)
+    for (int i = 0; server.roots.len == 0 && Path::entry(dir, ".elc", i) != 0; i++)
     {
-        Dynarr::push::<c_string>(&files, Path::real(Path::entry(dir, ".elc", i)));
+        Dynarr::push(&files, Path::real(Path::entry(dir, ".elc", i)));
     }
 
-    for (int i = 0; i < doc.unit.value.seen.length; i++)
+    for (int i = 0; i < doc.unit.value.seen.len; i++)
     {
         c_string path = doc.unit.value.seen.data[i];
 
         if (doc.unit.value.texts.data[i] != 0 && !Refs::has(files, path))
         {
-            Dynarr::push::<c_string>(&files, path);
+            Dynarr::push(&files, path);
         }
     }
 
@@ -156,7 +156,7 @@ static func Refs::files(Server* server, Doc* doc) -> Dynarr<c_string>
 
 static func Refs::has(Dynarr<c_string> files, c_string path) -> int
 {
-    for (int i = 0; i < files.length; i++)
+    for (int i = 0; i < files.len; i++)
     {
         if (Path::same(files.data[i], path))
         {
@@ -189,7 +189,7 @@ func Refs::places(Server* server, Doc* doc, int line, int column) -> Dynarr<Plac
 
     Dynarr<c_string> files = Refs::files(server, doc);
 
-    for (int i = 0; i < files.length; i++)
+    for (int i = 0; i < files.len; i++)
     {
         if (Path::same(files.data[i], Path::real(doc.path)))
         {
@@ -199,7 +199,7 @@ func Refs::places(Server* server, Doc* doc, int line, int column) -> Dynarr<Plac
         Doc other = Server::file(server, files.data[i]);
 
         // a file without the word has no use of it
-        if (other.text == 0 || !inline { strstr(other.text, CLex_cstr(name)) != 0 })
+        if (other.text == 0 || !inline { strstr(other.text, String_to_c(name)) != 0 })
         {
             continue;
         }
@@ -210,7 +210,7 @@ func Refs::places(Server* server, Doc* doc, int line, int column) -> Dynarr<Plac
 
             if (unit.parsed)
             {
-                other.unit = Maybe::just::<Unit>(unit);
+                other.unit = Maybe::just(unit);
             }
         }
 
@@ -231,7 +231,7 @@ func Refs::run(Server* server, Doc* doc, int line, int column) -> Buf
 
     Buf::add(&out, "[");
 
-    for (int i = 0; i < places.length; i++)
+    for (int i = 0; i < places.len; i++)
     {
         Place place = places.data[i];
 

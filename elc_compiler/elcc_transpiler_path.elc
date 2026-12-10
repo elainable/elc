@@ -3,14 +3,14 @@
 // x, Number::Even -> Number_Even, Mem::Push::<Decl> -> Mem_Push_Decl
 func Transpiler::path(Transpiler* self, Expr* expr)
 {
-    String  last = expr.path.data[expr.path.length - 1];
+    String  last = expr.path.data[expr.path.len - 1];
     int     index = Eval::find_call(&self.eval, expr.path);
 
-    if (expr.path.length == 1 && Eval::find_var(&self.eval, last) >= 0)
+    if (expr.path.len == 1 && Eval::find_var(&self.eval, last) >= 0)
     {
         Buf::add_str(self.out, last);
     }
-    else if (expr.path.length == 2 && Eval::is_enum_member(&self.eval, expr.path.data[0], last))
+    else if (expr.path.len == 2 && Eval::is_enum_member(&self.eval, expr.path.data[0], last))
     {
         Buf::add_str(self.out, expr.path.data[0]);
         Buf::add(self.out, "_");
@@ -31,11 +31,11 @@ static func Transpiler::arg_types(Transpiler* self, Expr* call) -> Dynarr<Maybe<
 {
     Dynarr<Maybe<Type>> types = Dynarr<Maybe<Type>> {};
 
-    for (int i = 0; i < call.args.length; i++)
+    for (int i = 0; i < call.args.len; i++)
     {
         Maybe<Type> type = Eval::expr(&self.eval, &call.args.data[i]);
 
-        Dynarr::push::<Maybe<Type>>(&types, Eval::unalias_maybe(&self.eval, type));
+        Dynarr::push(&types, Eval::unalias_maybe(&self.eval, type));
     }
 
     return types;
@@ -48,20 +48,20 @@ static func Transpiler::func_ref(Transpiler* self, Expr* expr, Decl* decl)
     Dynarr<Type> types = expr.types;
 
     // HashMap::set(&ages, key, 30): the type args come from the args
-    if (types.length == 0 && decl.generics.length > 0 && self.call != 0 && self.call.lhs.data == expr)
+    if (types.len == 0 && decl.generics.len > 0 && self.call != 0 && self.call.lhs.data == expr)
     {
         types = Eval::type_args(&self.eval, expr, decl, Transpiler::arg_types(self, self.call));
     }
 
-    for (int i = 0; i < types.length; i++)
+    for (int i = 0; i < types.len; i++)
     {
         Maybe<Type> arg = Eval::resolve(&self.eval, types.data[i]);
 
-        Dynarr::push::<Type>(&args, Eval::expand(&self.eval, arg.value));
+        Dynarr::push(&args, Eval::expand(&self.eval, arg.value));
     }
 
     // a static func of another unit cannot be seen from here: the unit gets a copy
-    if (decl.generics.length > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))
+    if (decl.generics.len > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))
     {
         Transpiler::request(self, decl, args);
     }

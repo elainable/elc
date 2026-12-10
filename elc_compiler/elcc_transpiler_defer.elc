@@ -3,7 +3,7 @@
 // the defers from `from` on, the last one first
 func Transpiler::run_defers(Transpiler* self, int from)
 {
-    for (int i = self.defers.length - 1; i >= from; i--)
+    for (int i = self.defers.len - 1; i >= from; i--)
     {
         // a copy: a defer in it may grow self.defers
         Stat defer = self.defers.data[i];
@@ -20,7 +20,7 @@ static func Transpiler::is_jump(Stat* stat) -> int
 // break; or continue; that first runs the defers from `from` on
 static func Transpiler::jump(Transpiler* self, c_string word, int from)
 {
-    if (self.defers.length > from)
+    if (self.defers.len > from)
     {
         Buf::add(self.out, "{");
         self.indent++;
@@ -30,7 +30,7 @@ static func Transpiler::jump(Transpiler* self, c_string word, int from)
 
     Buf::add(self.out, word);
 
-    if (self.defers.length > from)
+    if (self.defers.len > from)
     {
         self.indent--;
         Transpiler::newline(self);
@@ -47,7 +47,7 @@ static func Transpiler::ret_defers(Transpiler* self, Stat* stat)
     if (stat.expr.data != 0)
     {
         Transpiler::newline(self);
-        Transpiler::declarator(self, self.eval.current.type.data[0], String::from_c_string("elc_ret"), Dynarr<Expr> {});
+        Transpiler::declarator(self, self.eval.current.type.data[0], String::from_cstr("elc_ret"), Dynarr<Expr> {});
         Buf::add(self.out, " = ");
         Transpiler::value(self, stat.expr.data);
         Buf::add(self.out, ";");
@@ -67,11 +67,11 @@ static func Transpiler::loop_body(Transpiler* self, Expr* body, int is_loop)
     int break_at = self.break_at;
     int continue_at = self.continue_at;
 
-    self.break_at = self.defers.length;
+    self.break_at = self.defers.len;
 
     if (is_loop)
     {
-        self.continue_at = self.defers.length;
+        self.continue_at = self.defers.len;
     }
 
     Transpiler::block(self, body);

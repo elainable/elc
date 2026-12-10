@@ -84,7 +84,7 @@ func Unit::text(Unit* self, c_string path) -> c_string
 {
     c_string real = Path::real(path);
 
-    for (int i = 0; i < self.seen.length; i++)
+    for (int i = 0; i < self.seen.len; i++)
     {
         if (Path::same(self.seen.data[i], real))
         {
@@ -106,17 +106,17 @@ func Unit::check(c_string path, c_string text) -> Unit
     unit.names = Names::new(unit.decls);
 
     // a parse error in any file: the type errors after it would only be its result
-    if (unit.diags.length > 0)
+    if (unit.diags.len > 0)
     {
         return unit;
     }
 
     // every file is checked, so errors in its includes are found too
-    Eval eval = Eval::new(unit.decls, unit.decls.length, unit.names);
+    Eval eval = Eval::new(unit.decls, unit.decls.len, unit.names);
 
     Eval::run(&eval);
     unit.diags = eval.diags;
-    unit.diags.length = eval.diags.length;
+    unit.diags.len = eval.diags.len;
 
     return unit;
 }

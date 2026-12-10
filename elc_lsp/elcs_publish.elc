@@ -53,7 +53,7 @@ func Publish::diags(Doc* doc, Dynarr<Diag> diags)
     Buf::add_str(&out, doc.uri);
     Buf::add(&out, ",\"diagnostics\":[");
 
-    while (i < diags.length)
+    while (i < diags.len)
     {
         if (Path::same(Path::real(diags.data[i].file), path))
         {

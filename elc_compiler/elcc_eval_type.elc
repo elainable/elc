@@ -1,44 +1,22 @@
 #module "./elcc_eval.elc"
-#include <ctype.h>
-#include <string.h>
 
 // int, char, long, float, double, and C's unsigned int or long long: each word is one of them
 static func is_number(String name) -> int
-inline {
-    static const char   *words[] = { "int", "char", "long", "short", "float", "double", "unsigned", "signed" };
-    int                 i = 0;
+{
+    String rest = name;
 
-    if (name.len == 0)
+    if (rest.len == 0)
     {
         return 0;
     }
 
-    while (i < name.len)
+    while (rest.len > 0)
     {
-        int start = i;
-        int known = 0;
+        String word = String::next(&rest, ' ');
 
-        while (i < name.len && !isspace((unsigned char)name.data[i]))
-        {
-            i++;
-        }
-
-        for (int k = 0; k < 8; k++)
-        {
-            if (strlen(words[k]) == (size_t)(i - start) && strncmp(words[k], name.data + start, i - start) == 0)
-            {
-                known = 1;
-            }
-        }
-
-        if (!known)
+        if (word.len > 0 && !String::is_any(word, "int char long short float double unsigned signed"))
         {
             return 0;
-        }
-
-        while (i < name.len && isspace((unsigned char)name.data[i]))
-        {
-            i++;
         }
     }
 
@@ -48,7 +26,7 @@ inline {
 func Type::named(c_string name) -> Type
 {
     return Type {
-        .name = String::from_c_string(name),
+        .name = String::from_cstr(name),
     };
 }
 
@@ -82,13 +60,13 @@ func Type::same(Type self, Type other) -> int
     }
 
     if (!String::eq(self.name, other.name) || self.is_ptr != other.is_ptr
-        || self.args.length != other.args.length)
+        || self.args.len != other.args.len)
     {
         return 0;
     }
 
     // in type args int and long are not the same: Slice<char> and Slice<int> are other structs in C
-    for (int i = 0; i < self.args.length; i++)
+    for (int i = 0; i < self.args.len; i++)
     {
         if (!String::eq(self.args.data[i].name, other.args.data[i].name)
             || !Type::same(self.args.data[i], other.args.data[i]))
@@ -104,7 +82,7 @@ func Type::same(Type self, Type other) -> int
 // a func pointer type: func(int, int) -> int, kept in args as int, int, int
 func Type::is_func(Type self) -> int
 {
-    return String::is(self.name, "func") && self.args.length > 0;
+    return String::is(self.name, "func") && self.args.len > 0;
 }
 
 func Type::add_text(Type self, Buf* out)
@@ -118,7 +96,7 @@ func Type::add_text(Type self, Buf* out)
     {
         Buf::add(out, "func(");
 
-        for (int i = 1; i < self.args.length; i++)
+        for (int i = 1; i < self.args.len; i++)
         {
             if (i > 1)
             {
@@ -141,11 +119,11 @@ func Type::add_text(Type self, Buf* out)
 
     Buf::add_str(out, self.name);
 
-    if (self.args.length > 0)
+    if (self.args.len > 0)
     {
         Buf::add(out, "<");
 
-        for (int i = 0; i < self.args.length; i++)
+        for (int i = 0; i < self.args.len; i++)
         {
             if (i > 0)
             {

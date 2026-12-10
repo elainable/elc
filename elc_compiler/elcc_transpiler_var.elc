@@ -3,7 +3,7 @@
 // int counts[16]: the element type, the name, then the sizes
 func Transpiler::declarator(Transpiler* self, Type type, String name, Dynarr<Expr> sizes)
 {
-    type.is_ptr -= sizes.length;
+    type.is_ptr -= sizes.len;
     Transpiler::type(self, type);
     Buf::add(self.out, " ");
     Buf::add_str(self.out, name);
@@ -12,7 +12,7 @@ func Transpiler::declarator(Transpiler* self, Type type, String name, Dynarr<Exp
 
 func Transpiler::sizes(Transpiler* self, Dynarr<Expr> sizes)
 {
-    for (int i = 0; i < sizes.length; i++)
+    for (int i = 0; i < sizes.len; i++)
     {
         Buf::add(self.out, "[");
         Transpiler::value(self, &sizes.data[i]);

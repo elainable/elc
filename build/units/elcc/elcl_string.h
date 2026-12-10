@@ -43,7 +43,7 @@ struct Maybe_double
 };
 #endif
 
-String String_from_c_string(char* text);
+String String_from_cstr(char* text);
 int String_is(String self, char* text);
 int String_eq(String self, String other);
 int String_cmp(String self, String other);
@@ -56,6 +56,7 @@ int String_find(String self, String part);
 String String_sub(String self, int start, int end);
 String String_trim(String self);
 String String_next(String* rest, char sep);
+int String_is_any(String self, char* words);
 char* String_to_c(String self);
 Maybe_long String_to_long(String self);
 Maybe_double String_to_double(String self);

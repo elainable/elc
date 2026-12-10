@@ -4,9 +4,9 @@
 // the decls of a C header like <stdio.h>, once; the header name is kept in seen like a path
 static func Unit::header(Unit* self, String name)
 {
-    c_string key = CLex::cstr(name);
+    c_string key = String::to_c(name);
 
-    for (int i = 0; i < self.seen.length; i++)
+    for (int i = 0; i < self.seen.len; i++)
     {
         if (inline { strcmp(self->seen.data[i], key) == 0 })
         {
@@ -14,15 +14,15 @@ static func Unit::header(Unit* self, String name)
         }
     }
 
-    Dynarr::push::<c_string>(&self.seen, key);
-    Dynarr::push::<c_string>(&self.texts, 0);
-    Dynarr::push::<c_string>(&self.units, 0);
+    Dynarr::push(&self.seen, key);
+    Dynarr::push(&self.texts, 0);
+    Dynarr::push(&self.units, 0);
 
     CReader reader = CReader::header(name);
 
-    for (int i = 0; i < reader.decls.length; i++)
+    for (int i = 0; i < reader.decls.len; i++)
     {
-        Dynarr::push::<Decl>(&self.decls, reader.decls.data[i]);
+        Dynarr::push(&self.decls, reader.decls.data[i]);
     }
 }
 
@@ -38,23 +38,23 @@ static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string p
         .file = from,
         .line = decl.line,
         .msg = "no such file",
-        .name = String::from_c_string(path),
+        .name = String::from_cstr(path),
     };
 
-    Dynarr::push::<Diag>(&self.diags, diag);
+    Dynarr::push(&self.diags, diag);
 }
 
 // #include "./x.elc", #include elcl::{Mem, String} or #include <stdio.h>
 static func Unit::include(Unit* self, c_string from, Decl* decl)
 {
-    if (decl.path.length == 0 && String::starts(decl.name, String::from_c_string("<")))
+    if (decl.path.len == 0 && String::starts(decl.name, String::from_cstr("<")))
     {
         Unit::header(self, decl.name);
 
         return;
     }
 
-    if (decl.path.length == 0)
+    if (decl.path.len == 0)
     {
         // the name keeps its quotes
         String name = String {
@@ -68,7 +68,7 @@ static func Unit::include(Unit* self, c_string from, Decl* decl)
     }
 
     // elcl::{Ptr} -> <lib>/elcl_ptr.elc
-    for (int i = 0; i < decl.names.length; i++)
+    for (int i = 0; i < decl.names.len; i++)
     {
         Buf path = Buf {};
 
@@ -106,7 +106,7 @@ static func Unit::module(Unit* self, c_string from, Decl* decl) -> c_string
             .name = name,
         };
 
-        Dynarr::push::<Diag>(&self.diags, diag);
+        Dynarr::push(&self.diags, diag);
     }
 
     return unit;

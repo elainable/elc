@@ -122,9 +122,9 @@ static func Parser::cast(Parser* self) -> Expr
     };
 
     Parser::expect(self, "(");
-    Dynarr::push::<Type>(&expr.types, Parser::type(self));
+    Dynarr::push(&expr.types, Parser::type(self));
     Parser::expect(self, ")");
-    expr.lhs = Mem::Box::<Expr>(Parser::unary(self));
+    expr.lhs = Mem::Box(Parser::unary(self));
     expr.span = Parser::span(self, start);
 
     return expr;
@@ -150,7 +150,7 @@ static func Parser::unary(Parser* self) -> Expr
         .kind = ExprKind::Unary,
         .line = op.line,
         .text = op.text,
-        .lhs = Mem::Box::<Expr>(Parser::unary(self)),
+        .lhs = Mem::Box(Parser::unary(self)),
     };
 
     expr.span = Parser::span(self, op.text.data);
@@ -169,7 +169,7 @@ static func Parser::postfix(Parser* self) -> Expr
     {
         Expr next = Expr {
             .line = self.token.line,
-            .lhs = Mem::Box::<Expr>(expr),
+            .lhs = Mem::Box(expr),
         };
 
         if (Parser::eat(self, "("))
@@ -178,14 +178,14 @@ static func Parser::postfix(Parser* self) -> Expr
 
             while (Parser::until(self, ")"))
             {
-                Dynarr::push::<Expr>(&next.args, Parser::expr(self));
+                Dynarr::push(&next.args, Parser::expr(self));
                 Parser::eat(self, ",");
             }
         }
         else if (Parser::eat(self, "["))
         {
             next.kind = ExprKind::Index;
-            next.rhs = Mem::Box::<Expr>(Parser::expr(self));
+            next.rhs = Mem::Box(Parser::expr(self));
             Parser::expect(self, "]");
         }
         else if (Parser::eat(self, "."))

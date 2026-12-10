@@ -3,7 +3,7 @@
 // field types must exist; fields using the struct's own <T> are skipped
 func Eval::struct_decl(Eval* self, Decl* decl)
 {
-    for (int i = 0; i < decl.fields.length; i++)
+    for (int i = 0; i < decl.fields.len; i++)
     {
         Maybe<Type> type = Type::erase(decl.fields.data[i].type, decl.generics);
 

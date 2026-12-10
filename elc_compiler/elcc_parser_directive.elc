@@ -72,19 +72,19 @@ static func Parser::include(Parser* self, Decl decl) -> Decl
         return decl;
     }
 
-    Dynarr::push::<String>(&decl.path, Parser::ident(self));
+    Dynarr::push(&decl.path, Parser::ident(self));
 
     while (Parser::eat(self, "::"))
     {
         if (!Parser::eat(self, "{"))
         {
-            Dynarr::push::<String>(&decl.path, Parser::ident(self));
+            Dynarr::push(&decl.path, Parser::ident(self));
             continue;
         }
 
         while (Parser::until(self, "}"))
         {
-            Dynarr::push::<String>(&decl.names, Parser::ident(self));
+            Dynarr::push(&decl.names, Parser::ident(self));
             Parser::eat(self, ",");
         }
     }
@@ -114,7 +114,7 @@ static func Parser::define(Parser* self, Decl decl) -> Decl
             }
             else
             {
-                Dynarr::push::<String>(&decl.names, Parser::ident(self));
+                Dynarr::push(&decl.names, Parser::ident(self));
             }
 
             Parser::eat(self, ",");

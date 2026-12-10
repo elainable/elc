@@ -8,7 +8,7 @@ static func Transpiler::include(Transpiler* self, Decl* decl)
         return;
     }
 
-    Dynarr::push::<String>(&self.done, decl.name);
+    Dynarr::push(&self.done, decl.name);
     Buf::add(&self.includes, "#include ");
     Buf::add_str(&self.includes, decl.name);
     Buf::add(&self.includes, "\n");
@@ -26,7 +26,7 @@ static func Transpiler::macro(Transpiler* self, Decl* decl)
     {
         Buf::add(&self.includes, "(");
 
-        while (i < decl.names.length)
+        while (i < decl.names.len)
         {
             if (i > 0)
             {
@@ -92,7 +92,7 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
         return;
     }
 
-    if (decl.kind == DeclKind::Include && decl.path.length == 0 && String::starts(decl.name, String::from_c_string("<")))
+    if (decl.kind == DeclKind::Include && decl.path.len == 0 && String::starts(decl.name, String::from_cstr("<")))
     {
         Transpiler::include(self, decl);
     }
@@ -100,7 +100,7 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
     {
         Transpiler::enum_decl(self, decl);
     }
-    else if (decl.kind == DeclKind::Struct && decl.generics.length == 0)
+    else if (decl.kind == DeclKind::Struct && decl.generics.len == 0)
     {
         Type type = Type {
             .name = decl.name,
@@ -108,7 +108,7 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
 
         Transpiler::ensure(self, type);
     }
-    else if (decl.kind == DeclKind::Func && decl.generics.length == 0)
+    else if (decl.kind == DeclKind::Func && decl.generics.len == 0)
     {
         Transpiler::func(self, decl, Dynarr<Type> {});
     }

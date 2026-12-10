@@ -13,31 +13,31 @@ inline {
 // take the last value out
 func Dynarr::pop<T>(Dynarr<T>* self) -> Maybe<T>
 {
-    if (self.length == 0)
+    if (self.len == 0)
     {
         return Maybe::nothing::<T>();
     }
 
-    self.length--;
+    self.len--;
 
-    return Maybe::just(self.data[self.length]);
+    return Maybe::just(self.data[self.len]);
 }
 
 func Dynarr::last<T>(Dynarr<T>* self) -> Maybe<T>
 {
-    if (self.length == 0)
+    if (self.len == 0)
     {
         return Maybe::nothing::<T>();
     }
 
-    return Maybe::just(self.data[self.length - 1]);
+    return Maybe::just(self.data[self.len - 1]);
 }
 
 // put value at at, the values from there one place on
 func Dynarr::insert<T>(Dynarr<T>* self, int at, T value)
 {
     Dynarr::push(self, value);
-    Dynarr::shift(self, at + 1, at, self.length - 1 - at);
+    Dynarr::shift(self, at + 1, at, self.len - 1 - at);
     self.data[at] = value;
 }
 
@@ -46,8 +46,8 @@ func Dynarr::remove<T>(Dynarr<T>* self, int at) -> T
 {
     T value = self.data[at];
 
-    Dynarr::shift(self, at, at + 1, self.length - 1 - at);
-    self.length--;
+    Dynarr::shift(self, at, at + 1, self.len - 1 - at);
+    self.len--;
 
     return value;
 }
@@ -57,8 +57,8 @@ func Dynarr::swap_remove<T>(Dynarr<T>* self, int at) -> T
 {
     T value = self.data[at];
 
-    self.length--;
-    self.data[at] = self.data[self.length];
+    self.len--;
+    self.data[at] = self.data[self.len];
 
     return value;
 }
@@ -66,7 +66,7 @@ func Dynarr::swap_remove<T>(Dynarr<T>* self, int at) -> T
 // add the values of a slice at the end
 func Dynarr::extend<T>(Dynarr<T>* self, Slice<T> values)
 {
-    Dynarr::reserve(self, self.length + values.len);
+    Dynarr::reserve(self, self.len + values.len);
 
     for (int i = 0; i < values.len; i++)
     {
@@ -77,7 +77,7 @@ func Dynarr::extend<T>(Dynarr<T>* self, Slice<T> values)
 // no values, keeping the room
 func Dynarr::clear<T>(Dynarr<T>* self)
 {
-    self.length = 0;
+    self.len = 0;
 }
 
 // move count values from from to to

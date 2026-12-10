@@ -11,14 +11,14 @@ static func Transpiler::is_outside(Transpiler* self, Type type) -> int
         return 1;
     }
 
-    return self.unit != 0 && index >= 0 && type.args.length == 0
+    return self.unit != 0 && index >= 0 && type.args.len == 0
         && self.eval.decls.data[index].unit != self.unit;
 }
 
 // Ptr<Decl> may be written by many units: #ifndef ELC_<kind>_Ptr_Decl
 static func Transpiler::open_guard(Buf* out, Type type, c_string kind, String name)
 {
-    if (type.args.length == 0)
+    if (type.args.len == 0)
     {
         return;
     }
@@ -36,7 +36,7 @@ static func Transpiler::open_guard(Buf* out, Type type, c_string kind, String na
 
 static func Transpiler::close_guard(Buf* out, Type type)
 {
-    if (type.args.length > 0)
+    if (type.args.len > 0)
     {
         Buf::add(out, "#endif\n");
     }
@@ -62,13 +62,13 @@ func Transpiler::declare(Transpiler* self, Type type)
 
     Type::mangle(type, &name);
 
-    if (has_name(self.typedefs, Buf::text(name)) || Transpiler::is_outside(self, type))
+    if (Slice::has(Dynarr::slice(&self.typedefs), Buf::text(name)) || Transpiler::is_outside(self, type))
     {
         return;
     }
 
-    Dynarr::push::<String>(&self.typedefs, Buf::text(name));
-    Dynarr::push::<Type>(&self.pending, type);
+    Dynarr::push(&self.typedefs, Buf::text(name));
+    Dynarr::push(&self.pending, type);
     Transpiler::open_guard(&self.types, type, "TYPEDEF", Buf::text(name));
     Buf::add(&self.types, "typedef ");
     Buf::add(&self.types, Transpiler::tag(self, type));
@@ -95,7 +95,7 @@ func Transpiler::ensure(Transpiler* self, Type type)
     }
 
     Transpiler::declare(self, type);
-    Dynarr::push::<String>(&self.done, Buf::text(name));
+    Dynarr::push(&self.done, Buf::text(name));
 
     Decl* decl = &self.eval.decls.data[index];
 
@@ -105,7 +105,7 @@ func Transpiler::ensure(Transpiler* self, Type type)
     Buf::add_str(&body, Buf::text(name));
     Buf::add(&body, "\n{\n");
 
-    for (int i = 0; i < decl.fields.length; i++)
+    for (int i = 0; i < decl.fields.len; i++)
     {
         Field       field = decl.fields.data[i];
         Maybe<Type> field_type = Type::subst(
@@ -114,7 +114,7 @@ func Transpiler::ensure(Transpiler* self, Type type)
             type.args
         );
 
-        field_type.value.is_ptr -= field.sizes.length;
+        field_type.value.is_ptr -= field.sizes.len;
         Buf::add(&body, "    ");
         Transpiler::ctype(self, field_type.value);
         Buf::add(&body, " ");

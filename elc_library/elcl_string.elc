@@ -10,7 +10,7 @@ struct String
     int         len;
 }
 
-func String::from_c_string(c_string text) -> String
+func String::from_cstr(c_string text) -> String
 {
     return String {
         .data = text,
@@ -79,7 +79,7 @@ func String::starts(String self, String head) -> int
 
 func String::ends(String self, char* tail) -> int
 {
-    String end = String::from_c_string(tail);
+    String end = String::from_cstr(tail);
 
     if (self.len < end.len)
     {

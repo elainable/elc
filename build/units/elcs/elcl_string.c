@@ -6,7 +6,7 @@ static Maybe_long Maybe_just_long(long value);
 static Maybe_double Maybe_nothing_double(void);
 static Maybe_double Maybe_just_double(double value);
 
-String String_from_c_string(char* text)
+String String_from_cstr(char* text)
 {
     return (String){ .data = text, .len = (strlen(text)), };
 }
@@ -65,7 +65,7 @@ int String_starts(String self, String head)
 
 int String_ends(String self, char* tail)
 {
-    String end = String_from_c_string(tail);
+    String end = String_from_cstr(tail);
     if (self.len < end.len)
     {
         return 0;
@@ -139,6 +139,19 @@ String String_next(String* rest, char sep)
     rest->data += i;
     rest->len -= i;
     return part;
+}
+
+int String_is_any(String self, char* words)
+{
+    String rest = String_from_cstr(words);
+    while (rest.len > 0)
+    {
+        if (String_eq(String_next(&rest, ' '), self))
+        {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 char* String_to_c(String self)

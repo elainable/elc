@@ -3,9 +3,9 @@
 // { ... } is void; local variables end with the block
 func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    int vars_len = self.vars.length;
+    int vars_len = self.vars.len;
 
-    for (int i = 0; i < expr.stats.length; i++)
+    for (int i = 0; i < expr.stats.len; i++)
     {
         Eval::snapshot(self, expr.stats.data[i].line);
         Eval::stat(self, &expr.stats.data[i]);
@@ -16,7 +16,7 @@ func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
         }
     }
 
-    self.vars.length = vars_len;
+    self.vars.len = vars_len;
 
-    return Maybe::just::<Type>(Type::named("void"));
+    return Maybe::just(Type::named("void"));
 }

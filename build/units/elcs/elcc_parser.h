@@ -103,7 +103,7 @@ struct Token
 struct Dynarr_Diag
 {
     Diag* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -113,7 +113,7 @@ struct Dynarr_Diag
 struct Dynarr_Decl
 {
     Decl* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -132,7 +132,7 @@ struct Parser
 struct Dynarr_Type
 {
     Type* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -174,7 +174,7 @@ struct Ptr_Decl
 struct Dynarr_String
 {
     String* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -184,7 +184,7 @@ struct Dynarr_String
 struct Dynarr_Expr
 {
     Expr* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -194,7 +194,7 @@ struct Dynarr_Expr
 struct Dynarr_FieldInit
 {
     FieldInit* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -204,7 +204,7 @@ struct Dynarr_FieldInit
 struct Dynarr_Stat
 {
     Stat* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -214,7 +214,7 @@ struct Dynarr_Stat
 struct Dynarr_Attr
 {
     Attr* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -224,7 +224,7 @@ struct Dynarr_Attr
 struct Dynarr_Field
 {
     Field* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif
@@ -234,7 +234,7 @@ struct Dynarr_Field
 struct Dynarr_Bound
 {
     Bound* data;
-    int length;
+    int len;
     int capacity;
 };
 #endif

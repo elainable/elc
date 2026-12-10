@@ -13,7 +13,7 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (String::is(expr.text, "!"))
     {
-        return Maybe::just::<Type>(Type::named("int"));
+        return Maybe::just(Type::named("int"));
     }
 
     if (type.kind == MaybeKind::Nothing)
@@ -57,7 +57,7 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
     {
         Eval::check(self, expr.line, expr.span, lhs, rhs);
 
-        return Maybe::just::<Type>(Type::named("long"));
+        return Maybe::just(Type::named("long"));
     }
 
     // pointer + int, pointer - int, int + pointer
@@ -76,7 +76,7 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (is_compare(expr.text))
     {
-        return Maybe::just::<Type>(Type::named("int"));
+        return Maybe::just(Type::named("int"));
     }
 
     return lhs;

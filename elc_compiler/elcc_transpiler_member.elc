@@ -51,17 +51,17 @@ func Transpiler::struct_lit(Transpiler* self, Expr* expr)
     Transpiler::type(self, expr.types.data[0]);
     Buf::add(self.out, "){ ");
 
-    if (expr.fields.length == 0)
+    if (expr.fields.len == 0)
     {
         Buf::add(self.out, "0 ");
     }
 
     Type type = Eval::unalias(&self.eval, expr.types.data[0]);
 
-    for (int i = 0; i < expr.fields.length; i++)
+    for (int i = 0; i < expr.fields.len; i++)
     {
         Buf::add(self.out, ".");
-        Transpiler::anon(self, Maybe::just::<Type>(type), expr.fields.data[i].name);
+        Transpiler::anon(self, Maybe::just(type), expr.fields.data[i].name);
         Buf::add_str(self.out, expr.fields.data[i].name);
         Buf::add(self.out, " = ");
         Transpiler::value(self, expr.fields.data[i].value.data);

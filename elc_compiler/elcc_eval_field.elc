@@ -22,7 +22,7 @@ func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Ty
 
     Decl* decl = &self.decls.data[index];
 
-    for (int i = 0; i < decl.fields.length; i++)
+    for (int i = 0; i < decl.fields.len; i++)
     {
         Field field = decl.fields.data[i];
 
@@ -62,7 +62,7 @@ func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Ty
 
 static func Eval::has_field(Decl* decl, String name) -> int
 {
-    for (int i = 0; i < decl.fields.length; i++)
+    for (int i = 0; i < decl.fields.len; i++)
     {
         if (String::eq(decl.fields.data[i].name, name))
         {
@@ -82,7 +82,7 @@ func Eval::anon_of(Eval* self, Decl* decl, String name) -> int
         return -1;
     }
 
-    for (int i = 0; i < decl.fields.length; i++)
+    for (int i = 0; i < decl.fields.len; i++)
     {
         int inner = Eval::find(self, DeclKind::Struct, decl.fields.data[i].type.name);
 
@@ -118,7 +118,7 @@ static func Eval::struct_lit(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::type_ok(self, type.value, expr.line);
     }
 
-    for (int i = 0; i < expr.fields.length; i++)
+    for (int i = 0; i < expr.fields.len; i++)
     {
         FieldInit   init = expr.fields.data[i];
         Maybe<Type> got = Eval::expr(self, init.value.data);

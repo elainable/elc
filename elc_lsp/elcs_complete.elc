@@ -29,7 +29,7 @@ static func Complete::item(Buf* out, String label, int kind)
 // #...: directives, include files and library names; 1 when it was one
 static func Complete::directive(Doc* doc, String before, Buf* out) -> int
 {
-    if (!String::starts(before, String::from_c_string("#")))
+    if (!String::starts(before, String::from_cstr("#")))
     {
         return 0;
     }
@@ -47,27 +47,27 @@ static func Complete::directive(Doc* doc, String before, Buf* out) -> int
     {
         Complete::some_files(doc, "\"./", "\"", 1, out);
     }
-    else if (String::starts(before, String::from_c_string("#include")) && String::ends(before, "::"))
+    else if (String::starts(before, String::from_cstr("#include")) && String::ends(before, "::"))
     {
         Complete::libs(doc, "{", "}", out);
     }
-    else if (String::starts(before, String::from_c_string("#include")) && String::ends(before, "\"./"))
+    else if (String::starts(before, String::from_cstr("#include")) && String::ends(before, "\"./"))
     {
         Complete::files(doc, "", out);
     }
-    else if (String::starts(before, String::from_c_string("#include")) && String::ends(before, "\""))
+    else if (String::starts(before, String::from_cstr("#include")) && String::ends(before, "\""))
     {
         Complete::files(doc, "./", out);
     }
-    else if (String::starts(before, String::from_c_string("#module")) && String::ends(before, "\"./"))
+    else if (String::starts(before, String::from_cstr("#module")) && String::ends(before, "\"./"))
     {
         Complete::headers(doc, "", out);
     }
-    else if (String::starts(before, String::from_c_string("#module")) && String::ends(before, "\""))
+    else if (String::starts(before, String::from_cstr("#module")) && String::ends(before, "\""))
     {
         Complete::headers(doc, "./", out);
     }
-    else if (String::starts(before, String::from_c_string("#include")) && String::has(before, '{'))
+    else if (String::starts(before, String::from_cstr("#include")) && String::has(before, '{'))
     {
         Complete::libs(doc, "", "", out);
     }

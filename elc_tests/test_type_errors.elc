@@ -12,7 +12,7 @@ func main() -> int
 {
     HashMap<String, int>    ages = HashMap<String, int> {};
     Dynarr<int>             nums = Dynarr::new::<int>();
-    String                  kim = String::from_c_string("kim");
+    String                  kim = String::from_cstr("kim");
 
     Maybe<long>     a = HashMap::get(&ages, kim);
     Maybe<int>      b = HashMap::get(&ages, kim);

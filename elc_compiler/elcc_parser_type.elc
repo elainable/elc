@@ -12,15 +12,15 @@ static func Parser::is_number_word(String word) -> int
 // func(int, int) -> int, a pointer to a func: its args are the return type, then the params
 static func Parser::func_type(Parser* self) -> Type
 {
-    Type            type = Type { .name = String::from_c_string("func") };
+    Type            type = Type { .name = String::from_cstr("func") };
     Dynarr<Type>    params = Dynarr<Type> {};
-    Type            ret = Type { .name = String::from_c_string("void") };
+    Type            ret = Type { .name = String::from_cstr("void") };
 
     Parser::expect(self, "(");
 
     while (Parser::until(self, ")"))
     {
-        Dynarr::push::<Type>(&params, Parser::type(self));
+        Dynarr::push(&params, Parser::type(self));
         Parser::eat(self, ",");
     }
 
@@ -29,11 +29,11 @@ static func Parser::func_type(Parser* self) -> Type
         ret = Parser::type(self);
     }
 
-    Dynarr::push::<Type>(&type.args, ret);
+    Dynarr::push(&type.args, ret);
 
-    for (int i = 0; i < params.length; i++)
+    for (int i = 0; i < params.len; i++)
     {
-        Dynarr::push::<Type>(&type.args, params.data[i]);
+        Dynarr::push(&type.args, params.data[i]);
     }
 
     return type;
@@ -78,7 +78,7 @@ func Parser::type(Parser* self) -> Type
     {
         while (Parser::until(self, ">"))
         {
-            Dynarr::push::<Type>(&type.args, Parser::type(self));
+            Dynarr::push(&type.args, Parser::type(self));
             Parser::eat(self, ",");
         }
     }
@@ -101,7 +101,7 @@ func Parser::names(Parser* self, Dynarr<String>* list)
 
     while (Parser::until(self, ">"))
     {
-        Dynarr::push::<String>(list, Parser::ident(self));
+        Dynarr::push(list, Parser::ident(self));
         Parser::eat(self, ",");
     }
 }

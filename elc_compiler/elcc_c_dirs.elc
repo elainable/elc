@@ -22,40 +22,27 @@ func Pre::dirs() -> Dynarr<c_string>
 
     if (gcc != 0)
     {
-        Dynarr::push::<c_string>(&dirs, gcc);
+        Dynarr::push(&dirs, gcc);
     }
 
-    Dynarr::push::<c_string>(&dirs, "/usr/local/include");
-    Dynarr::push::<c_string>(&dirs, "/usr/include/x86_64-linux-gnu");
-    Dynarr::push::<c_string>(&dirs, "/usr/include");
+    Dynarr::push(&dirs, "/usr/local/include");
+    Dynarr::push(&dirs, "/usr/include/x86_64-linux-gnu");
+    Dynarr::push(&dirs, "/usr/include");
 
     return dirs;
 }
 
 static func Pre::split_dirs(Dynarr<c_string>* dirs, c_string text)
 {
-    c_string start = text;
+    String rest = String::from_cstr(text);
 
-    for (c_string at = text; ; at++)
+    while (rest.len > 0)
     {
-        if (at[0] == ':' || at[0] == 0)
+        String dir = String::next(&rest, ':');
+
+        if (dir.len > 0)
         {
-            String dir = String {
-                .data = start,
-                .len = inline { (int)(at - start) },
-            };
-
-            if (dir.len > 0)
-            {
-                Dynarr::push::<c_string>(dirs, CLex::cstr(dir));
-            }
-
-            if (at[0] == 0)
-            {
-                return;
-            }
-
-            start = at + 1;
+            Dynarr::push(dirs, String::to_c(dir));
         }
     }
 }

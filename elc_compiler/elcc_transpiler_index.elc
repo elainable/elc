@@ -24,12 +24,12 @@ static func Transpiler::index(Transpiler* self, Expr* expr)
     Decl*           decl = &self.eval.decls.data[at];
     Dynarr<Type>    args = Dynarr<Type> {};
 
-    for (int i = 0; i < type.value.args.length; i++)
+    for (int i = 0; i < type.value.args.len; i++)
     {
-        Dynarr::push::<Type>(&args, Eval::expand(&self.eval, type.value.args.data[i]));
+        Dynarr::push(&args, Eval::expand(&self.eval, type.value.args.data[i]));
     }
 
-    if (decl.generics.length > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))
+    if (decl.generics.len > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))
     {
         Transpiler::request(self, decl, args);
     }

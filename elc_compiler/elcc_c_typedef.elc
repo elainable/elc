@@ -6,7 +6,7 @@ func CReader::alias(CReader* self, int name, Type type)
     Decl decl = Decl {
         .kind = DeclKind::Alias,
         .name = CReader::text(self, name),
-        .type = Mem::Box::<Type>(type),
+        .type = Mem::Box(type),
         .file = self.tokens.data[name].file,
         .line = self.tokens.data[name].line,
     };
@@ -83,5 +83,5 @@ static func CReader::typedef_body(CReader* self, int start, int open, int name)
     };
 
     CReader::add(self, decl);
-    CReader::fields(self, open + 1, CReader::closing(self, open), self.decls.length - 1);
+    CReader::fields(self, open + 1, CReader::closing(self, open), self.decls.len - 1);
 }

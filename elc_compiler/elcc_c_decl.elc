@@ -83,7 +83,7 @@ func CReader::global(CReader* self, int name, Type type)
     Decl decl = Decl {
         .kind = DeclKind::Var,
         .name = CReader::text(self, name),
-        .type = Mem::Box::<Type>(type),
+        .type = Mem::Box(type),
         .file = self.tokens.data[name].file,
         .line = self.tokens.data[name].line,
     };
@@ -124,7 +124,7 @@ static func CReader::field(CReader* self, int start, int end, int index)
             .line = self.tokens.data[name].line,
         };
 
-        Dynarr::push::<Field>(&self.decls.data[index].fields, field);
+        Dynarr::push(&self.decls.data[index].fields, field);
 
         return;
     }
@@ -149,7 +149,7 @@ static func CReader::field(CReader* self, int start, int end, int index)
         field.type.is_ptr++;
     }
 
-    Dynarr::push::<Field>(&self.decls.data[index].fields, field);
+    Dynarr::push(&self.decls.data[index].fields, field);
 }
 
 // a global variable: extern FILE *stdin;

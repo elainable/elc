@@ -9,12 +9,12 @@ func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
 
     eval.current = decl;
     eval.args = args;
-    eval.args.length = args.length;
-    eval.vars.length = 0;
+    eval.args.len = args.len;
+    eval.vars.len = 0;
 
     self.out = &self.protos;
 
-    if (decl.is_static || args.length > 0)
+    if (decl.is_static || args.len > 0)
     {
         self.out = &self.locals;
     }
@@ -27,7 +27,7 @@ func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
     Transpiler::signature(self, decl);
     Buf::add(self.out, "\n");
 
-    for (int i = 0; i < decl.fields.length; i++)
+    for (int i = 0; i < decl.fields.len; i++)
     {
         Maybe<Type> type = Eval::resolve(eval, decl.fields.data[i].type);
 

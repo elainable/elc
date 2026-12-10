@@ -21,7 +21,7 @@ func Server::doc(Server* self, String uri) -> Doc*
 {
     int i = 0;
 
-    while (i < self.docs.length)
+    while (i < self.docs.len)
     {
         if (String::eq(self.docs.data[i].uri, uri))
         {
@@ -37,15 +37,15 @@ func Server::doc(Server* self, String uri) -> Doc*
         .unit = Maybe::nothing::<Unit>(),
     };
 
-    Dynarr::push::<Doc>(&self.docs, doc);
+    Dynarr::push(&self.docs, doc);
 
-    return &self.docs.data[self.docs.length - 1];
+    return &self.docs.data[self.docs.len - 1];
 }
 
 // the file at path as a doc: the open one when it is open, else read from disk
 func Server::file(Server* self, c_string path) -> Doc
 {
-    for (int i = 0; i < self.docs.length; i++)
+    for (int i = 0; i < self.docs.len; i++)
     {
         if (Path::same(Path::real(self.docs.data[i].path), path))
         {

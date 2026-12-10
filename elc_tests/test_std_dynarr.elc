@@ -32,11 +32,11 @@ func main() -> int
     Maybe<int> popped = Dynarr::pop(&d);
     Maybe<int> last = Dynarr::last(&d);
 
-    printf("pop %d last %d length %d\n", popped.value, last.value, d.length);
+    printf("pop %d last %d length %d\n", popped.value, last.value, d.len);
     d[0] += 1;
     show_ints(Dynarr::slice(&d));
     Dynarr::clear(&d);
-    printf("cleared %d %d\n", d.length, Dynarr::pop(&d).kind == MaybeKind::Nothing);
+    printf("cleared %d %d\n", d.len, Dynarr::pop(&d).kind == MaybeKind::Nothing);
     Dynarr::reserve(&d, 100);
     printf("reserved %d\n", d.capacity >= 100);
     Dynarr::free(&d);

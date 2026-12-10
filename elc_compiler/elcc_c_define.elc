@@ -16,7 +16,7 @@ struct Macro
 // index of the macro called name, or -1; the last #define wins, and is gone after #undef
 func Pre::macro(Pre* self, String name) -> int
 {
-    Maybe<int> at = HashMap::get::<String, int>(&self.names, name);
+    Maybe<int> at = HashMap::get(&self.names, name);
 
     if (at.kind == MaybeKind::Nothing || self.macros.data[at.value].gone)
     {
@@ -28,8 +28,8 @@ func Pre::macro(Pre* self, String name) -> int
 
 static func Pre::add(Pre* self, Macro macro)
 {
-    Dynarr::push::<Macro>(&self.macros, macro);
-    HashMap::set::<String, int>(&self.names, macro.name, self.macros.length - 1);
+    Dynarr::push(&self.macros, macro);
+    HashMap::set(&self.names, macro.name, self.macros.len - 1);
 }
 
 func Pre::undef(Pre* self, String name)
@@ -45,7 +45,7 @@ func Pre::undef(Pre* self, String name)
 // the tokens after #define; NAME( right after the name takes params, NAME ( is a body
 func Pre::define(Pre* self, Dynarr<PTok> line, c_string file)
 {
-    if (line.length == 0 || line.data[0].kind != PKind::Ident)
+    if (line.len == 0 || line.data[0].kind != PKind::Ident)
     {
         return;
     }
@@ -57,21 +57,21 @@ func Pre::define(Pre* self, Dynarr<PTok> line, c_string file)
     };
     int     i = 1;
 
-    if (line.length > 1 && String::is(line.data[1].text, "(")
+    if (line.len > 1 && String::is(line.data[1].text, "(")
         && line.data[1].text.data == macro.name.data + macro.name.len)
     {
         macro.has_params = 1;
 
-        for (i = 2; i < line.length && !String::is(line.data[i].text, ")"); i++)
+        for (i = 2; i < line.len && !String::is(line.data[i].text, ")"); i++)
         {
             if (String::is(line.data[i].text, "..."))
             {
                 macro.is_variadic = 1;
-                Dynarr::push::<String>(&macro.params, String::from_c_string("__VA_ARGS__"));
+                Dynarr::push(&macro.params, String::from_cstr("__VA_ARGS__"));
             }
             else if (line.data[i].kind == PKind::Ident)
             {
-                Dynarr::push::<String>(&macro.params, line.data[i].text);
+                Dynarr::push(&macro.params, line.data[i].text);
             }
         }
 
@@ -134,6 +134,6 @@ static func Pre::builtins(Pre* self)
         }),
     };
 
-    Dynarr::push::<CFile>(&self.files, file);
-    Pre::run(self, self.files.length - 1);
+    Dynarr::push(&self.files, file);
+    Pre::run(self, self.files.len - 1);
 }

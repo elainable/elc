@@ -23,7 +23,7 @@ struct PTok
 
 static func CLex::push(Dynarr<PTok>* toks, PTok tok)
 {
-    Dynarr::push::<PTok>(toks, tok);
+    Dynarr::push(toks, tok);
 }
 
 // C source to tokens with a Newline at each line end; comments and \ line ends are dropped
@@ -139,18 +139,12 @@ inline {
     return toks;
 }
 
-// a copy of text that ends with 0
-func CLex::cstr(String text) -> c_string
-inline {
-    return strndup(text.data, text.len);
-}
-
 // a token made from text, like a pasted a##b
 func CLex::make(String text, int line) -> PTok
 {
-    Dynarr<PTok> toks = CLex::all(CLex::cstr(text));
+    Dynarr<PTok> toks = CLex::all(String::to_c(text));
 
-    if (toks.length > 1)
+    if (toks.len > 1)
     {
         PTok tok = toks.data[0];
 

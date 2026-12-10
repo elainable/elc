@@ -34,7 +34,7 @@ static func Transpiler::word(Transpiler* self, String word)
 {
     Decl* func = self.eval.current;
 
-    for (int i = 0; i < func.generics.length && i < self.eval.args.length; i++)
+    for (int i = 0; i < func.generics.len && i < self.eval.args.len; i++)
     {
         if (String::eq(func.generics.data[i], word))
         {

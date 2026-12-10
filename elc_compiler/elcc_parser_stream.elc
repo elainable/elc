@@ -3,18 +3,18 @@
 // remember the first error, then stop: the rest of the file is skipped
 func Parser::fail(Parser* self, c_string expected)
 {
-    if (self.diags.length == 0)
+    if (self.diags.len == 0)
     {
         Diag diag = Diag {
             .line = self.token.line,
             .span = self.token.text,
             .msg = "expected",
-            .name = String::from_c_string(expected),
+            .name = String::from_cstr(expected),
             .join = "but found",
             .other = self.token.text,
         };
 
-        Dynarr::push::<Diag>(&self.diags, diag);
+        Dynarr::push(&self.diags, diag);
     }
 
     Lexer::stop(&self.lexer);

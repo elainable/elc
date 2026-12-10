@@ -3,9 +3,9 @@
 // a snippet: $1 $2 are the places to fill in, $0 is where the cursor ends
 static func Complete::snippet(Buf* out, char* label, char* text)
 {
-    Complete::open(out, String::from_c_string(label), 15);
+    Complete::open(out, String::from_cstr(label), 15);
     Buf::add(out, ",\"insertTextFormat\":2,\"insertText\":");
-    Buf::add_json(out, String::from_c_string(text));
+    Buf::add_json(out, String::from_cstr(text));
     Buf::add(out, "}");
 }
 

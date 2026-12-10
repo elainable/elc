@@ -7,18 +7,18 @@ static func Parser::attr(Parser* self) -> Attr
 
     Parser::expect(self, "[");
     Parser::expect(self, "[");
-    Dynarr::push::<String>(&attr.path, Parser::ident(self));
+    Dynarr::push(&attr.path, Parser::ident(self));
 
     while (Parser::eat(self, "::"))
     {
-        Dynarr::push::<String>(&attr.path, Parser::ident(self));
+        Dynarr::push(&attr.path, Parser::ident(self));
     }
 
     if (Parser::eat(self, "("))
     {
         while (Parser::until(self, ")"))
         {
-            Dynarr::push::<Expr>(&attr.args, Parser::expr(self));
+            Dynarr::push(&attr.args, Parser::expr(self));
             Parser::eat(self, ",");
         }
     }

@@ -11,7 +11,7 @@ func Look::eval(Doc* doc, int line) -> Eval
 
     // T::show in a func with <T: Show> is found through the func at line
     eval.current = Look::func_at(&eval, doc.path, line + 1);
-    eval.args.length = 0;
+    eval.args.len = 0;
 
     return eval;
 }
@@ -26,7 +26,7 @@ static func Look::func_at(Eval* eval, char* file, int line) -> Decl*
         Decl* decl = &eval.decls.data[i];
 
         if (decl.kind == DeclKind::Func && decl.line <= line && (found == 0 || decl.line >= found.line)
-            && String::eq(String::from_c_string(decl.file), String::from_c_string(file)))
+            && String::eq(String::from_cstr(decl.file), String::from_cstr(file)))
         {
             found = decl;
         }
@@ -38,7 +38,7 @@ static func Look::func_at(Eval* eval, char* file, int line) -> Decl*
 // index of a variable in scope, or -1
 func Look::var(Eval* eval, String name) -> int
 {
-    int i = eval.seen.length - 1;
+    int i = eval.seen.len - 1;
 
     while (i >= 0 && !String::eq(eval.seen.data[i].name, name))
     {

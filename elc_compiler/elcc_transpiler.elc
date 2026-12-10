@@ -68,21 +68,21 @@ struct Transpiler
 func Transpiler::new(Unit* unit) -> Transpiler
 {
     return Transpiler {
-        .eval = Eval::new(unit.decls, unit.decls.length, unit.names),
+        .eval = Eval::new(unit.decls, unit.decls.len, unit.names),
     };
 }
 
 // write every decl into the parts
 func Transpiler::write(Transpiler* self)
 {
-    for (int i = 0; i < self.eval.decls.length; i++)
+    for (int i = 0; i < self.eval.decls.len; i++)
     {
         Transpiler::decl(self, &self.eval.decls.data[i]);
     }
 
     // writing a generic func may ask for more of them
 
-    for (int i = 0; i < self.insts.length; i++)
+    for (int i = 0; i < self.insts.len; i++)
     {
         Inst inst = self.insts.data[i];
 
@@ -91,7 +91,7 @@ func Transpiler::write(Transpiler* self)
 
     // structs only used through pointers
 
-    for (int i = 0; i < self.pending.length; i++)
+    for (int i = 0; i < self.pending.len; i++)
     {
         Transpiler::ensure(self, self.pending.data[i]);
     }

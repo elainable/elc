@@ -29,7 +29,7 @@ func Parser::stat(Parser* self) -> Stat
     if (Parser::eat(self, "case"))
     {
         stat.kind = StatKind::Case;
-        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+        stat.expr = Mem::Box(Parser::expr(self));
         Parser::expect(self, ":");
 
         return stat;
@@ -47,7 +47,7 @@ func Parser::stat(Parser* self) -> Stat
     if (Parser::eat(self, "defer"))
     {
         stat.kind = StatKind::Defer;
-        stat.other = Mem::Box::<Stat>(Parser::stat(self));
+        stat.other = Mem::Box(Parser::stat(self));
 
         return stat;
     }
@@ -63,7 +63,7 @@ func Parser::stat(Parser* self) -> Stat
     // a block is a statement, not a value: C99 has no ({ })
     if (Parser::is(self, "{"))
     {
-        stat.expr = Mem::Box::<Expr>(Parser::block(self));
+        stat.expr = Mem::Box(Parser::block(self));
 
         return stat;
     }
@@ -74,7 +74,7 @@ func Parser::stat(Parser* self) -> Stat
 
         if (!Parser::is(self, ";") && !Parser::is(self, "}"))
         {
-            stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+            stat.expr = Mem::Box(Parser::expr(self));
         }
     }
     else if (Parser::eat(self, "break"))
@@ -91,7 +91,7 @@ func Parser::stat(Parser* self) -> Stat
     }
     else
     {
-        stat.expr = Mem::Box::<Expr>(Parser::expr(self));
+        stat.expr = Mem::Box(Parser::expr(self));
 
         // no `;` after `inline { ... }`
         if (stat.expr.data.kind == ExprKind::Inline)
@@ -113,18 +113,18 @@ static func Parser::end(Parser* self)
         return;
     }
 
-    if (self.diags.length == 0)
+    if (self.diags.len == 0)
     {
         Diag diag = Diag {
             .line = self.last.line,
             .span = self.last.text,
             .msg = "expected",
-            .name = String::from_c_string(";"),
+            .name = String::from_cstr(";"),
             .join = "after",
             .other = self.last.text,
         };
 
-        Dynarr::push::<Diag>(&self.diags, diag);
+        Dynarr::push(&self.diags, diag);
     }
 
     Parser::fail(self, ";");

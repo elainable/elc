@@ -15,7 +15,7 @@ struct List<T>
 {
     ListNode<T>*    head;
     ListNode<T>*    tail;
-    int             length;
+    int             len;
 }
 
 func List::new<T>() -> List<T>
@@ -62,7 +62,7 @@ func List::insert<T>(List<T>* self, ListNode<T>* at, T value) -> ListNode<T>*
         self.head = node;
     }
 
-    self.length++;
+    self.len++;
 
     return node;
 }
@@ -88,7 +88,7 @@ func List::remove<T>(List<T>* self, ListNode<T>* node)
         self.tail = node.prev;
     }
 
-    self.length--;
+    self.len--;
     free(node);
 }
 

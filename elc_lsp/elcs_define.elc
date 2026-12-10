@@ -125,7 +125,7 @@ static func Define::quoted(String text) -> String
 
     if (end >= text.len)
     {
-        return String::from_c_string("");
+        return String::from_cstr("");
     }
 
     return String {
@@ -142,7 +142,7 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
     String  quoted = Define::quoted(text);
     Buf     path = Buf {};
 
-    if (!String::starts(text, String::from_c_string("#include")) && !String::starts(text, String::from_c_string("#module")))
+    if (!String::starts(text, String::from_cstr("#include")) && !String::starts(text, String::from_cstr("#module")))
     {
         return 0;
     }

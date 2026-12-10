@@ -6,7 +6,7 @@ func Transpiler::enum_decl(Transpiler* self, Decl* decl)
 
     Buf::add(out, "typedef enum\n{\n");
 
-    for (int i = 0; i < decl.names.length; i++)
+    for (int i = 0; i < decl.names.len; i++)
     {
         Buf::add(out, "    ");
         Buf::add_str(out, decl.name);

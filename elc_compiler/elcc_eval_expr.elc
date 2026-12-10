@@ -6,7 +6,7 @@ static func int_type(String text) -> c_string
     int is_unsigned = 0;
     int longs = 0;
 
-    for (int i = text.len - 1; i > 0 && String::has(String::from_c_string("uUlL"), text.data[i]); i--)
+    for (int i = text.len - 1; i > 0 && String::has(String::from_cstr("uUlL"), text.data[i]); i--)
     {
         if (text.data[i] == 'u' || text.data[i] == 'U')
         {
@@ -34,13 +34,13 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
     switch (expr.kind)
     {
         case ExprKind::IntLit:
-            return Maybe::just::<Type>(Type::named(int_type(expr.text)));
+            return Maybe::just(Type::named(int_type(expr.text)));
         case ExprKind::BoolLit:
-            return Maybe::just::<Type>(Type::named("int"));
+            return Maybe::just(Type::named("int"));
         case ExprKind::FloatLit:
-            return Maybe::just::<Type>(Type::named(String::ends(expr.text, "f") || String::ends(expr.text, "F") ? "float" : "double"));
+            return Maybe::just(Type::named(String::ends(expr.text, "f") || String::ends(expr.text, "F") ? "float" : "double"));
         case ExprKind::CharLit:
-            return Maybe::just::<Type>(Type::named("char"));
+            return Maybe::just(Type::named("char"));
         case ExprKind::Path:
             return Eval::path(self, expr);
         case ExprKind::Unary:
@@ -72,7 +72,7 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::sizeof_expr(self, expr);
         // { 2, 3, 5 }: each value is checked, C checks they fit
         case ExprKind::ArrayLit:
-            for (int i = 0; i < expr.args.length; i++)
+            for (int i = 0; i < expr.args.len; i++)
             {
                 Eval::expr(self, &expr.args.data[i]);
             }
@@ -92,7 +92,7 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
 // a name that is a type, like Decl, int or the T of a generic func: sizeof(Decl) takes it
 func Eval::type_path(Eval* self, Expr* expr) -> int
 {
-    if (expr.kind != ExprKind::Path || expr.path.length != 1)
+    if (expr.kind != ExprKind::Path || expr.path.len != 1)
     {
         return 0;
     }
@@ -101,7 +101,7 @@ func Eval::type_path(Eval* self, Expr* expr) -> int
 
     return is_number(name) || String::is(name, "void") || Eval::find(self, DeclKind::Struct, name) >= 0
         || Eval::find(self, DeclKind::Enum, name) >= 0 || Eval::find(self, DeclKind::Alias, name) >= 0
-        || (self.current != 0 && has_name(self.current.generics, name));
+        || (self.current != 0 && Slice::has(Dynarr::slice(&self.current.generics), name));
 }
 
 // (T)x has the type T
@@ -122,7 +122,7 @@ static func Eval::cast(Eval* self, Expr* expr) -> Maybe<Type>
 // sizeof is an unsigned long, like C's size_t
 static func Eval::sizeof_expr(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    if (expr.types.length > 0)
+    if (expr.types.len > 0)
     {
         Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
 
@@ -136,5 +136,5 @@ static func Eval::sizeof_expr(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::expr(self, expr.lhs.data);
     }
 
-    return Maybe::just::<Type>(Type::named("unsigned long"));
+    return Maybe::just(Type::named("unsigned long"));
 }
