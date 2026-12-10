@@ -23,6 +23,7 @@ static void Transpiler_cond(Transpiler* self, Expr* expr);
 static void Transpiler_binary(Transpiler* self, Expr* expr);
 static void Transpiler_call(Transpiler* self, Expr* expr);
 static void Transpiler_index(Transpiler* self, Expr* expr);
+static Dynarr_Maybe_Type Transpiler_arg_types(Transpiler* self, Expr* call);
 static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl);
 static void Transpiler_anon(Transpiler* self, Maybe_Type owner, String name);
 static void Transpiler_include(Transpiler* self, Decl* decl);
@@ -39,6 +40,7 @@ static int is_alpha(char c);
 static int is_digit(char c);
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static void Eval_var(Eval* self, Decl* decl);
+static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static Maybe_Type Maybe_just_Type(Type value);
 
 Transpiler Transpiler_new(Unit* unit)
@@ -898,7 +900,10 @@ static void Transpiler_binary(Transpiler* self, Expr* expr)
 
 static void Transpiler_call(Transpiler* self, Expr* expr)
 {
+    Expr* call = self->call;
+    self->call = expr;
     Transpiler_expr(self, expr->lhs.data);
+    self->call = call;
     Buf_add(self->out, "(");
     for (int i = 0; (i < expr->args.length); (i++))
     {
@@ -970,12 +975,28 @@ void Transpiler_path(Transpiler* self, Expr* expr)
     }
 }
 
+static Dynarr_Maybe_Type Transpiler_arg_types(Transpiler* self, Expr* call)
+{
+    Dynarr_Maybe_Type types = (Dynarr_Maybe_Type){ 0 };
+    for (int i = 0; (i < call->args.length); (i++))
+    {
+        Maybe_Type type = Eval_expr((&self->eval), (&call->args.data[i]));
+        Dynarr_push_Maybe_Type((&types), Eval_unalias_maybe((&self->eval), type));
+    }
+    return types;
+}
+
 static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl)
 {
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    for (int i = 0; (i < expr->types.length); (i++))
+    Dynarr_Type types = expr->types;
+    if (((((types.length == 0) && (decl->generics.length > 0)) && (self->call != 0)) && (self->call->lhs.data == expr)))
     {
-        Maybe_Type arg = Eval_resolve((&self->eval), expr->types.data[i]);
+        types = Eval_type_args((&self->eval), expr, decl, Transpiler_arg_types(self, self->call));
+    }
+    for (int i = 0; (i < types.length); (i++))
+    {
+        Maybe_Type arg = Eval_resolve((&self->eval), types.data[i]);
         Dynarr_push_Type((&args), Eval_expand((&self->eval), arg.value));
     }
     if (((decl->generics.length > 0) || (((self->unit != 0) && decl->is_static) && (decl->unit != self->unit))))
@@ -1280,6 +1301,17 @@ static void Eval_var(Eval* self, Decl* decl)
         Eval_check(self, decl->line, decl->body.data->span, type, Eval_expr(self, decl->body.data));
     }
     Eval_push_var(self, type, decl->name, decl->line);
+}
+
+static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Maybe_Type) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
 }
 
 static Maybe_Type Maybe_just_Type(Type value)

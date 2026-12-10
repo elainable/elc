@@ -1,10 +1,15 @@
 #module "./elcc_eval.elc"
 
-static func Eval::args(Eval* self, Expr* expr, Decl* func)
+// checks the args against the params of func, if there is one; gives the types of the args
+static func Eval::args(Eval* self, Expr* expr, Decl* func) -> Dynarr<Maybe<Type>>
 {
+    Dynarr<Maybe<Type>> types = Dynarr<Maybe<Type>> {};
+
     for (int i = 0; i < expr.args.length; i++)
     {
         Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
+
+        Dynarr::push::<Maybe<Type>>(&types, Eval::unalias_maybe(self, got));
 
         if (func != 0 && i < func.fields.length)
         {
@@ -14,6 +19,8 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func)
             Eval::check(self, expr.line, expr.args.data[i].span, want, got);
         }
     }
+
+    return types;
 }
 
 // MAX(a, b): C works out the type
@@ -100,13 +107,15 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::error(self, expr.line, expr.span, "wrong number of args to", name);
     }
 
-    Eval::args(self, expr, func);
-    Eval::bounds_ok(self, callee, func);
+    Dynarr<Type> args = Eval::type_args(self, callee, func, Eval::args(self, expr, func));
+
+    Eval::infer_ok(self, callee, func, args);
+    Eval::bounds_ok(self, callee, func, args);
 
     if (func.type.data == 0)
     {
         return Maybe::just::<Type>(Type::named("void"));
     }
 
-    return Type::erase(func.type.data[0], func.generics);
+    return Eval::ret_type(self, func, args);
 }

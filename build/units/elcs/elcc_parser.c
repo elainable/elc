@@ -1164,7 +1164,7 @@ static Decl Parser_struct_decl(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Struct;
     decl.name = Parser_ident(self);
-    Parser_names(self, (&decl.generics));
+    Parser_generics(self, (&decl));
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {

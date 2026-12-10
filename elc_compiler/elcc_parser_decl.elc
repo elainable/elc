@@ -93,7 +93,7 @@ static func Parser::struct_decl(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Struct;
     decl.name = Parser::ident(self);
-    Parser::names(self, &decl.generics);
+    Parser::generics(self, &decl);
     Parser::expect(self, "{");
 
     while (Parser::until(self, "}"))

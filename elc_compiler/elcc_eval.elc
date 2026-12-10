@@ -10,6 +10,7 @@
 #include "./elcc_eval_names.elc"
 #include "./elcc_eval_find.elc"
 #include "./elcc_eval_trait.elc"
+#include "./elcc_eval_infer.elc"
 #include "./elcc_eval_inline.elc"
 #include "./elcc_eval_var.elc"
 #include "./elcc_eval_expr.elc"

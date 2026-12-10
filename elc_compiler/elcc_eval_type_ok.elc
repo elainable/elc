@@ -31,4 +31,29 @@ func Eval::type_ok(Eval* self, Type type, int line)
     {
         Eval::type_ok(self, type.args.data[i], line);
     }
+
+    if (generic >= 0 && self.decls.data[generic].generics.length == type.args.length)
+    {
+        Eval::type_bounds(self, type, &self.decls.data[generic], line);
+    }
+}
+
+// HashMap<long, int> for struct HashMap<K: Hash + Eq, V>: long must impl Hash and Eq
+static func Eval::type_bounds(Eval* self, Type type, Decl* decl, int line)
+{
+    for (int i = 0; i < decl.bounds.length; i++)
+    {
+        Bound   bound = decl.bounds.data[i];
+        int     g = 0;
+
+        while (g < decl.generics.length && !String::eq(decl.generics.data[g], bound.name))
+        {
+            g++;
+        }
+
+        if (g < type.args.length && !Eval::is_bound(self, type.args.data[g], bound.trait))
+        {
+            Eval::error(self, line, type.name, "type does not impl", bound.trait);
+        }
+    }
 }

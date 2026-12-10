@@ -44,6 +44,10 @@ typedef struct Maybe_Type Maybe_Type;
 #define ELC_TYPEDEF_Dynarr_Expr
 typedef struct Dynarr_Expr Dynarr_Expr;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Maybe_Type
+#define ELC_TYPEDEF_Dynarr_Maybe_Type
+typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Type
 #define ELC_STRUCT_Dynarr_Type
@@ -123,6 +127,7 @@ struct Transpiler
     Dynarr_Stat defers;
     int break_at;
     int continue_at;
+    Expr* call;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -139,6 +144,16 @@ struct Maybe_Type
 struct Dynarr_Expr
 {
     Expr* data;
+    int length;
+    int capacity;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Maybe_Type
+#define ELC_STRUCT_Dynarr_Maybe_Type
+struct Dynarr_Maybe_Type
+{
+    Maybe_Type* data;
     int length;
     int capacity;
 };

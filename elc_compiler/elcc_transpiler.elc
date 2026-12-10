@@ -57,6 +57,9 @@ struct Transpiler
     Dynarr<Stat>        defers;
     int                 break_at;
     int                 continue_at;
+
+    // the call whose callee is being written: its args give the type args left out
+    Expr*               call;
 }
 
 func Transpiler::new(Unit* unit) -> Transpiler

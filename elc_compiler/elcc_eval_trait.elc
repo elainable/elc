@@ -103,7 +103,7 @@ static func Eval::impl_of(Eval* self, Decl* member, String type) -> int
 
 // a type arg of a call must impl the traits its generic is bound to;
 // a generic of the current func must be bound to them too
-func Eval::bounds_ok(Eval* self, Expr* callee, Decl* func)
+func Eval::bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr<Type> args)
 {
     for (int i = 0; i < func.bounds.length; i++)
     {
@@ -115,14 +115,13 @@ func Eval::bounds_ok(Eval* self, Expr* callee, Decl* func)
             g++;
         }
 
-        if (g >= callee.types.length)
+        // a type arg not found yet is checked when the func is written for its type args
+        if (g >= args.length || args.data[g].name.len == 0)
         {
             continue;
         }
 
-        Type arg = callee.types.data[g];
-
-        if (!Eval::is_bound(self, arg, bound.trait))
+        if (!Eval::is_bound(self, args.data[g], bound.trait))
         {
             Eval::error(self, callee.line, callee.span, "type does not impl", bound.trait);
         }

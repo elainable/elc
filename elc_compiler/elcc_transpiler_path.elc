@@ -26,14 +26,36 @@ func Transpiler::path(Transpiler* self, Expr* expr)
     }
 }
 
+// the types of the args of a call, known once the generics are
+static func Transpiler::arg_types(Transpiler* self, Expr* call) -> Dynarr<Maybe<Type>>
+{
+    Dynarr<Maybe<Type>> types = Dynarr<Maybe<Type>> {};
+
+    for (int i = 0; i < call.args.length; i++)
+    {
+        Maybe<Type> type = Eval::expr(&self.eval, &call.args.data[i]);
+
+        Dynarr::push::<Maybe<Type>>(&types, Eval::unalias_maybe(&self.eval, type));
+    }
+
+    return types;
+}
+
 // a func name; a generic one asks for a copy with these type args
 static func Transpiler::func_ref(Transpiler* self, Expr* expr, Decl* decl)
 {
     Dynarr<Type> args = Dynarr<Type> {};
+    Dynarr<Type> types = expr.types;
 
-    for (int i = 0; i < expr.types.length; i++)
+    // HashMap::set(&ages, key, 30): the type args come from the args
+    if (types.length == 0 && decl.generics.length > 0 && self.call != 0 && self.call.lhs.data == expr)
     {
-        Maybe<Type> arg = Eval::resolve(&self.eval, expr.types.data[i]);
+        types = Eval::type_args(&self.eval, expr, decl, Transpiler::arg_types(self, self.call));
+    }
+
+    for (int i = 0; i < types.length; i++)
+    {
+        Maybe<Type> arg = Eval::resolve(&self.eval, types.data[i]);
 
         Dynarr::push::<Type>(&args, Eval::expand(&self.eval, arg.value));
     }

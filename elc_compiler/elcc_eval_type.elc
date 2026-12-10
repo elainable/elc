@@ -87,9 +87,11 @@ func Type::same(Type self, Type other) -> int
         return 0;
     }
 
+    // in type args int and long are not the same: Slice<char> and Slice<int> are other structs in C
     for (int i = 0; i < self.args.length; i++)
     {
-        if (!Type::same(self.args.data[i], other.args.data[i]))
+        if (!String::eq(self.args.data[i].name, other.args.data[i].name)
+            || !Type::same(self.args.data[i], other.args.data[i]))
         {
             return 0;
         }

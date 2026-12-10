@@ -3,7 +3,7 @@
 
 // keys to values; K impls Hash and Eq. keys and values share their places; next and heads
 // chain the places with the same hash. HashMap<K, V> {} is an empty one
-struct HashMap<K, V>
+struct HashMap<K: Hash + Eq, V>
 {
     Dynarr<K>       keys;
     Dynarr<V>       values;

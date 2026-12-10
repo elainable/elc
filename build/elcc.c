@@ -69,6 +69,7 @@ typedef struct Inst Inst;
 typedef struct Dynarr_Stat Dynarr_Stat;
 #endif
 typedef struct Stat Stat;
+typedef struct Expr Expr;
 typedef enum
 {
     MaybeKind_Just,
@@ -99,7 +100,6 @@ typedef struct Attr Attr;
 #define ELC_TYPEDEF_Dynarr_Expr
 typedef struct Dynarr_Expr Dynarr_Expr;
 #endif
-typedef struct Expr Expr;
 typedef struct Field Field;
 #ifndef ELC_TYPEDEF_Dynarr_Attr
 #define ELC_TYPEDEF_Dynarr_Attr
@@ -189,6 +189,10 @@ typedef enum
 #ifndef ELC_TYPEDEF_Maybe_Type
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Maybe_Type
+#define ELC_TYPEDEF_Dynarr_Maybe_Type
+typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
 #endif
 typedef struct CReader CReader;
 #ifndef ELC_TYPEDEF_Dynarr_CToken
@@ -458,6 +462,7 @@ struct Transpiler
     Dynarr_Stat defers;
     int break_at;
     int continue_at;
+    Expr* call;
 };
 
 struct Use
@@ -668,6 +673,16 @@ struct Maybe_Type
 {
     MaybeKind kind;
     Type value;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Maybe_Type
+#define ELC_STRUCT_Dynarr_Maybe_Type
+struct Dynarr_Maybe_Type
+{
+    Maybe_Type* data;
+    int length;
+    int capacity;
 };
 #endif
 
@@ -925,8 +940,11 @@ int Eval_find_func(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
 int Eval_find_call(Eval* self, Dynarr_String path);
 int Eval_has_impl(Eval* self, String trait, Type type);
-void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func);
+void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args);
 void Eval_impl_func(Eval* self, Decl* decl, int index);
+Dynarr_Type Eval_type_args(Eval* self, Expr* callee, Decl* func, Dynarr_Maybe_Type got);
+Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args);
+void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args);
 String Inline_value(String code);
 void Eval_inline_value(Eval* self, Expr* expr);
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);
@@ -1066,6 +1084,7 @@ static void Eval_global(Eval* self, Decl* decl);
 static void Eval_unique(Eval* self, Decl* decl, int index);
 static int Eval_is_known(Eval* self, Type type);
 static int is_number(String name);
+static void Eval_type_bounds(Eval* self, Type type, Decl* decl, int line);
 static Type Eval_open_alias(Eval* self, Type type, int c_too);
 static String Names_key(Decl* decl);
 static int has_name(Dynarr_String names, String name);
@@ -1078,6 +1097,8 @@ static void Eval_missing(Eval* self, Decl* decl, int trait, int index);
 static int Eval_is_member(Decl* decl, String trait);
 static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args);
 static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type args);
+static void Eval_unify(Eval* self, Type param, Type arg, Dynarr_String names, Dynarr_Type* found);
+static int Eval_uses(Decl* func, String name);
 static int Inline_has_statements(String code);
 static void Eval_var(Eval* self, Decl* decl);
 static Maybe_Type Eval_cast(Eval* self, Expr* expr);
@@ -1088,7 +1109,7 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr);
 static Maybe_Type Eval_cond(Eval* self, Expr* expr);
 static Maybe_Type Eval_assign(Eval* self, Expr* expr);
 static Maybe_Type Eval_path(Eval* self, Expr* expr);
-static void Eval_args(Eval* self, Expr* expr, Decl* func);
+static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
 static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
 static Maybe_Type Eval_call(Eval* self, Expr* expr);
@@ -1177,6 +1198,7 @@ static void Transpiler_cond(Transpiler* self, Expr* expr);
 static void Transpiler_binary(Transpiler* self, Expr* expr);
 static void Transpiler_call(Transpiler* self, Expr* expr);
 static void Transpiler_index(Transpiler* self, Expr* expr);
+static Dynarr_Maybe_Type Transpiler_arg_types(Transpiler* self, Expr* call);
 static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl);
 static void Transpiler_anon(Transpiler* self, Maybe_Type owner, String name);
 static void Transpiler_include(Transpiler* self, Decl* decl);
@@ -1205,6 +1227,7 @@ static int HashMap_find_String_Dynarr_int(HashMap_String_Dynarr_int* self, Strin
 static void HashMap_set_String_Dynarr_int(HashMap_String_Dynarr_int* self, String key, Dynarr_int value);
 static void Dynarr_push_int(Dynarr_int* self, int value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
+static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key);
@@ -2820,7 +2843,7 @@ static Decl Parser_struct_decl(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Struct;
     decl.name = Parser_ident(self);
-    Parser_names(self, (&decl.generics));
+    Parser_generics(self, (&decl));
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
@@ -3318,7 +3341,7 @@ int Type_same(Type self, Type other)
     }
     for (int i = 0; (i < self.args.length); (i++))
     {
-        if ((!Type_same(self.args.data[i], other.args.data[i])))
+        if (((!String_eq(self.args.data[i].name, other.args.data[i].name)) || (!Type_same(self.args.data[i], other.args.data[i]))))
         {
             return 0;
         }
@@ -3442,6 +3465,27 @@ void Eval_type_ok(Eval* self, Type type, int line)
     for (int i = 0; (i < type.args.length); (i++))
     {
         Eval_type_ok(self, type.args.data[i], line);
+    }
+    if (((generic >= 0) && (self->decls.data[generic].generics.length == type.args.length)))
+    {
+        Eval_type_bounds(self, type, (&self->decls.data[generic]), line);
+    }
+}
+
+static void Eval_type_bounds(Eval* self, Type type, Decl* decl, int line)
+{
+    for (int i = 0; (i < decl->bounds.length); (i++))
+    {
+        Bound bound = decl->bounds.data[i];
+        int g = 0;
+        while (((g < decl->generics.length) && (!String_eq(decl->generics.data[g], bound.name))))
+        {
+            (g++);
+        }
+        if (((g < type.args.length) && (!Eval_is_bound(self, type.args.data[g], bound.trait))))
+        {
+            Eval_error(self, line, type.name, "type does not impl", bound.trait);
+        }
     }
 }
 
@@ -3673,7 +3717,7 @@ static int Eval_impl_of(Eval* self, Decl* member, String type)
     return index;
 }
 
-void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func)
+void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args)
 {
     for (int i = 0; (i < func->bounds.length); (i++))
     {
@@ -3683,12 +3727,11 @@ void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func)
         {
             (g++);
         }
-        if ((g >= callee->types.length))
+        if (((g >= args.length) || (args.data[g].name.len == 0)))
         {
             continue;
         }
-        Type arg = callee->types.data[g];
-        if ((!Eval_is_bound(self, arg, bound.trait)))
+        if ((!Eval_is_bound(self, args.data[g], bound.trait)))
         {
             Eval_error(self, callee->line, callee->span, "type does not impl", bound.trait);
         }
@@ -3799,6 +3842,99 @@ static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type
 {
     Maybe_Type type = Type_subst(want, names, args);
     return ((type.kind == MaybeKind_Nothing) || Type_same(got, type.value));
+}
+
+Dynarr_Type Eval_type_args(Eval* self, Expr* callee, Decl* func, Dynarr_Maybe_Type got)
+{
+    if (((callee->types.length > 0) || (func->generics.length == 0)))
+    {
+        return callee->types;
+    }
+    Dynarr_Type found = (Dynarr_Type){ 0 };
+    for (int i = 0; (i < func->generics.length); (i++))
+    {
+        Dynarr_push_Type((&found), (Type){ 0 });
+    }
+    for (int i = 0; ((i < got.length) && (i < func->fields.length)); (i++))
+    {
+        if ((got.data[i].kind == MaybeKind_Just))
+        {
+            Eval_unify(self, func->fields.data[i].type, got.data[i].value, func->generics, (&found));
+        }
+    }
+    return found;
+}
+
+static void Eval_unify(Eval* self, Type param, Type arg, Dynarr_String names, Dynarr_Type* found)
+{
+    arg = Eval_expand(self, arg);
+    for (int i = 0; (i < names.length); (i++))
+    {
+        if ((String_eq(param.name, names.data[i]) && (param.args.length == 0)))
+        {
+            if (((found->data[i].name.len == 0) && (arg.is_ptr >= param.is_ptr)))
+            {
+                arg.is_ptr -= param.is_ptr;
+                arg.is_const = (arg.is_const && (!param.is_const));
+                found->data[i] = arg;
+            }
+            return;
+        }
+    }
+    if ((((!String_eq(param.name, arg.name)) || (param.is_ptr != arg.is_ptr)) || (param.args.length != arg.args.length)))
+    {
+        return;
+    }
+    for (int i = 0; (i < param.args.length); (i++))
+    {
+        Eval_unify(self, param.args.data[i], arg.args.data[i], names, found);
+    }
+}
+
+Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args)
+{
+    Dynarr_Type known = (Dynarr_Type){ 0 };
+    for (int i = 0; (i < args.length); (i++))
+    {
+        Maybe_Type arg = Maybe_just_Type(args.data[i]);
+        if ((self->current != 0))
+        {
+            arg = Eval_resolve(self, args.data[i]);
+        }
+        if (((args.data[i].name.len == 0) || (arg.kind == MaybeKind_Nothing)))
+        {
+            return Type_erase(func->type.data[0], func->generics);
+        }
+        Dynarr_push_Type((&known), arg.value);
+    }
+    return Type_subst(func->type.data[0], func->generics, known);
+}
+
+void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args)
+{
+    for (int i = 0; (i < args.length); (i++))
+    {
+        int generic = ((self->current != 0) && (self->current->generics.length > 0));
+        if (((args.data[i].name.len == 0) && ((!generic) || (!Eval_uses(func, func->generics.data[i])))))
+        {
+            Eval_error(self, callee->line, callee->span, "cannot find the type arg, write ::<...> for", func->generics.data[i]);
+            return;
+        }
+    }
+}
+
+static int Eval_uses(Decl* func, String name)
+{
+    Dynarr_String names = (Dynarr_String){ 0 };
+    Dynarr_push_String((&names), name);
+    for (int i = 0; (i < func->fields.length); (i++))
+    {
+        if ((Type_erase(func->fields.data[i].type, names).kind == MaybeKind_Nothing))
+        {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 String Inline_value(String code)
@@ -4161,11 +4297,13 @@ Type Eval_func_type(Decl* decl)
     return type;
 }
 
-static void Eval_args(Eval* self, Expr* expr, Decl* func)
+static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
 {
+    Dynarr_Maybe_Type types = (Dynarr_Maybe_Type){ 0 };
     for (int i = 0; (i < expr->args.length); (i++))
     {
         Maybe_Type got = Eval_expr(self, (&expr->args.data[i]));
+        Dynarr_push_Maybe_Type((&types), Eval_unalias_maybe(self, got));
         if (((func != 0) && (i < func->fields.length)))
         {
             Field param = func->fields.data[i];
@@ -4173,6 +4311,7 @@ static void Eval_args(Eval* self, Expr* expr, Decl* func)
             Eval_check(self, expr->line, expr->args.data[i].span, want, got);
         }
     }
+    return types;
 }
 
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
@@ -4235,13 +4374,14 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
     {
         Eval_error(self, expr->line, expr->span, "wrong number of args to", name);
     }
-    Eval_args(self, expr, func);
-    Eval_bounds_ok(self, callee, func);
+    Dynarr_Type args = Eval_type_args(self, callee, func, Eval_args(self, expr, func));
+    Eval_infer_ok(self, callee, func, args);
+    Eval_bounds_ok(self, callee, func, args);
     if ((func->type.data == 0))
     {
         return Maybe_just_Type(Type_named("void"));
     }
-    return Type_erase(func->type.data[0], func->generics);
+    return Eval_ret_type(self, func, args);
 }
 
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line)
@@ -7290,7 +7430,10 @@ static void Transpiler_binary(Transpiler* self, Expr* expr)
 
 static void Transpiler_call(Transpiler* self, Expr* expr)
 {
+    Expr* call = self->call;
+    self->call = expr;
     Transpiler_expr(self, expr->lhs.data);
+    self->call = call;
     Buf_add(self->out, "(");
     for (int i = 0; (i < expr->args.length); (i++))
     {
@@ -7362,12 +7505,28 @@ void Transpiler_path(Transpiler* self, Expr* expr)
     }
 }
 
+static Dynarr_Maybe_Type Transpiler_arg_types(Transpiler* self, Expr* call)
+{
+    Dynarr_Maybe_Type types = (Dynarr_Maybe_Type){ 0 };
+    for (int i = 0; (i < call->args.length); (i++))
+    {
+        Maybe_Type type = Eval_expr((&self->eval), (&call->args.data[i]));
+        Dynarr_push_Maybe_Type((&types), Eval_unalias_maybe((&self->eval), type));
+    }
+    return types;
+}
+
 static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl)
 {
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    for (int i = 0; (i < expr->types.length); (i++))
+    Dynarr_Type types = expr->types;
+    if (((((types.length == 0) && (decl->generics.length > 0)) && (self->call != 0)) && (self->call->lhs.data == expr)))
     {
-        Maybe_Type arg = Eval_resolve((&self->eval), expr->types.data[i]);
+        types = Eval_type_args((&self->eval), expr, decl, Transpiler_arg_types(self, self->call));
+    }
+    for (int i = 0; (i < types.length); (i++))
+    {
+        Maybe_Type arg = Eval_resolve((&self->eval), types.data[i]);
         Dynarr_push_Type((&args), Eval_expand((&self->eval), arg.value));
     }
     if (((decl->generics.length > 0) || (((self->unit != 0) && decl->is_static) && (decl->unit != self->unit))))
@@ -7794,6 +7953,17 @@ static void Dynarr_push_Var(Dynarr_Var* self, Var value)
     {
         self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
         self->data = realloc(self->data, sizeof(Var) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
+}
+
+static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Maybe_Type) * self->capacity);
     }
 
     self->data[self->length++] = value;

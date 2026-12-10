@@ -51,6 +51,10 @@ typedef struct Dynarr_Diag Dynarr_Diag;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Maybe_Type
+#define ELC_TYPEDEF_Dynarr_Maybe_Type
+typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Decl
 #define ELC_STRUCT_Dynarr_Decl
@@ -159,6 +163,16 @@ struct Maybe_Type
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_Maybe_Type
+#define ELC_STRUCT_Dynarr_Maybe_Type
+struct Dynarr_Maybe_Type
+{
+    Maybe_Type* data;
+    int length;
+    int capacity;
+};
+#endif
+
 struct Var
 {
     Maybe_Type type;
@@ -192,8 +206,11 @@ int Eval_find_func(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
 int Eval_find_call(Eval* self, Dynarr_String path);
 int Eval_has_impl(Eval* self, String trait, Type type);
-void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func);
+void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args);
 void Eval_impl_func(Eval* self, Decl* decl, int index);
+Dynarr_Type Eval_type_args(Eval* self, Expr* callee, Decl* func, Dynarr_Maybe_Type got);
+Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args);
+void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args);
 String Inline_value(String code);
 void Eval_inline_value(Eval* self, Expr* expr);
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);

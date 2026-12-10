@@ -88,6 +88,10 @@ func main() -> int
   String::hash(String self) -> int { ... }` is the func `String::hash`, checked against the
   trait (a type impls it once it has all its funcs), and in `func f<K: Hash + Eq>(K key)`,
   `K::hash(key)` is `String_hash(key)` in the copy for `K = String`.
+- Type args can be left out when the args give them: `HashMap::set(&ages, key, 30)` is
+  `HashMap::set::<String, int>(...)`; one no param uses must be written, `Dynarr::new::<int>()`.
+- Bounds on a struct too: with `struct HashMap<K: Hash + Eq, V>`, `HashMap<long, int>` is an
+  error where it is written when `long` does not impl `Hash` and `Eq`.
 - `x[i]` on a struct that impls the elcl trait `Index` (`func at(Self self, int i) -> T*`)
   is `(*Dynarr_at_int(x, i))` in C, so `x[i] = v` and `&x[i]` work as on an array; elcl's
   `Dynarr` and `Slice` impl it. A generic type is written `impl Index for Dynarr::at<T>(...)`.
