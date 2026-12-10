@@ -1,6 +1,8 @@
 #header "elcl_arena.h"
 #include <stdlib.h>
-#include elcl::{C, Dynarr}
+#include <string.h>
+#include elcl::{C, Dynarr, Mem}
+#include "./elcl_arena_mark.elc"
 
 // many allocations freed at once: each is a piece of a big block.
 // Arena {} is an empty one
@@ -36,6 +38,39 @@ func Arena::bytes(Arena* self, long size) -> c_string
     self.left -= size;
 
     return start;
+}
+
+// an Alloc that takes from the arena, for a Dynarr, Buf, HashMap or List:
+// Dynarr<int> d = Dynarr<int> { .alloc = Arena::as_alloc(&arena) };
+// a resize copies, a free does nothing; Arena::free frees all of it
+func Arena::as_alloc(Arena* self) -> Alloc
+{
+    return Alloc {
+        .resize = Arena::resize,
+        .ctx = self,
+    };
+}
+
+static func Arena::resize(void* ctx, void* old, long old_size, long size) -> void*
+inline {
+    if (size == 0)
+    {
+        return 0;
+    }
+
+    if (size <= old_size)
+    {
+        return old;
+    }
+
+    char *at = Arena_bytes(ctx, size);
+
+    if (old)
+    {
+        memcpy(at, old, old_size);
+    }
+
+    return at;
 }
 
 // free every allocation at once

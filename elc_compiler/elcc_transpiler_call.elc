@@ -5,7 +5,7 @@ static func Transpiler::call(Transpiler* self, Expr* expr)
     Expr* call = self.call;
 
     self.call = expr;
-    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::expr(self, expr.lhs);
     self.call = call;
     Buf::add(self.out, "(");
 

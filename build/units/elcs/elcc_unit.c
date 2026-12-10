@@ -72,7 +72,7 @@ static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value);
 static void HashMap_set_String_int(HashMap_String_int* self, String key, int value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value);
-static Ptr_Type Mem_Box_Type(Type value);
+static Type* Mem_box_Type(Type value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static Maybe_Type Maybe_nothing_Type(void);
 static void Dynarr_push_Type(Dynarr_Type* self, Type value);
@@ -87,7 +87,7 @@ static int HashMap_find_String_int(HashMap_String_int* self, String key);
 static Maybe_int Maybe_nothing_int(void);
 static Maybe_int Maybe_just_int(int value);
 static void HashMap_grow_String_int(HashMap_String_int* self);
-static Ptr_Type Mem_Alloc_Type(int count);
+static Type* Mem_alloc_Type(int count);
 static void Dynarr_free_int(Dynarr_int* self);
 
 static HashMap_String_CReader readers;
@@ -1704,7 +1704,7 @@ void CReader_members(CReader* self, int open, int close)
 
 void CReader_global(CReader* self, int name, Type type)
 {
-    Decl decl = (Decl){ .kind = DeclKind_Var, .name = CReader_text(self, name), .type = Mem_Box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
+    Decl decl = (Decl){ .kind = DeclKind_Var, .name = CReader_text(self, name), .type = Mem_box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
     CReader_add(self, decl);
 }
 
@@ -1775,7 +1775,7 @@ void CReader_func(CReader* self, int start, int paren)
     Type ret = CReader_type(self, start, name);
     if (!String_is(ret.name, "void") || ret.is_ptr > 0)
     {
-        decl.type = Mem_Box_Type(ret);
+        decl.type = Mem_box_Type(ret);
     }
     CReader_params(self, paren + 1, close, &decl);
     CReader_add(self, decl);
@@ -1884,7 +1884,7 @@ Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name)
 
 void CReader_alias(CReader* self, int name, Type type)
 {
-    Decl decl = (Decl){ .kind = DeclKind_Alias, .name = CReader_text(self, name), .type = Mem_Box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
+    Decl decl = (Decl){ .kind = DeclKind_Alias, .name = CReader_text(self, name), .type = Mem_box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
     CReader_add(self, decl);
 }
 
@@ -2008,7 +2008,7 @@ void CReader_macros(CReader* self, Pre* pre)
         if (!macro.has_params && type.kind == MaybeKind_Just)
         {
             decl.kind = DeclKind_Var;
-            decl.type = Mem_Box_Type(type.value);
+            decl.type = Mem_box_Type(type.value);
         }
         CReader_add(self, decl);
     }
@@ -2016,10 +2016,12 @@ void CReader_macros(CReader* self, Pre* pre)
 
 static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(char*) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2027,10 +2029,12 @@ static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Diag) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Diag) * self->cap, sizeof(Diag) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2038,10 +2042,12 @@ static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Decl) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Decl) * self->cap, sizeof(Decl) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2049,10 +2055,12 @@ static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 
 static void Dynarr_push_Use(Dynarr_Use* self, Use value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Use) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Use) * self->cap, sizeof(Use) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2089,10 +2097,12 @@ static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key,
 
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(PTok) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(PTok) * self->cap, sizeof(PTok) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2100,10 +2110,12 @@ static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
 
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(CFile) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CFile) * self->cap, sizeof(CFile) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2111,10 +2123,12 @@ static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value)
 
 static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Cond) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Cond) * self->cap, sizeof(Cond) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2122,10 +2136,12 @@ static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value)
 
 static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(CToken) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CToken) * self->cap, sizeof(CToken) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2143,10 +2159,12 @@ static Maybe_int HashMap_get_String_int(HashMap_String_int* self, String key)
 
 static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Macro) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Macro) * self->cap, sizeof(Macro) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2173,10 +2191,12 @@ static void HashMap_set_String_int(HashMap_String_int* self, String key, int val
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(String) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2184,28 +2204,32 @@ static void Dynarr_push_String(Dynarr_String* self, String value)
 
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Dynarr_PTok) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Dynarr_PTok) * self->cap, sizeof(Dynarr_PTok) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Type Mem_Box_Type(Type value)
+static Type* Mem_box_Type(Type value)
 {
-    Ptr_Type ptr = Mem_Alloc_Type(1);
-    ptr.data[0] = value;
-    return ptr;
+    Type* at = Mem_alloc_Type(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Field) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Field) * self->cap, sizeof(Field) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2218,10 +2242,12 @@ static Maybe_Type Maybe_nothing_Type(void)
 
 static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2261,11 +2287,15 @@ static Maybe_CReader Maybe_just_CReader(CReader value)
 static void HashMap_grow_String_CReader(HashMap_String_CReader* self)
 {
     int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
     if (size == 0)
     {
         size = 16;
     }
     Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
     for (int i = 0; i < size; i++)
     {
         Dynarr_push_int(&self->heads, -1);
@@ -2280,10 +2310,12 @@ static void HashMap_grow_String_CReader(HashMap_String_CReader* self)
 
 static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(CReader) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CReader) * self->cap, sizeof(CReader) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2291,10 +2323,12 @@ static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
 
 static void Dynarr_push_int(Dynarr_int* self, int value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(int) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, sizeof(int) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2329,11 +2363,15 @@ static Maybe_int Maybe_just_int(int value)
 static void HashMap_grow_String_int(HashMap_String_int* self)
 {
     int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
     if (size == 0)
     {
         size = 16;
     }
     Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
     for (int i = 0; i < size; i++)
     {
         Dynarr_push_int(&self->heads, -1);
@@ -2346,16 +2384,16 @@ static void HashMap_grow_String_int(HashMap_String_int* self)
     }
 }
 
-static Ptr_Type Mem_Alloc_Type(int count)
+static Type* Mem_alloc_Type(int count)
 {
-    return (Ptr_Type){ .data = (malloc(sizeof(Type) * count)), };
+    return malloc(sizeof(Type) * count);
 }
 
 static void Dynarr_free_int(Dynarr_int* self)
 {
-    free(self->data);
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
     self->data = 0;
     self->len = 0;
-    self->capacity = 0;
+    self->cap = 0;
 }
 

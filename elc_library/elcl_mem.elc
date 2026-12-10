@@ -1,31 +1,49 @@
 #header "elcl_mem.h"
 #include <stdlib.h>
-#include "./elcl_mem_ptr.elc"
 #include "./elcl_mem_addr.elc"
 
-func Mem::Alloc<T>(int count) -> Ptr<T>
+// where memory comes from: resize(ctx, old, old_size, size) gives size bytes that start with
+// the old_size bytes of old, and frees old when size is 0. Alloc {} is malloc and free
+struct Alloc
 {
-    return Ptr<T> {
-        .data = inline {
-            malloc(sizeof(T) * count);
-        },
-    };
+    func(void*, void*, long, long) -> void*    resize;
+    void*                                      ctx;
 }
 
-func Mem::Free<T>(Ptr<T> ptr)
+func Alloc::resize(Alloc self, void* old, long old_size, long size) -> void*
 inline {
-    free(ptr.data);
+    if (self.resize)
+    {
+        return self.resize(self.ctx, old, old_size, size);
+    }
+
+    if (size == 0)
+    {
+        free(old);
+
+        return 0;
+    }
+
+    return realloc(old, size);
 }
 
-func Mem::Box<T>(T value) -> Ptr<T>
+// room for count values of T from malloc
+func Mem::alloc<T>(int count) -> T*
+inline {
+    return malloc(sizeof(T) * count);
+}
+
+// value in its own memory from malloc
+func Mem::box<T>(T value) -> T*
 {
-    Ptr<T> ptr = Mem::Alloc::<T>(1);
-    ptr.data[0] = value;
-    return ptr;
+    T* at = Mem::alloc::<T>(1);
+
+    at[0] = value;
+
+    return at;
 }
 
-func Mem::Push<T>(Ptr<T>* list, int* len, T value)
+func Mem::free(void* at)
 inline {
-    list->data = realloc(list->data, sizeof(T) * (*len + 1));
-    list->data[(*len)++] = value;
+    free(at);
 }

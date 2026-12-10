@@ -2,15 +2,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
-#include elcl::{String}
+#include elcl::{String, Mem}
 #include "./elcl_buf_json.elc"
 
-// a growing text buffer; data always ends with 0
+// a growing text buffer; data always ends with 0, its memory is from alloc.
+// Buf {} is an empty one on malloc
 struct Buf
 {
     char*   data;
     int     len;
     int     cap;
+    Alloc   alloc;
 }
 
 // make room for n more bytes and the ending 0
@@ -18,8 +20,10 @@ static func Buf::grow(Buf* self, int n)
 inline {
     if (self->len + n + 1 > self->cap)
     {
-        self->cap = (self->len + n + 1) * 2;
-        self->data = realloc(self->data, self->cap);
+        int cap = (self->len + n + 1) * 2;
+
+        self->data = Alloc_resize(self->alloc, self->data, self->cap, cap);
+        self->cap = cap;
     }
 }
 
@@ -79,4 +83,23 @@ func Buf::text(Buf self) -> String
         .data = self.data,
         .len = self.len,
     };
+}
+
+// no text, keeping the room
+func Buf::clear(Buf* self)
+{
+    self.len = 0;
+
+    if (self.cap > 0)
+    {
+        self.data[0] = 0;
+    }
+}
+
+func Buf::free(Buf* self)
+{
+    Alloc::resize(self.alloc, self.data, self.cap, 0);
+    self.data = 0;
+    self.len = 0;
+    self.cap = 0;
 }

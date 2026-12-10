@@ -19,6 +19,11 @@ typedef struct String String;
 typedef struct Dynarr_Decl Dynarr_Decl;
 #endif
 typedef struct Decl Decl;
+typedef struct Alloc Alloc;
+#ifndef ELC_TYPEDEF_func_voidp_voidp_voidp_long_long
+#define ELC_TYPEDEF_func_voidp_voidp_voidp_long_long
+typedef void* (*func_voidp_voidp_voidp_long_long)(void*, void*, long, long);
+#endif
 #ifndef ELC_TYPEDEF_HashMap_String_Dynarr_int
 #define ELC_TYPEDEF_HashMap_String_Dynarr_int
 typedef struct HashMap_String_Dynarr_int HashMap_String_Dynarr_int;
@@ -123,14 +128,6 @@ typedef struct Dynarr_Bound Dynarr_Bound;
 #define ELC_TYPEDEF_Dynarr_Field
 typedef struct Dynarr_Field Dynarr_Field;
 #endif
-#ifndef ELC_TYPEDEF_Ptr_Type
-#define ELC_TYPEDEF_Ptr_Type
-typedef struct Ptr_Type Ptr_Type;
-#endif
-#ifndef ELC_TYPEDEF_Ptr_Expr
-#define ELC_TYPEDEF_Ptr_Expr
-typedef struct Ptr_Expr Ptr_Expr;
-#endif
 typedef enum
 {
     ExprKind_Assign,
@@ -177,14 +174,6 @@ typedef enum
     StatKind_Defer,
 } StatKind;
 
-#ifndef ELC_TYPEDEF_Ptr_Decl
-#define ELC_TYPEDEF_Ptr_Decl
-typedef struct Ptr_Decl Ptr_Decl;
-#endif
-#ifndef ELC_TYPEDEF_Ptr_Stat
-#define ELC_TYPEDEF_Ptr_Stat
-typedef struct Ptr_Stat Ptr_Stat;
-#endif
 typedef enum
 {
     TokenKind_End,
@@ -294,13 +283,20 @@ struct Diag
     String other;
 };
 
+struct Alloc
+{
+    func_voidp_voidp_voidp_long_long resize;
+    void* ctx;
+};
+
 #ifndef ELC_STRUCT_Dynarr_Decl
 #define ELC_STRUCT_Dynarr_Decl
 struct Dynarr_Decl
 {
     Decl* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -310,7 +306,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -320,7 +317,8 @@ struct Dynarr_Dynarr_int
 {
     Dynarr_int* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -330,7 +328,8 @@ struct Dynarr_int
 {
     int* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -342,6 +341,7 @@ struct HashMap_String_Dynarr_int
     Dynarr_Dynarr_int values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -351,7 +351,8 @@ struct Dynarr_Diag
 {
     Diag* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -361,7 +362,8 @@ struct Dynarr_charp
 {
     char** data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -371,7 +373,8 @@ struct Dynarr_Use
 {
     Use* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -396,7 +399,8 @@ struct Dynarr_Var
 {
     Var* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -406,7 +410,8 @@ struct Dynarr_Type
 {
     Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -432,6 +437,7 @@ struct Buf
     char* data;
     int len;
     int cap;
+    Alloc alloc;
 };
 
 #ifndef ELC_STRUCT_Dynarr_Inst
@@ -440,7 +446,8 @@ struct Dynarr_Inst
 {
     Inst* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -450,7 +457,8 @@ struct Dynarr_Stat
 {
     Stat* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -550,7 +558,8 @@ struct Dynarr_Expr
 {
     Expr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -575,7 +584,8 @@ struct Dynarr_Attr
 {
     Attr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -585,7 +595,8 @@ struct Dynarr_Bound
 {
     Bound* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -595,23 +606,8 @@ struct Dynarr_Field
 {
     Field* data;
     int len;
-    int capacity;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Type
-#define ELC_STRUCT_Ptr_Type
-struct Ptr_Type
-{
-    Type* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Expr
-#define ELC_STRUCT_Ptr_Expr
-struct Ptr_Expr
-{
-    Expr* data;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -635,15 +631,15 @@ struct Decl
     Dynarr_Bound bounds;
     String trait;
     Dynarr_Field fields;
-    Ptr_Type type;
+    Type* type;
     Dynarr_Expr sizes;
-    Ptr_Expr body;
+    Expr* body;
 };
 
 struct FieldInit
 {
     String name;
-    Ptr_Expr value;
+    Expr* value;
 };
 
 #ifndef ELC_STRUCT_Dynarr_FieldInit
@@ -652,7 +648,8 @@ struct Dynarr_FieldInit
 {
     FieldInit* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -662,9 +659,9 @@ struct Expr
     int line;
     String span;
     String text;
-    Ptr_Expr lhs;
-    Ptr_Expr rhs;
-    Ptr_Expr other;
+    Expr* lhs;
+    Expr* rhs;
+    Expr* other;
     Dynarr_String path;
     Dynarr_Type types;
     Dynarr_Expr args;
@@ -672,32 +669,16 @@ struct Expr
     Dynarr_Stat stats;
 };
 
-#ifndef ELC_STRUCT_Ptr_Decl
-#define ELC_STRUCT_Ptr_Decl
-struct Ptr_Decl
-{
-    Decl* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Stat
-#define ELC_STRUCT_Ptr_Stat
-struct Ptr_Stat
-{
-    Stat* data;
-};
-#endif
-
 struct Stat
 {
     StatKind kind;
     int line;
-    Ptr_Expr expr;
-    Ptr_Decl decl;
-    Ptr_Expr body;
-    Ptr_Stat init;
-    Ptr_Expr step;
-    Ptr_Stat other;
+    Expr* expr;
+    Decl* decl;
+    Expr* body;
+    Stat* init;
+    Expr* step;
+    Stat* other;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -715,7 +696,8 @@ struct Dynarr_Maybe_Type
 {
     Maybe_Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -732,7 +714,8 @@ struct Dynarr_CToken
 {
     CToken* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -755,7 +738,8 @@ struct Dynarr_CReader
 {
     CReader* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -767,6 +751,7 @@ struct HashMap_String_CReader
     Dynarr_CReader values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -785,7 +770,8 @@ struct Dynarr_Macro
 {
     Macro* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -797,6 +783,7 @@ struct HashMap_String_int
     Dynarr_int values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -806,7 +793,8 @@ struct Dynarr_CFile
 {
     CFile* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -834,7 +822,8 @@ struct Dynarr_PTok
 {
     PTok* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -853,7 +842,8 @@ struct Dynarr_Cond
 {
     Cond* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -884,7 +874,8 @@ struct Dynarr_Dynarr_PTok
 {
     Dynarr_PTok* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -929,15 +920,20 @@ String String_sub(String self, int start, int end);
 String String_trim(String self);
 String String_next(String* rest, char sep);
 int String_is_any(String self, char* words);
+String String_dup(String self);
 char* String_to_c(String self);
 Maybe_long String_to_long(String self);
 Maybe_double String_to_double(String self);
+void* Alloc_resize(Alloc self, void* old, long old_size, long size);
+void Mem_free(void* at);
 void Buf_add_char(Buf* self, char c);
 void Buf_add_str(Buf* self, String text);
 void Buf_add(Buf* self, char* text);
 void Buf_add_int(Buf* self, int value);
 void Buf_addf(Buf* self, char* format, ...);
 String Buf_text(Buf self);
+void Buf_clear(Buf* self);
+void Buf_free(Buf* self);
 void Buf_add_json(Buf* self, String text);
 char* File_read(char* path);
 int File_write(char* path, String text);
@@ -1287,13 +1283,13 @@ static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static void Dynarr_push_Type(Dynarr_Type* self, Type value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
-static Ptr_Expr Mem_Box_Expr(Expr value);
+static Expr* Mem_box_Expr(Expr value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value);
-static Ptr_Stat Mem_Box_Stat(Stat value);
+static Stat* Mem_box_Stat(Stat value);
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
-static Ptr_Type Mem_Box_Type(Type value);
-static Ptr_Decl Mem_Box_Decl(Decl value);
+static Type* Mem_box_Type(Type value);
+static Decl* Mem_box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value);
@@ -1320,10 +1316,10 @@ static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value);
 static void HashMap_set_String_int(HashMap_String_int* self, String key, int value);
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value);
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value);
-static Ptr_Expr Mem_Alloc_Expr(int count);
-static Ptr_Stat Mem_Alloc_Stat(int count);
-static Ptr_Type Mem_Alloc_Type(int count);
-static Ptr_Decl Mem_Alloc_Decl(int count);
+static Expr* Mem_alloc_Expr(int count);
+static Stat* Mem_alloc_Stat(int count);
+static Type* Mem_alloc_Type(int count);
+static Decl* Mem_alloc_Decl(int count);
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
 static Slice_String Slice_of_String(String* data, int len);
@@ -1643,6 +1639,11 @@ int String_is_any(String self, char* words)
     return 0;
 }
 
+String String_dup(String self)
+{
+    return (String){ .data = String_to_c(self), .len = self.len, };
+}
+
 char* String_to_c(String self)
 {
     char *text = malloc(self.len + 1);
@@ -1681,12 +1682,36 @@ Maybe_double String_to_double(String self)
     return Maybe_just_double(value);
 }
 
+void* Alloc_resize(Alloc self, void* old, long old_size, long size)
+{
+    if (self.resize)
+    {
+        return self.resize(self.ctx, old, old_size, size);
+    }
+
+    if (size == 0)
+    {
+        free(old);
+
+        return 0;
+    }
+
+    return realloc(old, size);
+}
+
+void Mem_free(void* at)
+{
+    free(at);
+}
+
 static void Buf_grow(Buf* self, int n)
 {
     if (self->len + n + 1 > self->cap)
     {
-        self->cap = (self->len + n + 1) * 2;
-        self->data = realloc(self->data, self->cap);
+        int cap = (self->len + n + 1) * 2;
+
+        self->data = Alloc_resize(self->alloc, self->data, self->cap, cap);
+        self->cap = cap;
     }
 }
 
@@ -1741,6 +1766,23 @@ void Buf_addf(Buf* self, char* format, ...)
 String Buf_text(Buf self)
 {
     return (String){ .data = self.data, .len = self.len, };
+}
+
+void Buf_clear(Buf* self)
+{
+    self->len = 0;
+    if (self->cap > 0)
+    {
+        self->data[0] = 0;
+    }
+}
+
+void Buf_free(Buf* self)
+{
+    Alloc_resize(self->alloc, self->data, self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
 }
 
 void Buf_add_json(Buf* self, String text)
@@ -2436,9 +2478,9 @@ static Expr Parser_ternary(Parser* self)
         return cond;
     }
     int line = Parser_advance(self).line;
-    Expr expr = (Expr){ .kind = ExprKind_Cond, .line = line, .lhs = Mem_Box_Expr(cond), .rhs = Mem_Box_Expr(Parser_expr(self)), };
+    Expr expr = (Expr){ .kind = ExprKind_Cond, .line = line, .lhs = Mem_box_Expr(cond), .rhs = Mem_box_Expr(Parser_expr(self)), };
     Parser_expect(self, ":");
-    expr.other = Mem_Box_Expr(Parser_ternary(self));
+    expr.other = Mem_box_Expr(Parser_ternary(self));
     expr.span = Parser_span(self, cond.span.data);
     return expr;
 }
@@ -2456,7 +2498,7 @@ Expr Parser_expr(Parser* self)
         return lhs;
     }
     Token op = Parser_advance(self);
-    Expr expr = (Expr){ .kind = ExprKind_Assign, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(Parser_expr(self)), };
+    Expr expr = (Expr){ .kind = ExprKind_Assign, .line = op.line, .text = op.text, .lhs = Mem_box_Expr(lhs), .rhs = Mem_box_Expr(Parser_expr(self)), };
     expr.span = Parser_span(self, lhs.span.data);
     return expr;
 }
@@ -2497,8 +2539,8 @@ static Expr Parser_binary(Parser* self, int min)
             Parser_advance(self);
         }
         Expr rhs = Parser_binary(self, precedence(op.text) + 1);
-        lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(rhs), };
-        lhs.span = Parser_span(self, lhs.lhs.data->span.data);
+        lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_box_Expr(lhs), .rhs = Mem_box_Expr(rhs), };
+        lhs.span = Parser_span(self, lhs.lhs->span.data);
     }
     return lhs;
 }
@@ -2594,7 +2636,7 @@ static Expr Parser_cast(Parser* self)
     Parser_expect(self, "(");
     Dynarr_push_Type(&expr.types, Parser_type(self));
     Parser_expect(self, ")");
-    expr.lhs = Mem_Box_Expr(Parser_unary(self));
+    expr.lhs = Mem_box_Expr(Parser_unary(self));
     expr.span = Parser_span(self, start);
     return expr;
 }
@@ -2610,7 +2652,7 @@ static Expr Parser_unary(Parser* self)
         return Parser_postfix(self);
     }
     Token op = Parser_advance(self);
-    Expr expr = (Expr){ .kind = ExprKind_Unary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(Parser_unary(self)), };
+    Expr expr = (Expr){ .kind = ExprKind_Unary, .line = op.line, .text = op.text, .lhs = Mem_box_Expr(Parser_unary(self)), };
     expr.span = Parser_span(self, op.text.data);
     return expr;
 }
@@ -2622,7 +2664,7 @@ static Expr Parser_postfix(Parser* self)
     expr.span = Parser_span(self, start);
     for (;;)
     {
-        Expr next = (Expr){ .line = self->token.line, .lhs = Mem_Box_Expr(expr), };
+        Expr next = (Expr){ .line = self->token.line, .lhs = Mem_box_Expr(expr), };
         if (Parser_eat(self, "("))
         {
             next.kind = ExprKind_Call;
@@ -2635,7 +2677,7 @@ static Expr Parser_postfix(Parser* self)
         else if (Parser_eat(self, "["))
         {
             next.kind = ExprKind_Index;
-            next.rhs = Mem_Box_Expr(Parser_expr(self));
+            next.rhs = Mem_box_Expr(Parser_expr(self));
             Parser_expect(self, "]");
         }
         else if (Parser_eat(self, "."))
@@ -2683,7 +2725,7 @@ static Expr Parser_primary(Parser* self)
         else
         {
             Parser_expect(self, "(");
-            expr.lhs = Mem_Box_Expr(Parser_expr(self));
+            expr.lhs = Mem_box_Expr(Parser_expr(self));
             Parser_expect(self, ")");
         }
         expr.span = Parser_span(self, token.text.data);
@@ -2794,7 +2836,7 @@ static Expr Parser_struct_lit(Parser* self)
         Parser_expect(self, ".");
         FieldInit field = (FieldInit){ .name = Parser_ident(self), };
         Parser_expect(self, "=");
-        field.value = Mem_Box_Expr(Parser_expr(self));
+        field.value = Mem_box_Expr(Parser_expr(self));
         Dynarr_push_FieldInit(&expr.fields, field);
         Parser_eat(self, ",");
     }
@@ -2821,7 +2863,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "case"))
     {
         stat.kind = StatKind_Case;
-        stat.expr = Mem_Box_Expr(Parser_expr(self));
+        stat.expr = Mem_box_Expr(Parser_expr(self));
         Parser_expect(self, ":");
         return stat;
     }
@@ -2834,7 +2876,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "defer"))
     {
         stat.kind = StatKind_Defer;
-        stat.other = Mem_Box_Stat(Parser_stat(self));
+        stat.other = Mem_box_Stat(Parser_stat(self));
         return stat;
     }
     if (Parser_eat(self, "while"))
@@ -2845,7 +2887,7 @@ Stat Parser_stat(Parser* self)
     }
     if (Parser_is(self, "{"))
     {
-        stat.expr = Mem_Box_Expr(Parser_block(self));
+        stat.expr = Mem_box_Expr(Parser_block(self));
         return stat;
     }
     if (Parser_eat(self, "return"))
@@ -2853,7 +2895,7 @@ Stat Parser_stat(Parser* self)
         stat.kind = StatKind_Return;
         if (!Parser_is(self, ";") && !Parser_is(self, "}"))
         {
-            stat.expr = Mem_Box_Expr(Parser_expr(self));
+            stat.expr = Mem_box_Expr(Parser_expr(self));
         }
     }
     else if (Parser_eat(self, "break"))
@@ -2870,8 +2912,8 @@ Stat Parser_stat(Parser* self)
     }
     else
     {
-        stat.expr = Mem_Box_Expr(Parser_expr(self));
-        if (stat.expr.data->kind == ExprKind_Inline)
+        stat.expr = Mem_box_Expr(Parser_expr(self));
+        if (stat.expr->kind == ExprKind_Inline)
         {
             return stat;
         }
@@ -2908,9 +2950,9 @@ Expr Parser_block(Parser* self)
 static void Parser_cond(Parser* self, Stat* stat)
 {
     Parser_expect(self, "(");
-    stat->expr = Mem_Box_Expr(Parser_expr(self));
+    stat->expr = Mem_box_Expr(Parser_expr(self));
     Parser_expect(self, ")");
-    stat->body = Mem_Box_Expr(Parser_block(self));
+    stat->body = Mem_box_Expr(Parser_block(self));
 }
 
 static Stat Parser_if_stat(Parser* self, Stat stat)
@@ -2923,13 +2965,13 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
     }
     if (Parser_is(self, "if"))
     {
-        stat.other = Mem_Box_Stat(Parser_stat(self));
+        stat.other = Mem_box_Stat(Parser_stat(self));
     }
     else
     {
         Stat other = (Stat){ .kind = StatKind_Expr, .line = self->token.line, };
-        other.expr = Mem_Box_Expr(Parser_block(self));
-        stat.other = Mem_Box_Stat(other);
+        other.expr = Mem_box_Expr(Parser_block(self));
+        stat.other = Mem_box_Stat(other);
     }
     return stat;
 }
@@ -2947,22 +2989,22 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
         }
         else
         {
-            init.expr = Mem_Box_Expr(Parser_expr(self));
+            init.expr = Mem_box_Expr(Parser_expr(self));
         }
-        stat.init = Mem_Box_Stat(init);
+        stat.init = Mem_box_Stat(init);
     }
     Parser_expect(self, ";");
     if (!Parser_is(self, ";"))
     {
-        stat.expr = Mem_Box_Expr(Parser_expr(self));
+        stat.expr = Mem_box_Expr(Parser_expr(self));
     }
     Parser_expect(self, ";");
     if (!Parser_is(self, ")"))
     {
-        stat.step = Mem_Box_Expr(Parser_expr(self));
+        stat.step = Mem_box_Expr(Parser_expr(self));
     }
     Parser_expect(self, ")");
-    stat.body = Mem_Box_Expr(Parser_block(self));
+    stat.body = Mem_box_Expr(Parser_block(self));
     return stat;
 }
 
@@ -2996,22 +3038,22 @@ static int Parser_is_var(Parser self)
 static Stat Parser_var(Parser* self, Stat stat)
 {
     Type type = Parser_type(self);
-    Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_Box_Type(type), };
+    Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_box_Type(type), };
     var.name = Parser_ident(self);
-    Parser_sizes(self, &var.sizes, var.type.data);
+    Parser_sizes(self, &var.sizes, var.type);
     if (Parser_eat(self, "="))
     {
         if (var.sizes.len > 0 && Parser_is(self, "{"))
         {
-            var.body = Mem_Box_Expr(Parser_array_lit(self));
+            var.body = Mem_box_Expr(Parser_array_lit(self));
         }
         else
         {
-            var.body = Mem_Box_Expr(Parser_expr(self));
+            var.body = Mem_box_Expr(Parser_expr(self));
         }
     }
     stat.kind = StatKind_Decl;
-    stat.decl = Mem_Box_Decl(var);
+    stat.decl = Mem_box_Decl(var);
     return stat;
 }
 
@@ -3096,7 +3138,7 @@ Decl Parser_decl(Parser* self)
     if (Parser_is_var(*self))
     {
         Stat stat = Parser_var(self, (Stat){ .line = decl.line, });
-        Decl var = stat.decl.data[0];
+        Decl var = stat.decl[0];
         var.is_static = decl.is_static;
         Parser_expect(self, ";");
         return var;
@@ -3185,7 +3227,7 @@ static Field Parser_inner(Parser* self, Decl* owner)
 static Decl Parser_typedef_decl(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Alias;
-    decl.type = Mem_Box_Type(Parser_type(self));
+    decl.type = Mem_box_Type(Parser_type(self));
     decl.name = Parser_ident(self);
     Parser_names(self, &decl.generics);
     Parser_expect(self, ";");
@@ -3385,7 +3427,7 @@ static Decl Parser_func(Parser* self, Decl decl)
     }
     if (Parser_eat(self, "->"))
     {
-        decl.type = Mem_Box_Type(Parser_type(self));
+        decl.type = Mem_box_Type(Parser_type(self));
     }
     if (Parser_eat(self, ";"))
     {
@@ -3393,11 +3435,11 @@ static Decl Parser_func(Parser* self, Decl decl)
     }
     if (Parser_eat(self, "inline"))
     {
-        decl.body = Mem_Box_Expr(Parser_inline_c(self));
+        decl.body = Mem_box_Expr(Parser_inline_c(self));
     }
     else
     {
-        decl.body = Mem_Box_Expr(Parser_block(self));
+        decl.body = Mem_box_Expr(Parser_block(self));
     }
     return decl;
 }
@@ -3445,11 +3487,11 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
 static void Eval_global(Eval* self, Decl* decl)
 {
     self->current = decl;
-    Eval_type_ok(self, decl->type.data[0], decl->line);
-    if (decl->body.data != 0)
+    Eval_type_ok(self, decl->type[0], decl->line);
+    if (decl->body != 0)
     {
-        Maybe_Type want = Maybe_just_Type(decl->type.data[0]);
-        Eval_check(self, decl->line, decl->body.data->span, want, Eval_expr(self, decl->body.data));
+        Maybe_Type want = Maybe_just_Type(decl->type[0]);
+        Eval_check(self, decl->line, decl->body->span, want, Eval_expr(self, decl->body));
     }
 }
 
@@ -3498,7 +3540,7 @@ int Eval_run(Eval* self)
         }
         else if (decl->kind == DeclKind_Alias)
         {
-            Maybe_Type type = Type_erase(decl->type.data[0], decl->generics);
+            Maybe_Type type = Type_erase(decl->type[0], decl->generics);
             if (type.kind == MaybeKind_Just)
             {
                 Eval_type_ok(self, type.value, decl->line);
@@ -3756,7 +3798,7 @@ static Type Eval_open_alias(Eval* self, Type type, int c_too)
     while (index >= 0 && (c_too || !self->decls.data[index].is_c) && depth < 16)
     {
         Decl* alias = &self->decls.data[index];
-        Maybe_Type target = Type_subst(alias->type.data[0], alias->generics, type.args);
+        Maybe_Type target = Type_subst(alias->type[0], alias->generics, type.args);
         if (target.kind == MaybeKind_Nothing)
         {
             break;
@@ -4050,12 +4092,12 @@ static void Eval_missing(Eval* self, Decl* decl, int trait, int index)
 
 static int Eval_is_member(Decl* decl, String trait)
 {
-    return decl->kind == DeclKind_Func && decl->body.data == 0 && decl->path.len == 2 && String_eq(decl->path.data[0], trait);
+    return decl->kind == DeclKind_Func && decl->body == 0 && decl->path.len == 2 && String_eq(decl->path.data[0], trait);
 }
 
 static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args)
 {
-    if (func->fields.len != member->fields.len || (func->type.data == 0) != (member->type.data == 0))
+    if (func->fields.len != member->fields.len || (func->type == 0) != (member->type == 0))
     {
         return 0;
     }
@@ -4066,7 +4108,7 @@ static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args)
             return 0;
         }
     }
-    return func->type.data == 0 || Eval_same_subst(func->type.data[0], member->type.data[0], member->generics, args);
+    return func->type == 0 || Eval_same_subst(func->type[0], member->type[0], member->generics, args);
 }
 
 static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type args)
@@ -4134,11 +4176,11 @@ Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args)
         }
         if (args.data[i].name.len == 0 || arg.kind == MaybeKind_Nothing)
         {
-            return Type_erase(func->type.data[0], func->generics);
+            return Type_erase(func->type[0], func->generics);
         }
         Dynarr_push_Type(&known, arg.value);
     }
-    return Type_subst(func->type.data[0], func->generics, known);
+    return Type_subst(func->type[0], func->generics, known);
 }
 
 void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args)
@@ -4243,14 +4285,14 @@ int Eval_find_var(Eval* self, String name)
 
 static void Eval_var(Eval* self, Decl* decl)
 {
-    Maybe_Type type = Eval_resolve(self, decl->type.data[0]);
+    Maybe_Type type = Eval_resolve(self, decl->type[0]);
     if (type.kind == MaybeKind_Just)
     {
         Eval_type_ok(self, type.value, decl->line);
     }
-    if (decl->body.data != 0)
+    if (decl->body != 0)
     {
-        Eval_check(self, decl->line, decl->body.data->span, type, Eval_expr(self, decl->body.data));
+        Eval_check(self, decl->line, decl->body->span, type, Eval_expr(self, decl->body));
     }
     Eval_push_var(self, type, decl->name, decl->line);
 }
@@ -4311,8 +4353,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         case ExprKind_Binary:
         return Eval_binary(self, expr);
         case ExprKind_Postfix:
-        Eval_writable(self, expr->lhs.data, Eval_expr(self, expr->lhs.data));
-        return Eval_expr(self, expr->lhs.data);
+        Eval_writable(self, expr->lhs, Eval_expr(self, expr->lhs));
+        return Eval_expr(self, expr->lhs);
         case ExprKind_Cond:
         return Eval_cond(self, expr);
         case ExprKind_Assign:
@@ -4359,7 +4401,7 @@ int Eval_type_path(Eval* self, Expr* expr)
 static Maybe_Type Eval_cast(Eval* self, Expr* expr)
 {
     Maybe_Type type = Eval_resolve(self, expr->types.data[0]);
-    Eval_expr(self, expr->lhs.data);
+    Eval_expr(self, expr->lhs);
     if (type.kind == MaybeKind_Just)
     {
         Eval_type_ok(self, type.value, expr->line);
@@ -4377,9 +4419,9 @@ static Maybe_Type Eval_sizeof_expr(Eval* self, Expr* expr)
             Eval_type_ok(self, type.value, expr->line);
         }
     }
-    else if (!Eval_type_path(self, expr->lhs.data))
+    else if (!Eval_type_path(self, expr->lhs))
     {
-        Eval_expr(self, expr->lhs.data);
+        Eval_expr(self, expr->lhs);
     }
     return Maybe_just_Type(Type_named("unsigned long"));
 }
@@ -4391,7 +4433,7 @@ static int is_compare(String op)
 
 static Maybe_Type Eval_unary(Eval* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs.data));
+    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
     if (String_is(expr->text, "!"))
     {
         return Maybe_just_Type(Type_named("int"));
@@ -4402,7 +4444,7 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     }
     if (String_is(expr->text, "++") || String_is(expr->text, "--"))
     {
-        Eval_writable(self, expr->lhs.data, type);
+        Eval_writable(self, expr->lhs, type);
     }
     if (String_is(expr->text, "&"))
     {
@@ -4412,7 +4454,7 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     {
         if (type.value.is_ptr == 0)
         {
-            Eval_error(self, expr->line, expr->lhs.data->span, "not a pointer", type.value.name);
+            Eval_error(self, expr->line, expr->lhs->span, "not a pointer", type.value.name);
             return Maybe_nothing_Type();
         }
         type.value.is_ptr--;
@@ -4422,8 +4464,8 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_binary(Eval* self, Expr* expr)
 {
-    Maybe_Type lhs = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs.data));
-    Maybe_Type rhs = Eval_unalias_maybe(self, Eval_expr(self, expr->rhs.data));
+    Maybe_Type lhs = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
+    Maybe_Type rhs = Eval_unalias_maybe(self, Eval_expr(self, expr->rhs));
     int both = lhs.kind == MaybeKind_Just && rhs.kind == MaybeKind_Just;
     if (both && lhs.value.is_ptr > 0 && rhs.value.is_ptr > 0 && String_is(expr->text, "-"))
     {
@@ -4448,9 +4490,9 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_cond(Eval* self, Expr* expr)
 {
-    Eval_expr(self, expr->lhs.data);
-    Maybe_Type a = Eval_expr(self, expr->rhs.data);
-    Maybe_Type b = Eval_expr(self, expr->other.data);
+    Eval_expr(self, expr->lhs);
+    Maybe_Type a = Eval_expr(self, expr->rhs);
+    Maybe_Type b = Eval_expr(self, expr->other);
     Eval_check(self, expr->line, expr->span, a, b);
     if (a.kind == MaybeKind_Nothing)
     {
@@ -4470,10 +4512,10 @@ void Eval_writable(Eval* self, Expr* target, Maybe_Type type)
 
 static Maybe_Type Eval_assign(Eval* self, Expr* expr)
 {
-    Maybe_Type lhs = Eval_expr(self, expr->lhs.data);
-    Maybe_Type rhs = Eval_expr(self, expr->rhs.data);
+    Maybe_Type lhs = Eval_expr(self, expr->lhs);
+    Maybe_Type rhs = Eval_expr(self, expr->rhs);
     Maybe_Type open = Eval_unalias_maybe(self, lhs);
-    Eval_writable(self, expr->lhs.data, lhs);
+    Eval_writable(self, expr->lhs, lhs);
     if (!String_is(expr->text, "=") && open.kind == MaybeKind_Just && open.value.is_ptr > 0)
     {
         return lhs;
@@ -4495,7 +4537,7 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         int global = Eval_find(self, DeclKind_Var, last);
         if (global >= 0)
         {
-            return Maybe_just_Type(self->decls.data[global].type.data[0]);
+            return Maybe_just_Type(self->decls.data[global].type[0]);
         }
     }
     if (expr->path.len == 2 && Eval_is_enum_member(self, expr->path.data[0], last))
@@ -4522,9 +4564,9 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
 Type Eval_func_type(Decl* decl)
 {
     Type type = Type_named("func");
-    if (decl->type.data != 0)
+    if (decl->type != 0)
     {
-        Dynarr_push_Type(&type.args, decl->type.data[0]);
+        Dynarr_push_Type(&type.args, decl->type[0]);
     }
     else
     {
@@ -4574,7 +4616,7 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
     Type func = callee.value;
     if (func.args.len - 1 != expr->args.len)
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs.data->span);
+        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs->span);
     }
     for (int i = 0; i < expr->args.len; i++)
     {
@@ -4589,7 +4631,7 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
 
 static Maybe_Type Eval_call(Eval* self, Expr* expr)
 {
-    Expr* callee = expr->lhs.data;
+    Expr* callee = expr->lhs;
     if (callee->kind != ExprKind_Path || (callee->path.len == 1 && (Eval_find_var(self, callee->path.data[0]) >= 0 || Eval_find(self, DeclKind_Var, callee->path.data[0]) >= 0)))
     {
         return Eval_call_value(self, expr, Eval_unalias_maybe(self, Eval_expr(self, callee)));
@@ -4617,7 +4659,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
     Dynarr_Type args = Eval_type_args(self, callee, func, Eval_args(self, expr, func));
     Eval_infer_ok(self, callee, func, args);
     Eval_bounds_ok(self, callee, func, args);
-    if (func->type.data == 0)
+    if (func->type == 0)
     {
         return Maybe_just_Type(Type_named("void"));
     }
@@ -4691,7 +4733,7 @@ int Eval_anon_of(Eval* self, Decl* decl, String name)
 
 static Maybe_Type Eval_member(Eval* self, Expr* expr)
 {
-    Maybe_Type owner = Eval_expr(self, expr->lhs.data);
+    Maybe_Type owner = Eval_expr(self, expr->lhs);
     if (owner.kind == MaybeKind_Nothing)
     {
         return owner;
@@ -4709,11 +4751,11 @@ static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr)
     for (int i = 0; i < expr->fields.len; i++)
     {
         FieldInit init = expr->fields.data[i];
-        Maybe_Type got = Eval_expr(self, init.value.data);
+        Maybe_Type got = Eval_expr(self, init.value);
         if (type.kind == MaybeKind_Just)
         {
             Maybe_Type want = Eval_field_type(self, type.value, init.name, expr->line);
-            Eval_check(self, expr->line, init.value.data->span, want, got);
+            Eval_check(self, expr->line, init.value->span, want, got);
         }
     }
     return type;
@@ -4721,11 +4763,11 @@ static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_index(Eval* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs.data));
-    Maybe_Type at = Eval_expr(self, expr->rhs.data);
+    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
+    Maybe_Type at = Eval_expr(self, expr->rhs);
     if (at.kind == MaybeKind_Just && !Type_is_number(at.value))
     {
-        Eval_error(self, expr->line, expr->rhs.data->span, "index is not a number", at.value.name);
+        Eval_error(self, expr->line, expr->rhs->span, "index is not a number", at.value.name);
     }
     if (type.kind == MaybeKind_Nothing)
     {
@@ -4744,11 +4786,11 @@ static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type)
     int at = Eval_index_func(self, type);
     if (at < 0)
     {
-        Eval_error(self, expr->line, expr->lhs.data->span, "cannot index", type.name);
+        Eval_error(self, expr->line, expr->lhs->span, "cannot index", type.name);
         return Maybe_nothing_Type();
     }
     Decl* func = &self->decls.data[at];
-    Maybe_Type ret = Type_subst(func->type.data[0], func->generics, type.args);
+    Maybe_Type ret = Type_subst(func->type[0], func->generics, type.args);
     if (ret.kind == MaybeKind_Just)
     {
         ret.value.is_ptr--;
@@ -4762,7 +4804,7 @@ int Eval_index_func(Eval* self, Type type)
     Dynarr_push_String(&path, type.name);
     Dynarr_push_String(&path, String_from_cstr("at"));
     int at = Eval_find_func(self, path);
-    if (at < 0 || !String_is(self->decls.data[at].trait, "Index") || self->decls.data[at].type.data == 0)
+    if (at < 0 || !String_is(self->decls.data[at].trait, "Index") || self->decls.data[at].type == 0)
     {
         return -1;
     }
@@ -4789,11 +4831,11 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
 {
     if (stat->kind == StatKind_Expr)
     {
-        return Eval_expr(self, stat->expr.data);
+        return Eval_expr(self, stat->expr);
     }
     if (stat->kind == StatKind_Decl)
     {
-        Eval_var(self, stat->decl.data);
+        Eval_var(self, stat->decl);
     }
     else if (stat->kind == StatKind_For)
     {
@@ -4812,7 +4854,7 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if (stat->kind == StatKind_Case)
     {
-        Eval_expr(self, stat->expr.data);
+        Eval_expr(self, stat->expr);
     }
     else if (stat->kind == StatKind_If || stat->kind == StatKind_While || stat->kind == StatKind_Switch)
     {
@@ -4821,12 +4863,12 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
         {
             self->jump_out = 0;
         }
-        Eval_expr(self, stat->expr.data);
-        Eval_block(self, stat->body.data);
+        Eval_expr(self, stat->expr);
+        Eval_block(self, stat->body);
         self->jump_out = jump_out;
-        if (stat->other.data != 0)
+        if (stat->other != 0)
         {
-            Eval_stat(self, stat->other.data);
+            Eval_stat(self, stat->other);
         }
     }
     else if (stat->kind == StatKind_Return)
@@ -4839,19 +4881,19 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
 static void Eval_for_stat(Eval* self, Stat* stat)
 {
     int vars_len = self->vars.len;
-    if (stat->init.data != 0)
+    if (stat->init != 0)
     {
-        Eval_stat(self, stat->init.data);
+        Eval_stat(self, stat->init);
     }
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
-        Eval_expr(self, stat->expr.data);
+        Eval_expr(self, stat->expr);
     }
-    if (stat->step.data != 0)
+    if (stat->step != 0)
     {
-        Eval_expr(self, stat->step.data);
+        Eval_expr(self, stat->step);
     }
-    Eval_block(self, stat->body.data);
+    Eval_block(self, stat->body);
     self->vars.len = vars_len;
 }
 
@@ -4860,7 +4902,7 @@ static void Eval_defer(Eval* self, Stat* stat)
     int jump_out = self->jump_out;
     self->in_defer++;
     self->jump_out = 1;
-    Eval_stat(self, stat->other.data);
+    Eval_stat(self, stat->other);
     self->in_defer--;
     self->jump_out = jump_out;
 }
@@ -4874,14 +4916,14 @@ static void Eval_ret(Eval* self, Stat* stat)
     Maybe_Type want = Maybe_just_Type(Type_named("void"));
     Maybe_Type got = Maybe_just_Type(Type_named("void"));
     String span = (String){ 0 };
-    if (self->current->type.data != 0)
+    if (self->current->type != 0)
     {
-        want = Eval_resolve(self, self->current->type.data[0]);
+        want = Eval_resolve(self, self->current->type[0]);
     }
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
-        got = Eval_expr(self, stat->expr.data);
-        span = stat->expr.data->span;
+        got = Eval_expr(self, stat->expr);
+        span = stat->expr->span;
     }
     Eval_check(self, stat->line, span, want, got);
 }
@@ -4913,15 +4955,15 @@ void Eval_func(Eval* self, Decl* decl)
         Eval_push_var(self, type, decl->fields.data[i].name, decl->fields.data[i].line);
     }
     Eval_snapshot(self, decl->line);
-    if (decl->type.data != 0)
+    if (decl->type != 0)
     {
-        Maybe_Type ret = Eval_resolve(self, decl->type.data[0]);
+        Maybe_Type ret = Eval_resolve(self, decl->type[0]);
         if (ret.kind == MaybeKind_Just)
         {
             Eval_type_ok(self, ret.value, decl->line);
         }
     }
-    if (decl->body.data == 0)
+    if (decl->body == 0)
     {
         if (decl->path.len != 2 || Eval_find(self, DeclKind_Trait, decl->path.data[0]) < 0)
         {
@@ -4929,9 +4971,9 @@ void Eval_func(Eval* self, Decl* decl)
         }
         return;
     }
-    if (decl->body.data->kind == ExprKind_Block)
+    if (decl->body->kind == ExprKind_Block)
     {
-        Eval_block(self, decl->body.data);
+        Eval_block(self, decl->body);
     }
 }
 
@@ -6486,7 +6528,7 @@ void CReader_members(CReader* self, int open, int close)
 
 void CReader_global(CReader* self, int name, Type type)
 {
-    Decl decl = (Decl){ .kind = DeclKind_Var, .name = CReader_text(self, name), .type = Mem_Box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
+    Decl decl = (Decl){ .kind = DeclKind_Var, .name = CReader_text(self, name), .type = Mem_box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
     CReader_add(self, decl);
 }
 
@@ -6557,7 +6599,7 @@ void CReader_func(CReader* self, int start, int paren)
     Type ret = CReader_type(self, start, name);
     if (!String_is(ret.name, "void") || ret.is_ptr > 0)
     {
-        decl.type = Mem_Box_Type(ret);
+        decl.type = Mem_box_Type(ret);
     }
     CReader_params(self, paren + 1, close, &decl);
     CReader_add(self, decl);
@@ -6666,7 +6708,7 @@ Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name)
 
 void CReader_alias(CReader* self, int name, Type type)
 {
-    Decl decl = (Decl){ .kind = DeclKind_Alias, .name = CReader_text(self, name), .type = Mem_Box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
+    Decl decl = (Decl){ .kind = DeclKind_Alias, .name = CReader_text(self, name), .type = Mem_box_Type(type), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
     CReader_add(self, decl);
 }
 
@@ -6790,7 +6832,7 @@ void CReader_macros(CReader* self, Pre* pre)
         if (!macro.has_params && type.kind == MaybeKind_Just)
         {
             decl.kind = DeclKind_Var;
-            decl.type = Mem_Box_Type(type.value);
+            decl.type = Mem_box_Type(type.value);
         }
         CReader_add(self, decl);
     }
@@ -7119,16 +7161,16 @@ void Transpiler_func(Transpiler* self, Decl* decl, Dynarr_Type args)
         Maybe_Type type = Eval_resolve(eval, decl->fields.data[i].type);
         Eval_push_var(eval, type, decl->fields.data[i].name, decl->fields.data[i].line);
     }
-    if (decl->body.data->kind == ExprKind_Inline)
+    if (decl->body->kind == ExprKind_Inline)
     {
-        Transpiler_line_alone(self, decl->body.data->line);
+        Transpiler_line_alone(self, decl->body->line);
         Buf_add(self->out, "{");
-        Transpiler_raw(self, decl->body.data->text);
+        Transpiler_raw(self, decl->body->text);
         Buf_add(self->out, "}");
     }
     else
     {
-        Transpiler_block(self, decl->body.data);
+        Transpiler_block(self, decl->body);
     }
     Buf_add(self->out, "\n\n");
 }
@@ -7139,13 +7181,13 @@ static void Transpiler_signature(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    if (decl->type.data == 0)
+    if (decl->type == 0)
     {
         Buf_add(self->out, "void");
     }
     else
     {
-        Transpiler_type(self, decl->type.data[0]);
+        Transpiler_type(self, decl->type[0]);
     }
     Buf_add(self->out, " ");
     Transpiler_func_name(self->out, decl, self->eval.args);
@@ -7223,7 +7265,7 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
 {
     if (stat->kind == StatKind_Defer)
     {
-        Dynarr_push_Stat(&self->defers, stat->other.data[0]);
+        Dynarr_push_Stat(&self->defers, stat->other[0]);
         return;
     }
     Transpiler_line(self, stat->line);
@@ -7231,34 +7273,34 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
     switch (stat->kind)
     {
         case StatKind_Expr:
-        Transpiler_expr_stat(self, stat->expr.data);
+        Transpiler_expr_stat(self, stat->expr);
         break;
         case StatKind_Decl:
-        Transpiler_var(self, stat->decl.data);
+        Transpiler_var(self, stat->decl);
         break;
         case StatKind_If:
         Transpiler_if_stat(self, stat);
         break;
         case StatKind_While:
         Buf_add(self->out, "while (");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ")");
         Transpiler_newline(self);
-        Transpiler_loop_body(self, stat->body.data, 1);
+        Transpiler_loop_body(self, stat->body, 1);
         break;
         case StatKind_For:
         Transpiler_for_stat(self, stat);
         break;
         case StatKind_Switch:
         Buf_add(self->out, "switch (");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ")");
         Transpiler_newline(self);
-        Transpiler_loop_body(self, stat->body.data, 0);
+        Transpiler_loop_body(self, stat->body, 0);
         break;
         case StatKind_Case:
         Buf_add(self->out, "case ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ":");
         break;
         case StatKind_Default:
@@ -7282,33 +7324,33 @@ static void Transpiler_for_stat(Transpiler* self, Stat* stat)
 {
     int vars_len = self->eval.vars.len;
     Buf_add(self->out, "for (");
-    if (stat->init.data != 0 && stat->init.data->kind == StatKind_Decl)
+    if (stat->init != 0 && stat->init->kind == StatKind_Decl)
     {
-        Transpiler_var(self, stat->init.data->decl.data);
+        Transpiler_var(self, stat->init->decl);
     }
-    else if (stat->init.data != 0)
+    else if (stat->init != 0)
     {
-        Transpiler_value(self, stat->init.data->expr.data);
+        Transpiler_value(self, stat->init->expr);
         Buf_add(self->out, ";");
     }
     else
     {
         Buf_add(self->out, ";");
     }
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
         Buf_add(self->out, " ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
     }
     Buf_add(self->out, ";");
-    if (stat->step.data != 0)
+    if (stat->step != 0)
     {
         Buf_add(self->out, " ");
-        Transpiler_value(self, stat->step.data);
+        Transpiler_value(self, stat->step);
     }
     Buf_add(self->out, ")");
     Transpiler_newline(self);
-    Transpiler_loop_body(self, stat->body.data, 1);
+    Transpiler_loop_body(self, stat->body, 1);
     self->eval.vars.len = vars_len;
 }
 
@@ -7339,10 +7381,10 @@ static void Transpiler_ret(Transpiler* self, Stat* stat)
         return;
     }
     Buf_add(self->out, "return");
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
         Buf_add(self->out, " ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
     }
     Buf_add(self->out, ";");
 }
@@ -7420,11 +7462,11 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes)
 
 static void Transpiler_var(Transpiler* self, Decl* decl)
 {
-    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
-    if (decl->body.data != 0)
+    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    if (decl->body != 0)
     {
         Buf_add(self->out, " = ");
-        Transpiler_value(self, decl->body.data);
+        Transpiler_value(self, decl->body);
     }
     Buf_add(self->out, ";");
     Eval_var(&self->eval, decl);
@@ -7433,25 +7475,25 @@ static void Transpiler_var(Transpiler* self, Decl* decl)
 static void Transpiler_if_stat(Transpiler* self, Stat* stat)
 {
     Buf_add(self->out, "if (");
-    Transpiler_value(self, stat->expr.data);
+    Transpiler_value(self, stat->expr);
     Buf_add(self->out, ")");
     Transpiler_newline(self);
-    Transpiler_block(self, stat->body.data);
-    if (stat->other.data == 0)
+    Transpiler_block(self, stat->body);
+    if (stat->other == 0)
     {
         return;
     }
     Transpiler_newline(self);
     Buf_add(self->out, "else");
-    if (stat->other.data->kind == StatKind_If)
+    if (stat->other->kind == StatKind_If)
     {
         Buf_add(self->out, " ");
-        Transpiler_if_stat(self, stat->other.data);
+        Transpiler_if_stat(self, stat->other);
     }
     else
     {
         Transpiler_newline(self);
-        Transpiler_block(self, stat->other.data->expr.data);
+        Transpiler_block(self, stat->other->expr);
     }
 }
 
@@ -7491,17 +7533,17 @@ static void Transpiler_ret_defers(Transpiler* self, Stat* stat)
 {
     Buf_add(self->out, "{");
     self->indent++;
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
         Transpiler_newline(self);
-        Transpiler_declarator(self, self->eval.current->type.data[0], String_from_cstr("elc_ret"), (Dynarr_Expr){ 0 });
+        Transpiler_declarator(self, self->eval.current->type[0], String_from_cstr("elc_ret"), (Dynarr_Expr){ 0 });
         Buf_add(self->out, " = ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ";");
     }
     Transpiler_run_defers(self, 0);
     Transpiler_newline(self);
-    Buf_add(self->out, stat->expr.data != 0 ? "return elc_ret;" : "return;");
+    Buf_add(self->out, stat->expr != 0 ? "return elc_ret;" : "return;");
     self->indent--;
     Transpiler_newline(self);
     Buf_add(self->out, "}");
@@ -7527,13 +7569,13 @@ static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr)
     {
         Transpiler_type(self, expr->types.data[0]);
     }
-    else if (Eval_type_path(&self->eval, expr->lhs.data))
+    else if (Eval_type_path(&self->eval, expr->lhs))
     {
-        Transpiler_type(self, (Type){ .name = expr->lhs.data->path.data[0], });
+        Transpiler_type(self, (Type){ .name = expr->lhs->path.data[0], });
     }
     else
     {
-        Transpiler_expr(self, expr->lhs.data);
+        Transpiler_expr(self, expr->lhs);
     }
 }
 
@@ -7563,11 +7605,11 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Transpiler_cond(self, expr);
         break;
         case ExprKind_Assign:
-        Transpiler_expr(self, expr->lhs.data);
+        Transpiler_expr(self, expr->lhs);
         Buf_add(self->out, " ");
         Buf_add_str(self->out, expr->text);
         Buf_add(self->out, " ");
-        Transpiler_value(self, expr->rhs.data);
+        Transpiler_value(self, expr->rhs);
         break;
         case ExprKind_Postfix:
         Transpiler_postfix(self, expr);
@@ -7651,11 +7693,11 @@ static void Transpiler_close(Transpiler* self, int parens)
 static void Transpiler_cond(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
-    Transpiler_operand(self, expr->lhs.data, 0, 0);
+    Transpiler_operand(self, expr->lhs, 0, 0);
     Buf_add(self->out, " ? ");
-    Transpiler_operand(self, expr->rhs.data, 0, 0);
+    Transpiler_operand(self, expr->rhs, 0, 0);
     Buf_add(self->out, " : ");
-    Transpiler_operand(self, expr->other.data, 0, 0);
+    Transpiler_operand(self, expr->other, 0, 0);
     Transpiler_close(self, parens);
 }
 
@@ -7663,11 +7705,11 @@ static void Transpiler_binary(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
     int level = op_level(expr->text);
-    Transpiler_operand(self, expr->lhs.data, level, 0);
+    Transpiler_operand(self, expr->lhs, level, 0);
     Buf_add(self->out, " ");
     Buf_add_str(self->out, expr->text);
     Buf_add(self->out, " ");
-    Transpiler_operand(self, expr->rhs.data, level, 1);
+    Transpiler_operand(self, expr->rhs, level, 1);
     Transpiler_close(self, parens);
 }
 
@@ -7722,14 +7764,14 @@ static void Transpiler_unary(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
     Buf_add_str(self->out, expr->text);
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Transpiler_close(self, parens);
 }
 
 static void Transpiler_postfix(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Buf_add_str(self->out, expr->text);
     Transpiler_close(self, parens);
 }
@@ -7740,7 +7782,7 @@ static void Transpiler_cast(Transpiler* self, Expr* expr)
     Buf_add(self->out, "(");
     Transpiler_type(self, expr->types.data[0]);
     Buf_add(self->out, ")");
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Transpiler_close(self, parens);
 }
 
@@ -7748,7 +7790,7 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
 {
     Expr* call = self->call;
     self->call = expr;
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     self->call = call;
     Buf_add(self->out, "(");
     for (int i = 0; i < expr->args.len; i++)
@@ -7764,7 +7806,7 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
 
 static void Transpiler_index(Transpiler* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs.data));
+    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
     int at = -1;
     if (type.kind == MaybeKind_Just && type.value.is_ptr == 0)
     {
@@ -7772,9 +7814,9 @@ static void Transpiler_index(Transpiler* self, Expr* expr)
     }
     if (at < 0)
     {
-        Transpiler_expr(self, expr->lhs.data);
+        Transpiler_expr(self, expr->lhs);
         Buf_add(self->out, "[");
-        Transpiler_value(self, expr->rhs.data);
+        Transpiler_value(self, expr->rhs);
         Buf_add(self->out, "]");
         return;
     }
@@ -7791,9 +7833,9 @@ static void Transpiler_index(Transpiler* self, Expr* expr)
     Buf_add(self->out, "(*");
     Transpiler_func_name(self->out, decl, args);
     Buf_add(self->out, "(");
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Buf_add(self->out, ", ");
-    Transpiler_value(self, expr->rhs.data);
+    Transpiler_value(self, expr->rhs);
     Buf_add(self->out, "))");
 }
 
@@ -7836,7 +7878,7 @@ static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl)
 {
     Dynarr_Type args = (Dynarr_Type){ 0 };
     Dynarr_Type types = expr->types;
-    if (types.len == 0 && decl->generics.len > 0 && self->call != 0 && self->call->lhs.data == expr)
+    if (types.len == 0 && decl->generics.len > 0 && self->call != 0 && self->call->lhs == expr)
     {
         types = Eval_type_args(&self->eval, expr, decl, Transpiler_arg_types(self, self->call));
     }
@@ -7854,8 +7896,8 @@ static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl)
 
 void Transpiler_member(Transpiler* self, Expr* expr)
 {
-    Maybe_Type owner = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs.data));
-    Transpiler_expr(self, expr->lhs.data);
+    Maybe_Type owner = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Transpiler_expr(self, expr->lhs);
     if (owner.kind == MaybeKind_Just && owner.value.is_ptr > 0)
     {
         Buf_add(self->out, "->");
@@ -7903,7 +7945,7 @@ void Transpiler_struct_lit(Transpiler* self, Expr* expr)
         Transpiler_anon(self, Maybe_just_Type(type), expr->fields.data[i].name);
         Buf_add_str(self->out, expr->fields.data[i].name);
         Buf_add(self->out, " = ");
-        Transpiler_value(self, expr->fields.data[i].value.data);
+        Transpiler_value(self, expr->fields.data[i].value);
         Buf_add(self->out, ", ");
     }
     Buf_add(self->out, "}");
@@ -7960,18 +8002,18 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
-    if (decl->body.data != 0)
+    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    if (decl->body != 0)
     {
         Buf_add(self->out, " = ");
-        Transpiler_value(self, decl->body.data);
+        Transpiler_value(self, decl->body);
     }
     Buf_add(self->out, ";\n");
     if (!decl->is_static)
     {
         self->out = &self->protos;
         Buf_add(self->out, "extern ");
-        Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
+        Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
         Buf_add(self->out, ";\n");
     }
 }
@@ -8091,10 +8133,12 @@ static Maybe_double Maybe_just_double(double value)
 
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Decl) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Decl) * self->cap, sizeof(Decl) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8102,10 +8146,12 @@ static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Diag) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Diag) * self->cap, sizeof(Diag) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8113,10 +8159,12 @@ static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 
 static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8124,28 +8172,32 @@ static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(String) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Expr Mem_Box_Expr(Expr value)
+static Expr* Mem_box_Expr(Expr value)
 {
-    Ptr_Expr ptr = Mem_Alloc_Expr(1);
-    ptr.data[0] = value;
-    return ptr;
+    Expr* at = Mem_alloc_Expr(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Expr) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Expr) * self->cap, sizeof(Expr) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8153,53 +8205,59 @@ static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
 
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(FieldInit) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(FieldInit) * self->cap, sizeof(FieldInit) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Stat Mem_Box_Stat(Stat value)
+static Stat* Mem_box_Stat(Stat value)
 {
-    Ptr_Stat ptr = Mem_Alloc_Stat(1);
-    ptr.data[0] = value;
-    return ptr;
+    Stat* at = Mem_alloc_Stat(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Stat) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Stat) * self->cap, sizeof(Stat) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Type Mem_Box_Type(Type value)
+static Type* Mem_box_Type(Type value)
 {
-    Ptr_Type ptr = Mem_Alloc_Type(1);
-    ptr.data[0] = value;
-    return ptr;
+    Type* at = Mem_alloc_Type(1);
+    at[0] = value;
+    return at;
 }
 
-static Ptr_Decl Mem_Box_Decl(Decl value)
+static Decl* Mem_box_Decl(Decl value)
 {
-    Ptr_Decl ptr = Mem_Alloc_Decl(1);
-    ptr.data[0] = value;
-    return ptr;
+    Decl* at = Mem_alloc_Decl(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Attr) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Attr) * self->cap, sizeof(Attr) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8207,10 +8265,12 @@ static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value)
 
 static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Field) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Field) * self->cap, sizeof(Field) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8218,10 +8278,12 @@ static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 
 static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Bound) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Bound) * self->cap, sizeof(Bound) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8274,10 +8336,12 @@ static void HashMap_set_String_Dynarr_int(HashMap_String_Dynarr_int* self, Strin
 
 static void Dynarr_push_int(Dynarr_int* self, int value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(int) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, sizeof(int) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8311,10 +8375,12 @@ static int Slice_has_String(Slice_String self, String value)
 
 static void Dynarr_push_Var(Dynarr_Var* self, Var value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Var) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Var) * self->cap, sizeof(Var) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8322,10 +8388,12 @@ static void Dynarr_push_Var(Dynarr_Var* self, Var value)
 
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Maybe_Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Maybe_Type) * self->cap, sizeof(Maybe_Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8333,10 +8401,12 @@ static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 
 static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(char*) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8344,10 +8414,12 @@ static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 
 static void Dynarr_push_Use(Dynarr_Use* self, Use value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Use) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Use) * self->cap, sizeof(Use) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8384,10 +8456,12 @@ static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key,
 
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(PTok) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(PTok) * self->cap, sizeof(PTok) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8395,10 +8469,12 @@ static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
 
 static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(CFile) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CFile) * self->cap, sizeof(CFile) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8406,10 +8482,12 @@ static void Dynarr_push_CFile(Dynarr_CFile* self, CFile value)
 
 static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Cond) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Cond) * self->cap, sizeof(Cond) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8417,10 +8495,12 @@ static void Dynarr_push_Cond(Dynarr_Cond* self, Cond value)
 
 static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(CToken) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CToken) * self->cap, sizeof(CToken) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8438,10 +8518,12 @@ static Maybe_int HashMap_get_String_int(HashMap_String_int* self, String key)
 
 static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Macro) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Macro) * self->cap, sizeof(Macro) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8468,10 +8550,12 @@ static void HashMap_set_String_int(HashMap_String_int* self, String key, int val
 
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Dynarr_PTok) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Dynarr_PTok) * self->cap, sizeof(Dynarr_PTok) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8479,43 +8563,49 @@ static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Inst) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Inst) * self->cap, sizeof(Inst) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Expr Mem_Alloc_Expr(int count)
+static Expr* Mem_alloc_Expr(int count)
 {
-    return (Ptr_Expr){ .data = (malloc(sizeof(Expr) * count)), };
+    return malloc(sizeof(Expr) * count);
 }
 
-static Ptr_Stat Mem_Alloc_Stat(int count)
+static Stat* Mem_alloc_Stat(int count)
 {
-    return (Ptr_Stat){ .data = (malloc(sizeof(Stat) * count)), };
+    return malloc(sizeof(Stat) * count);
 }
 
-static Ptr_Type Mem_Alloc_Type(int count)
+static Type* Mem_alloc_Type(int count)
 {
-    return (Ptr_Type){ .data = (malloc(sizeof(Type) * count)), };
+    return malloc(sizeof(Type) * count);
 }
 
-static Ptr_Decl Mem_Alloc_Decl(int count)
+static Decl* Mem_alloc_Decl(int count)
 {
-    return (Ptr_Decl){ .data = (malloc(sizeof(Decl) * count)), };
+    return malloc(sizeof(Decl) * count);
 }
 
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)
 {
     int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
     if (size == 0)
     {
         size = 16;
     }
     Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
     for (int i = 0; i < size; i++)
     {
         Dynarr_push_int(&self->heads, -1);
@@ -8530,10 +8620,12 @@ static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)
 
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Dynarr_int) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Dynarr_int) * self->cap, sizeof(Dynarr_int) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8585,11 +8677,15 @@ static Maybe_CReader Maybe_just_CReader(CReader value)
 static void HashMap_grow_String_CReader(HashMap_String_CReader* self)
 {
     int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
     if (size == 0)
     {
         size = 16;
     }
     Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
     for (int i = 0; i < size; i++)
     {
         Dynarr_push_int(&self->heads, -1);
@@ -8604,10 +8700,12 @@ static void HashMap_grow_String_CReader(HashMap_String_CReader* self)
 
 static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(CReader) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CReader) * self->cap, sizeof(CReader) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -8642,11 +8740,15 @@ static Maybe_int Maybe_just_int(int value)
 static void HashMap_grow_String_int(HashMap_String_int* self)
 {
     int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
     if (size == 0)
     {
         size = 16;
     }
     Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
     for (int i = 0; i < size; i++)
     {
         Dynarr_push_int(&self->heads, -1);
@@ -8661,9 +8763,9 @@ static void HashMap_grow_String_int(HashMap_String_int* self)
 
 static void Dynarr_free_int(Dynarr_int* self)
 {
-    free(self->data);
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
     self->data = 0;
     self->len = 0;
-    self->capacity = 0;
+    self->cap = 0;
 }
 

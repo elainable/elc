@@ -235,14 +235,14 @@ static func Eval::missing(Eval* self, Decl* decl, int trait, int index)
 
 static func Eval::is_member(Decl* decl, String trait) -> int
 {
-    return decl.kind == DeclKind::Func && decl.body.data == 0 && decl.path.len == 2
+    return decl.kind == DeclKind::Func && decl.body == 0 && decl.path.len == 2
         && String::eq(decl.path.data[0], trait);
 }
 
 // func is member with Self = args.data[0]; types using the func's own generics are not checked
 static func Eval::same_func(Decl* func, Decl* member, Dynarr<Type> args) -> int
 {
-    if (func.fields.len != member.fields.len || (func.type.data == 0) != (member.type.data == 0))
+    if (func.fields.len != member.fields.len || (func.type == 0) != (member.type == 0))
     {
         return 0;
     }
@@ -255,7 +255,7 @@ static func Eval::same_func(Decl* func, Decl* member, Dynarr<Type> args) -> int
         }
     }
 
-    return func.type.data == 0 || Eval::same_subst(func.type.data[0], member.type.data[0], member.generics, args);
+    return func.type == 0 || Eval::same_subst(func.type[0], member.type[0], member.generics, args);
 }
 
 static func Eval::same_subst(Type got, Type want, Dynarr<String> names, Dynarr<Type> args) -> int

@@ -65,12 +65,12 @@ static func Transpiler::global(Transpiler* self, Decl* decl)
         Buf::add(self.out, "static ");
     }
 
-    Transpiler::declarator(self, decl.type.data[0], decl.name, decl.sizes);
+    Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
 
-    if (decl.body.data != 0)
+    if (decl.body != 0)
     {
         Buf::add(self.out, " = ");
-        Transpiler::value(self, decl.body.data);
+        Transpiler::value(self, decl.body);
     }
 
     Buf::add(self.out, ";\n");
@@ -79,7 +79,7 @@ static func Transpiler::global(Transpiler* self, Decl* decl)
     {
         self.out = &self.protos;
         Buf::add(self.out, "extern ");
-        Transpiler::declarator(self, decl.type.data[0], decl.name, decl.sizes);
+        Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
         Buf::add(self.out, ";\n");
     }
 }

@@ -48,20 +48,20 @@ static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static void Dynarr_push_Type(Dynarr_Type* self, Type value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
-static Ptr_Expr Mem_Box_Expr(Expr value);
+static Expr* Mem_box_Expr(Expr value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value);
-static Ptr_Stat Mem_Box_Stat(Stat value);
+static Stat* Mem_box_Stat(Stat value);
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
-static Ptr_Type Mem_Box_Type(Type value);
-static Ptr_Decl Mem_Box_Decl(Decl value);
+static Type* Mem_box_Type(Type value);
+static Decl* Mem_box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value);
-static Ptr_Expr Mem_Alloc_Expr(int count);
-static Ptr_Stat Mem_Alloc_Stat(int count);
-static Ptr_Type Mem_Alloc_Type(int count);
-static Ptr_Decl Mem_Alloc_Decl(int count);
+static Expr* Mem_alloc_Expr(int count);
+static Stat* Mem_alloc_Stat(int count);
+static Type* Mem_alloc_Type(int count);
+static Decl* Mem_alloc_Decl(int count);
 
 Parser Parser_new(char* src)
 {
@@ -465,9 +465,9 @@ static Expr Parser_ternary(Parser* self)
         return cond;
     }
     int line = Parser_advance(self).line;
-    Expr expr = (Expr){ .kind = ExprKind_Cond, .line = line, .lhs = Mem_Box_Expr(cond), .rhs = Mem_Box_Expr(Parser_expr(self)), };
+    Expr expr = (Expr){ .kind = ExprKind_Cond, .line = line, .lhs = Mem_box_Expr(cond), .rhs = Mem_box_Expr(Parser_expr(self)), };
     Parser_expect(self, ":");
-    expr.other = Mem_Box_Expr(Parser_ternary(self));
+    expr.other = Mem_box_Expr(Parser_ternary(self));
     expr.span = Parser_span(self, cond.span.data);
     return expr;
 }
@@ -485,7 +485,7 @@ Expr Parser_expr(Parser* self)
         return lhs;
     }
     Token op = Parser_advance(self);
-    Expr expr = (Expr){ .kind = ExprKind_Assign, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(Parser_expr(self)), };
+    Expr expr = (Expr){ .kind = ExprKind_Assign, .line = op.line, .text = op.text, .lhs = Mem_box_Expr(lhs), .rhs = Mem_box_Expr(Parser_expr(self)), };
     expr.span = Parser_span(self, lhs.span.data);
     return expr;
 }
@@ -526,8 +526,8 @@ static Expr Parser_binary(Parser* self, int min)
             Parser_advance(self);
         }
         Expr rhs = Parser_binary(self, precedence(op.text) + 1);
-        lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(rhs), };
-        lhs.span = Parser_span(self, lhs.lhs.data->span.data);
+        lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_box_Expr(lhs), .rhs = Mem_box_Expr(rhs), };
+        lhs.span = Parser_span(self, lhs.lhs->span.data);
     }
     return lhs;
 }
@@ -623,7 +623,7 @@ static Expr Parser_cast(Parser* self)
     Parser_expect(self, "(");
     Dynarr_push_Type(&expr.types, Parser_type(self));
     Parser_expect(self, ")");
-    expr.lhs = Mem_Box_Expr(Parser_unary(self));
+    expr.lhs = Mem_box_Expr(Parser_unary(self));
     expr.span = Parser_span(self, start);
     return expr;
 }
@@ -639,7 +639,7 @@ static Expr Parser_unary(Parser* self)
         return Parser_postfix(self);
     }
     Token op = Parser_advance(self);
-    Expr expr = (Expr){ .kind = ExprKind_Unary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(Parser_unary(self)), };
+    Expr expr = (Expr){ .kind = ExprKind_Unary, .line = op.line, .text = op.text, .lhs = Mem_box_Expr(Parser_unary(self)), };
     expr.span = Parser_span(self, op.text.data);
     return expr;
 }
@@ -651,7 +651,7 @@ static Expr Parser_postfix(Parser* self)
     expr.span = Parser_span(self, start);
     for (;;)
     {
-        Expr next = (Expr){ .line = self->token.line, .lhs = Mem_Box_Expr(expr), };
+        Expr next = (Expr){ .line = self->token.line, .lhs = Mem_box_Expr(expr), };
         if (Parser_eat(self, "("))
         {
             next.kind = ExprKind_Call;
@@ -664,7 +664,7 @@ static Expr Parser_postfix(Parser* self)
         else if (Parser_eat(self, "["))
         {
             next.kind = ExprKind_Index;
-            next.rhs = Mem_Box_Expr(Parser_expr(self));
+            next.rhs = Mem_box_Expr(Parser_expr(self));
             Parser_expect(self, "]");
         }
         else if (Parser_eat(self, "."))
@@ -712,7 +712,7 @@ static Expr Parser_primary(Parser* self)
         else
         {
             Parser_expect(self, "(");
-            expr.lhs = Mem_Box_Expr(Parser_expr(self));
+            expr.lhs = Mem_box_Expr(Parser_expr(self));
             Parser_expect(self, ")");
         }
         expr.span = Parser_span(self, token.text.data);
@@ -823,7 +823,7 @@ static Expr Parser_struct_lit(Parser* self)
         Parser_expect(self, ".");
         FieldInit field = (FieldInit){ .name = Parser_ident(self), };
         Parser_expect(self, "=");
-        field.value = Mem_Box_Expr(Parser_expr(self));
+        field.value = Mem_box_Expr(Parser_expr(self));
         Dynarr_push_FieldInit(&expr.fields, field);
         Parser_eat(self, ",");
     }
@@ -850,7 +850,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "case"))
     {
         stat.kind = StatKind_Case;
-        stat.expr = Mem_Box_Expr(Parser_expr(self));
+        stat.expr = Mem_box_Expr(Parser_expr(self));
         Parser_expect(self, ":");
         return stat;
     }
@@ -863,7 +863,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "defer"))
     {
         stat.kind = StatKind_Defer;
-        stat.other = Mem_Box_Stat(Parser_stat(self));
+        stat.other = Mem_box_Stat(Parser_stat(self));
         return stat;
     }
     if (Parser_eat(self, "while"))
@@ -874,7 +874,7 @@ Stat Parser_stat(Parser* self)
     }
     if (Parser_is(self, "{"))
     {
-        stat.expr = Mem_Box_Expr(Parser_block(self));
+        stat.expr = Mem_box_Expr(Parser_block(self));
         return stat;
     }
     if (Parser_eat(self, "return"))
@@ -882,7 +882,7 @@ Stat Parser_stat(Parser* self)
         stat.kind = StatKind_Return;
         if (!Parser_is(self, ";") && !Parser_is(self, "}"))
         {
-            stat.expr = Mem_Box_Expr(Parser_expr(self));
+            stat.expr = Mem_box_Expr(Parser_expr(self));
         }
     }
     else if (Parser_eat(self, "break"))
@@ -899,8 +899,8 @@ Stat Parser_stat(Parser* self)
     }
     else
     {
-        stat.expr = Mem_Box_Expr(Parser_expr(self));
-        if (stat.expr.data->kind == ExprKind_Inline)
+        stat.expr = Mem_box_Expr(Parser_expr(self));
+        if (stat.expr->kind == ExprKind_Inline)
         {
             return stat;
         }
@@ -937,9 +937,9 @@ Expr Parser_block(Parser* self)
 static void Parser_cond(Parser* self, Stat* stat)
 {
     Parser_expect(self, "(");
-    stat->expr = Mem_Box_Expr(Parser_expr(self));
+    stat->expr = Mem_box_Expr(Parser_expr(self));
     Parser_expect(self, ")");
-    stat->body = Mem_Box_Expr(Parser_block(self));
+    stat->body = Mem_box_Expr(Parser_block(self));
 }
 
 static Stat Parser_if_stat(Parser* self, Stat stat)
@@ -952,13 +952,13 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
     }
     if (Parser_is(self, "if"))
     {
-        stat.other = Mem_Box_Stat(Parser_stat(self));
+        stat.other = Mem_box_Stat(Parser_stat(self));
     }
     else
     {
         Stat other = (Stat){ .kind = StatKind_Expr, .line = self->token.line, };
-        other.expr = Mem_Box_Expr(Parser_block(self));
-        stat.other = Mem_Box_Stat(other);
+        other.expr = Mem_box_Expr(Parser_block(self));
+        stat.other = Mem_box_Stat(other);
     }
     return stat;
 }
@@ -976,22 +976,22 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
         }
         else
         {
-            init.expr = Mem_Box_Expr(Parser_expr(self));
+            init.expr = Mem_box_Expr(Parser_expr(self));
         }
-        stat.init = Mem_Box_Stat(init);
+        stat.init = Mem_box_Stat(init);
     }
     Parser_expect(self, ";");
     if (!Parser_is(self, ";"))
     {
-        stat.expr = Mem_Box_Expr(Parser_expr(self));
+        stat.expr = Mem_box_Expr(Parser_expr(self));
     }
     Parser_expect(self, ";");
     if (!Parser_is(self, ")"))
     {
-        stat.step = Mem_Box_Expr(Parser_expr(self));
+        stat.step = Mem_box_Expr(Parser_expr(self));
     }
     Parser_expect(self, ")");
-    stat.body = Mem_Box_Expr(Parser_block(self));
+    stat.body = Mem_box_Expr(Parser_block(self));
     return stat;
 }
 
@@ -1025,22 +1025,22 @@ static int Parser_is_var(Parser self)
 static Stat Parser_var(Parser* self, Stat stat)
 {
     Type type = Parser_type(self);
-    Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_Box_Type(type), };
+    Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_box_Type(type), };
     var.name = Parser_ident(self);
-    Parser_sizes(self, &var.sizes, var.type.data);
+    Parser_sizes(self, &var.sizes, var.type);
     if (Parser_eat(self, "="))
     {
         if (var.sizes.len > 0 && Parser_is(self, "{"))
         {
-            var.body = Mem_Box_Expr(Parser_array_lit(self));
+            var.body = Mem_box_Expr(Parser_array_lit(self));
         }
         else
         {
-            var.body = Mem_Box_Expr(Parser_expr(self));
+            var.body = Mem_box_Expr(Parser_expr(self));
         }
     }
     stat.kind = StatKind_Decl;
-    stat.decl = Mem_Box_Decl(var);
+    stat.decl = Mem_box_Decl(var);
     return stat;
 }
 
@@ -1125,7 +1125,7 @@ Decl Parser_decl(Parser* self)
     if (Parser_is_var(*self))
     {
         Stat stat = Parser_var(self, (Stat){ .line = decl.line, });
-        Decl var = stat.decl.data[0];
+        Decl var = stat.decl[0];
         var.is_static = decl.is_static;
         Parser_expect(self, ";");
         return var;
@@ -1214,7 +1214,7 @@ static Field Parser_inner(Parser* self, Decl* owner)
 static Decl Parser_typedef_decl(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Alias;
-    decl.type = Mem_Box_Type(Parser_type(self));
+    decl.type = Mem_box_Type(Parser_type(self));
     decl.name = Parser_ident(self);
     Parser_names(self, &decl.generics);
     Parser_expect(self, ";");
@@ -1414,7 +1414,7 @@ static Decl Parser_func(Parser* self, Decl decl)
     }
     if (Parser_eat(self, "->"))
     {
-        decl.type = Mem_Box_Type(Parser_type(self));
+        decl.type = Mem_box_Type(Parser_type(self));
     }
     if (Parser_eat(self, ";"))
     {
@@ -1422,11 +1422,11 @@ static Decl Parser_func(Parser* self, Decl decl)
     }
     if (Parser_eat(self, "inline"))
     {
-        decl.body = Mem_Box_Expr(Parser_inline_c(self));
+        decl.body = Mem_box_Expr(Parser_inline_c(self));
     }
     else
     {
-        decl.body = Mem_Box_Expr(Parser_block(self));
+        decl.body = Mem_box_Expr(Parser_block(self));
     }
     return decl;
 }
@@ -1460,10 +1460,12 @@ static Decl Parser_impl_func(Parser* self, Decl decl)
 
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Decl) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Decl) * self->cap, sizeof(Decl) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1471,10 +1473,12 @@ static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value)
 
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Diag) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Diag) * self->cap, sizeof(Diag) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1482,10 +1486,12 @@ static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 
 static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1493,28 +1499,32 @@ static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(String) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Expr Mem_Box_Expr(Expr value)
+static Expr* Mem_box_Expr(Expr value)
 {
-    Ptr_Expr ptr = Mem_Alloc_Expr(1);
-    ptr.data[0] = value;
-    return ptr;
+    Expr* at = Mem_alloc_Expr(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Expr) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Expr) * self->cap, sizeof(Expr) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1522,53 +1532,59 @@ static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
 
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(FieldInit) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(FieldInit) * self->cap, sizeof(FieldInit) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Stat Mem_Box_Stat(Stat value)
+static Stat* Mem_box_Stat(Stat value)
 {
-    Ptr_Stat ptr = Mem_Alloc_Stat(1);
-    ptr.data[0] = value;
-    return ptr;
+    Stat* at = Mem_alloc_Stat(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Stat) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Stat) * self->cap, sizeof(Stat) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Type Mem_Box_Type(Type value)
+static Type* Mem_box_Type(Type value)
 {
-    Ptr_Type ptr = Mem_Alloc_Type(1);
-    ptr.data[0] = value;
-    return ptr;
+    Type* at = Mem_alloc_Type(1);
+    at[0] = value;
+    return at;
 }
 
-static Ptr_Decl Mem_Box_Decl(Decl value)
+static Decl* Mem_box_Decl(Decl value)
 {
-    Ptr_Decl ptr = Mem_Alloc_Decl(1);
-    ptr.data[0] = value;
-    return ptr;
+    Decl* at = Mem_alloc_Decl(1);
+    at[0] = value;
+    return at;
 }
 
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Attr) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Attr) * self->cap, sizeof(Attr) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1576,10 +1592,12 @@ static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value)
 
 static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Field) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Field) * self->cap, sizeof(Field) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1587,32 +1605,34 @@ static void Dynarr_push_Field(Dynarr_Field* self, Field value)
 
 static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Bound) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Bound) * self->cap, sizeof(Bound) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
 }
 
-static Ptr_Expr Mem_Alloc_Expr(int count)
+static Expr* Mem_alloc_Expr(int count)
 {
-    return (Ptr_Expr){ .data = (malloc(sizeof(Expr) * count)), };
+    return malloc(sizeof(Expr) * count);
 }
 
-static Ptr_Stat Mem_Alloc_Stat(int count)
+static Stat* Mem_alloc_Stat(int count)
 {
-    return (Ptr_Stat){ .data = (malloc(sizeof(Stat) * count)), };
+    return malloc(sizeof(Stat) * count);
 }
 
-static Ptr_Type Mem_Alloc_Type(int count)
+static Type* Mem_alloc_Type(int count)
 {
-    return (Ptr_Type){ .data = (malloc(sizeof(Type) * count)), };
+    return malloc(sizeof(Type) * count);
 }
 
-static Ptr_Decl Mem_Alloc_Decl(int count)
+static Decl* Mem_alloc_Decl(int count)
 {
-    return (Ptr_Decl){ .data = (malloc(sizeof(Decl) * count)), };
+    return malloc(sizeof(Decl) * count);
 }
 

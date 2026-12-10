@@ -1,16 +1,17 @@
 #header "elcl_dynarr.h"
 #include <stdlib.h>
 #include <string.h>
-#include elcl::{Index, Slice, Maybe}
+#include elcl::{Index, Slice, Maybe, Mem}
 #include "./elcl_dynarr_edit.elc"
 
-// a list that grows: data[0] to data[len - 1], with room for capacity.
-// Dynarr<T> {} is an empty one
+// a list that grows: data[0] to data[len - 1], with room for cap; its memory is from alloc.
+// Dynarr<T> {} is an empty one on malloc
 struct Dynarr<T>
 {
     T*      data;
     int     len;
-    int     capacity;
+    int     cap;
+    Alloc   alloc;
 }
 
 func Dynarr::new<T>() -> Dynarr<T>
@@ -21,10 +22,12 @@ func Dynarr::new<T>() -> Dynarr<T>
 // add value at the end; when it is full, the room doubles
 func Dynarr::push<T>(Dynarr<T>* self, T value)
 inline {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(T) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(T) * self->cap, sizeof(T) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -41,10 +44,22 @@ func Dynarr::slice<T>(Dynarr<T>* self) -> Slice<T>
     return Slice::of::<T>(self.data, self.len);
 }
 
+// a copy with its own memory from the same alloc
+func Dynarr::clone<T>(Dynarr<T>* self) -> Dynarr<T>
+{
+    Dynarr<T> copy = Dynarr<T> {
+        .alloc = self.alloc,
+    };
+
+    Dynarr::extend(&copy, Dynarr::slice(self));
+
+    return copy;
+}
+
 func Dynarr::free<T>(Dynarr<T>* self)
 inline {
-    free(self->data);
+    Alloc_resize(self->alloc, self->data, sizeof(T) * self->cap, 0);
     self->data = 0;
     self->len = 0;
-    self->capacity = 0;
+    self->cap = 0;
 }

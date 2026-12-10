@@ -1,12 +1,12 @@
 #module "./elcl_dynarr.elc"
 
-// room for at least capacity values, so pushing up to it does not move data
-func Dynarr::reserve<T>(Dynarr<T>* self, int capacity)
+// room for at least cap values, so pushing up to it does not move data
+func Dynarr::reserve<T>(Dynarr<T>* self, int cap)
 inline {
-    if (capacity > self->capacity)
+    if (cap > self->cap)
     {
-        self->capacity = capacity;
-        self->data = realloc(self->data, sizeof(T) * capacity);
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(T) * self->cap, sizeof(T) * cap);
+        self->cap = cap;
     }
 }
 

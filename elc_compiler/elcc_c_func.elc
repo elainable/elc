@@ -17,7 +17,7 @@ func CReader::func(CReader* self, int start, int paren)
 
     if (!String::is(ret.name, "void") || ret.is_ptr > 0)
     {
-        decl.type = Mem::Box(ret);
+        decl.type = Mem::box(ret);
     }
 
     CReader::params(self, paren + 1, close, &decl);

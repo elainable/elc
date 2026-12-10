@@ -125,10 +125,6 @@ typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
-#ifndef ELC_TYPEDEF_Ptr_Type
-#define ELC_TYPEDEF_Ptr_Type
-typedef struct Ptr_Type Ptr_Type;
-#endif
 #ifndef ELC_TYPEDEF_Dynarr_Field
 #define ELC_TYPEDEF_Dynarr_Field
 typedef struct Dynarr_Field Dynarr_Field;
@@ -150,7 +146,8 @@ struct Dynarr_Decl
 {
     Decl* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -160,7 +157,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -170,7 +168,8 @@ struct Dynarr_Dynarr_int
 {
     Dynarr_int* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -180,7 +179,8 @@ struct Dynarr_int
 {
     int* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -192,6 +192,7 @@ struct HashMap_String_Dynarr_int
     Dynarr_Dynarr_int values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -201,7 +202,8 @@ struct Dynarr_Diag
 {
     Diag* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -211,7 +213,8 @@ struct Dynarr_charp
 {
     char** data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -221,7 +224,8 @@ struct Dynarr_Use
 {
     Use* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -246,7 +250,8 @@ struct Dynarr_CToken
 {
     CToken* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -269,7 +274,8 @@ struct Dynarr_CReader
 {
     CReader* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -281,6 +287,7 @@ struct HashMap_String_CReader
     Dynarr_CReader values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -299,7 +306,8 @@ struct Dynarr_Macro
 {
     Macro* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -311,6 +319,7 @@ struct HashMap_String_int
     Dynarr_int values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -320,7 +329,8 @@ struct Dynarr_CFile
 {
     CFile* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -348,7 +358,8 @@ struct Dynarr_PTok
 {
     PTok* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -367,7 +378,8 @@ struct Dynarr_Cond
 {
     Cond* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -398,7 +410,8 @@ struct Dynarr_Dynarr_PTok
 {
     Dynarr_PTok* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -411,21 +424,14 @@ struct Maybe_Type
 };
 #endif
 
-#ifndef ELC_STRUCT_Ptr_Type
-#define ELC_STRUCT_Ptr_Type
-struct Ptr_Type
-{
-    Type* data;
-};
-#endif
-
 #ifndef ELC_STRUCT_Dynarr_Field
 #define ELC_STRUCT_Dynarr_Field
 struct Dynarr_Field
 {
     Field* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -435,7 +441,8 @@ struct Dynarr_Type
 {
     Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 

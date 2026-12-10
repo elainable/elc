@@ -1,0 +1,83 @@
+#include <stdio.h>
+#include elcl::{Mem, Arena, Pool, Dynarr, HashMap, Buf, List, String}
+
+struct Point
+{
+    int x;
+    int y;
+}
+
+func main() -> int
+{
+    Arena arena = Arena {};
+
+    defer Arena::free(&arena);
+
+    Dynarr<int> d = Dynarr<int> { .alloc = Arena::as_alloc(&arena) };
+
+    for (int i = 0; i < 100; i++)
+    {
+        Dynarr::push(&d, i);
+    }
+
+    Dynarr<int> copy = Dynarr::clone(&d);
+
+    copy.data[0] = 7;
+    printf("dynarr %d %d %d\n", d.len, d.data[99], d.data[0] + copy.data[0]);
+
+    HashMap<String, int> ages = HashMap<String, int> { .alloc = Arena::as_alloc(&arena) };
+
+    for (int i = 0; i < 50; i++)
+    {
+        Buf name = Buf { .alloc = Arena::as_alloc(&arena) };
+
+        Buf::addf(&name, "n%d", i);
+        HashMap::set(&ages, Buf::text(name), i);
+    }
+
+    printf("hashmap %d %d\n", ages.keys.len, HashMap::get(&ages, String::from_cstr("n42")).value);
+
+    ArenaMark   mark = Arena::mark(&arena);
+    int         blocks = arena.blocks.len;
+
+    for (int i = 0; i < 10; i++)
+    {
+        Arena::bytes(&arena, 100000);
+    }
+
+    Arena::reset(&arena, mark);
+    printf("reset %d\n", arena.blocks.len == blocks);
+
+    List<int> list = List<int> { .alloc = Arena::as_alloc(&arena) };
+
+    List::push(&list, 1);
+    List::push(&list, 2);
+    List::shift(&list);
+    printf("list %d %d\n", list.len, list.head.value);
+
+    Pool<Point> pool = Pool<Point> {};
+    Point*      a = Pool::alloc(&pool);
+    Point*      b = Pool::alloc(&pool);
+
+    defer Pool::free(&pool);
+
+    Pool::release(&pool, a);
+    printf("pool %d %d\n", Pool::alloc(&pool) == a, a != b);
+
+    Buf out = Buf {};
+
+    Buf::add(&out, "hello");
+    Buf::clear(&out);
+    Buf::add(&out, "hi");
+    printf("buf %s %d\n", out.data, out.len);
+    Buf::free(&out);
+
+    String  dup = String::dup(String::from_cstr("same"));
+    int*    one = Mem::box(1);
+
+    printf("dup %s %d\n", dup.data, one[0]);
+    Mem::free(dup.data);
+    Mem::free(one);
+
+    return 0;
+}

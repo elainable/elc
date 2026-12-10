@@ -3,12 +3,12 @@
 static func Transpiler::if_stat(Transpiler* self, Stat* stat)
 {
     Buf::add(self.out, "if (");
-    Transpiler::value(self, stat.expr.data);
+    Transpiler::value(self, stat.expr);
     Buf::add(self.out, ")");
     Transpiler::newline(self);
-    Transpiler::block(self, stat.body.data);
+    Transpiler::block(self, stat.body);
 
-    if (stat.other.data == 0)
+    if (stat.other == 0)
     {
         return;
     }
@@ -16,14 +16,14 @@ static func Transpiler::if_stat(Transpiler* self, Stat* stat)
     Transpiler::newline(self);
     Buf::add(self.out, "else");
 
-    if (stat.other.data.kind == StatKind::If)
+    if (stat.other.kind == StatKind::If)
     {
         Buf::add(self.out, " ");
-        Transpiler::if_stat(self, stat.other.data);
+        Transpiler::if_stat(self, stat.other);
     }
     else
     {
         Transpiler::newline(self);
-        Transpiler::block(self, stat.other.data.expr.data);
+        Transpiler::block(self, stat.other.expr);
     }
 }

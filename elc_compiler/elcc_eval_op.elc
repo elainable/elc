@@ -9,7 +9,7 @@ static func is_compare(String op) -> int
 
 static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> type = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
+    Maybe<Type> type = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs));
 
     if (String::is(expr.text, "!"))
     {
@@ -23,7 +23,7 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (String::is(expr.text, "++") || String::is(expr.text, "--"))
     {
-        Eval::writable(self, expr.lhs.data, type);
+        Eval::writable(self, expr.lhs, type);
     }
 
     if (String::is(expr.text, "&"))
@@ -34,7 +34,7 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
     {
         if (type.value.is_ptr == 0)
         {
-            Eval::error(self, expr.line, expr.lhs.data.span, "not a pointer", type.value.name);
+            Eval::error(self, expr.line, expr.lhs.span, "not a pointer", type.value.name);
 
             return Maybe::nothing::<Type>();
         }
@@ -47,8 +47,8 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 
 static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> lhs = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
-    Maybe<Type> rhs = Eval::unalias_maybe(self, Eval::expr(self, expr.rhs.data));
+    Maybe<Type> lhs = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs));
+    Maybe<Type> rhs = Eval::unalias_maybe(self, Eval::expr(self, expr.rhs));
 
     int both = lhs.kind == MaybeKind::Just && rhs.kind == MaybeKind::Just;
 
@@ -85,10 +85,10 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 // cond ? a : b has the type of a and b
 static func Eval::cond(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Eval::expr(self, expr.lhs.data);
+    Eval::expr(self, expr.lhs);
 
-    Maybe<Type> a = Eval::expr(self, expr.rhs.data);
-    Maybe<Type> b = Eval::expr(self, expr.other.data);
+    Maybe<Type> a = Eval::expr(self, expr.rhs);
+    Maybe<Type> b = Eval::expr(self, expr.other);
 
     Eval::check(self, expr.line, expr.span, a, b);
 
@@ -114,11 +114,11 @@ func Eval::writable(Eval* self, Expr* target, Maybe<Type> type)
 
 static func Eval::assign(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> lhs = Eval::expr(self, expr.lhs.data);
-    Maybe<Type> rhs = Eval::expr(self, expr.rhs.data);
+    Maybe<Type> lhs = Eval::expr(self, expr.lhs);
+    Maybe<Type> rhs = Eval::expr(self, expr.rhs);
     Maybe<Type> open = Eval::unalias_maybe(self, lhs);
 
-    Eval::writable(self, expr.lhs.data, lhs);
+    Eval::writable(self, expr.lhs, lhs);
 
     if (!String::is(expr.text, "=") && open.kind == MaybeKind::Just && open.value.is_ptr > 0)
     {

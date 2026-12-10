@@ -152,10 +152,10 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
 
     Buf::add(label, ")");
 
-    if (decl.type.data != 0)
+    if (decl.type != 0)
     {
         Buf::add(label, " -> ");
-        Type::add_text(decl.type.data[0], label);
+        Type::add_text(decl.type[0], label);
     }
 }
 

@@ -83,14 +83,17 @@ func main() -> int
 |---|---|
 | Traits | `Hash`, `Eq`, `Ord`, `Show`, `Index` (for `int`, `long`, `char`, `double`, `String`) |
 | `Slice<T>` | `of`, `sub`, `sort`, `search`, `find`, `has`, `fill`, `reverse`, `copy` |
-| `Dynarr<T>` | `push`, `pop`, `last`, `insert`, `remove`, `swap_remove`, `extend`, `clear`, `slice`, `free` |
+| `Dynarr<T>` | `push`, `pop`, `last`, `insert`, `remove`, `swap_remove`, `extend`, `reserve`, `clone`, `clear`, `slice`, `free` |
 | `HashMap<K, V>` | `set`, `get`, `has`, `remove`, `clear`, `free` |
 | `HashSet<K>` | `add`, `has`, `remove`, `free` |
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
-| `String` | `find`, `sub`, `trim`, `next`, `starts`, `ends`, `to_long`, `to_double`, `to_c` |
-| `Buf` | `add`, `addf` (printf), `text` |
-| `Arena` | `alloc`, `free` |
-| Also | `Maybe`, `Result`, `File`, `Path`, `Mem` |
+| `String` | `find`, `sub`, `trim`, `next`, `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
+| `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
+| `Mem` | `alloc`, `box`, `free` (malloc) |
+| `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
+| `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |
+| `Pool<T>` | `alloc`, `release`, `free`: one type, freed one by one |
+| Also | `Maybe`, `Result`, `File`, `Path` |
 
 ## Files
 

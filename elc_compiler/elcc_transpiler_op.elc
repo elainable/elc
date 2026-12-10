@@ -49,11 +49,11 @@ static func Transpiler::cond(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler::open(self);
 
-    Transpiler::operand(self, expr.lhs.data, 0, 0);
+    Transpiler::operand(self, expr.lhs, 0, 0);
     Buf::add(self.out, " ? ");
-    Transpiler::operand(self, expr.rhs.data, 0, 0);
+    Transpiler::operand(self, expr.rhs, 0, 0);
     Buf::add(self.out, " : ");
-    Transpiler::operand(self, expr.other.data, 0, 0);
+    Transpiler::operand(self, expr.other, 0, 0);
     Transpiler::close(self, parens);
 }
 
@@ -62,11 +62,11 @@ static func Transpiler::binary(Transpiler* self, Expr* expr)
     int parens = Transpiler::open(self);
     int level = op_level(expr.text);
 
-    Transpiler::operand(self, expr.lhs.data, level, 0);
+    Transpiler::operand(self, expr.lhs, level, 0);
     Buf::add(self.out, " ");
     Buf::add_str(self.out, expr.text);
     Buf::add(self.out, " ");
-    Transpiler::operand(self, expr.rhs.data, level, 1);
+    Transpiler::operand(self, expr.rhs, level, 1);
     Transpiler::close(self, parens);
 }
 
@@ -136,7 +136,7 @@ static func Transpiler::unary(Transpiler* self, Expr* expr)
     int parens = Transpiler::open(self);
 
     Buf::add_str(self.out, expr.text);
-    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::expr(self, expr.lhs);
     Transpiler::close(self, parens);
 }
 
@@ -145,7 +145,7 @@ static func Transpiler::postfix(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler::open(self);
 
-    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::expr(self, expr.lhs);
     Buf::add_str(self.out, expr.text);
     Transpiler::close(self, parens);
 }
@@ -158,6 +158,6 @@ static func Transpiler::cast(Transpiler* self, Expr* expr)
     Buf::add(self.out, "(");
     Transpiler::type(self, expr.types.data[0]);
     Buf::add(self.out, ")");
-    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::expr(self, expr.lhs);
     Transpiler::close(self, parens);
 }

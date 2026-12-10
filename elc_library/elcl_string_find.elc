@@ -84,3 +84,12 @@ func String::is_any(String self, char* words) -> int
 
     return 0;
 }
+
+// a copy with its own memory from malloc, ending with 0 like a C string
+func String::dup(String self) -> String
+{
+    return String {
+        .data = String::to_c(self),
+        .len = self.len,
+    };
+}

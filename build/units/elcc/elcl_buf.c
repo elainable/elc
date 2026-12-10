@@ -6,8 +6,10 @@ static void Buf_grow(Buf* self, int n)
 {
     if (self->len + n + 1 > self->cap)
     {
-        self->cap = (self->len + n + 1) * 2;
-        self->data = realloc(self->data, self->cap);
+        int cap = (self->len + n + 1) * 2;
+
+        self->data = Alloc_resize(self->alloc, self->data, self->cap, cap);
+        self->cap = cap;
     }
 }
 
@@ -62,6 +64,23 @@ void Buf_addf(Buf* self, char* format, ...)
 String Buf_text(Buf self)
 {
     return (String){ .data = self.data, .len = self.len, };
+}
+
+void Buf_clear(Buf* self)
+{
+    self->len = 0;
+    if (self->cap > 0)
+    {
+        self->data[0] = 0;
+    }
+}
+
+void Buf_free(Buf* self)
+{
+    Alloc_resize(self->alloc, self->data, self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
 }
 
 void Buf_add_json(Buf* self, String text)

@@ -49,9 +49,9 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::binary(self, expr);
         // i++ has the type of i
         case ExprKind::Postfix:
-            Eval::writable(self, expr.lhs.data, Eval::expr(self, expr.lhs.data));
+            Eval::writable(self, expr.lhs, Eval::expr(self, expr.lhs));
 
-            return Eval::expr(self, expr.lhs.data);
+            return Eval::expr(self, expr.lhs);
         case ExprKind::Cond:
             return Eval::cond(self, expr);
         case ExprKind::Assign:
@@ -109,7 +109,7 @@ static func Eval::cast(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
 
-    Eval::expr(self, expr.lhs.data);
+    Eval::expr(self, expr.lhs);
 
     if (type.kind == MaybeKind::Just)
     {
@@ -131,9 +131,9 @@ static func Eval::sizeof_expr(Eval* self, Expr* expr) -> Maybe<Type>
             Eval::type_ok(self, type.value, expr.line);
         }
     }
-    else if (!Eval::type_path(self, expr.lhs.data))
+    else if (!Eval::type_path(self, expr.lhs))
     {
-        Eval::expr(self, expr.lhs.data);
+        Eval::expr(self, expr.lhs);
     }
 
     return Maybe::just(Type::named("unsigned long"));

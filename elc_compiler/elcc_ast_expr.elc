@@ -28,7 +28,7 @@ enum ExprKind
 struct FieldInit
 {
     String      name;
-    Ptr<Expr>   value;
+    Expr*       value;
 }
 
 struct Expr
@@ -43,13 +43,13 @@ struct Expr
     String              text;
 
     // Assign target, Unary, Binary, Call callee, Index, Member
-    Ptr<Expr>           lhs;
+    Expr*               lhs;
 
     // Assign value, Binary, Index / Cond: the value when true
-    Ptr<Expr>           rhs;
+    Expr*               rhs;
 
     // Cond: the value when false; lhs is the condition
-    Ptr<Expr>           other;
+    Expr*               other;
 
     // Path: a::b
     Dynarr<String>      path;

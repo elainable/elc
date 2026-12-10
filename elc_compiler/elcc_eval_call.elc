@@ -51,7 +51,7 @@ static func Eval::call_value(Eval* self, Expr* expr, Maybe<Type> callee) -> Mayb
 
     if (func.args.len - 1 != expr.args.len)
     {
-        Eval::error(self, expr.line, expr.span, "wrong number of args to", expr.lhs.data.span);
+        Eval::error(self, expr.line, expr.span, "wrong number of args to", expr.lhs.span);
     }
 
     for (int i = 0; i < expr.args.len; i++)
@@ -69,7 +69,7 @@ static func Eval::call_value(Eval* self, Expr* expr, Maybe<Type> callee) -> Mayb
 
 static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Expr* callee = expr.lhs.data;
+    Expr* callee = expr.lhs;
 
     // f(x) where f is a variable, b.click(b) where click is a field: a func pointer
     if (callee.kind != ExprKind::Path
@@ -112,7 +112,7 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
     Eval::infer_ok(self, callee, func, args);
     Eval::bounds_ok(self, callee, func, args);
 
-    if (func.type.data == 0)
+    if (func.type == 0)
     {
         return Maybe::just(Type::named("void"));
     }

@@ -27,7 +27,8 @@ struct Dynarr_charp
 {
     char** data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 

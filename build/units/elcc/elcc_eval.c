@@ -75,11 +75,11 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
 static void Eval_global(Eval* self, Decl* decl)
 {
     self->current = decl;
-    Eval_type_ok(self, decl->type.data[0], decl->line);
-    if (decl->body.data != 0)
+    Eval_type_ok(self, decl->type[0], decl->line);
+    if (decl->body != 0)
     {
-        Maybe_Type want = Maybe_just_Type(decl->type.data[0]);
-        Eval_check(self, decl->line, decl->body.data->span, want, Eval_expr(self, decl->body.data));
+        Maybe_Type want = Maybe_just_Type(decl->type[0]);
+        Eval_check(self, decl->line, decl->body->span, want, Eval_expr(self, decl->body));
     }
 }
 
@@ -128,7 +128,7 @@ int Eval_run(Eval* self)
         }
         else if (decl->kind == DeclKind_Alias)
         {
-            Maybe_Type type = Type_erase(decl->type.data[0], decl->generics);
+            Maybe_Type type = Type_erase(decl->type[0], decl->generics);
             if (type.kind == MaybeKind_Just)
             {
                 Eval_type_ok(self, type.value, decl->line);
@@ -386,7 +386,7 @@ static Type Eval_open_alias(Eval* self, Type type, int c_too)
     while (index >= 0 && (c_too || !self->decls.data[index].is_c) && depth < 16)
     {
         Decl* alias = &self->decls.data[index];
-        Maybe_Type target = Type_subst(alias->type.data[0], alias->generics, type.args);
+        Maybe_Type target = Type_subst(alias->type[0], alias->generics, type.args);
         if (target.kind == MaybeKind_Nothing)
         {
             break;
@@ -680,12 +680,12 @@ static void Eval_missing(Eval* self, Decl* decl, int trait, int index)
 
 static int Eval_is_member(Decl* decl, String trait)
 {
-    return decl->kind == DeclKind_Func && decl->body.data == 0 && decl->path.len == 2 && String_eq(decl->path.data[0], trait);
+    return decl->kind == DeclKind_Func && decl->body == 0 && decl->path.len == 2 && String_eq(decl->path.data[0], trait);
 }
 
 static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args)
 {
-    if (func->fields.len != member->fields.len || (func->type.data == 0) != (member->type.data == 0))
+    if (func->fields.len != member->fields.len || (func->type == 0) != (member->type == 0))
     {
         return 0;
     }
@@ -696,7 +696,7 @@ static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args)
             return 0;
         }
     }
-    return func->type.data == 0 || Eval_same_subst(func->type.data[0], member->type.data[0], member->generics, args);
+    return func->type == 0 || Eval_same_subst(func->type[0], member->type[0], member->generics, args);
 }
 
 static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type args)
@@ -764,11 +764,11 @@ Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args)
         }
         if (args.data[i].name.len == 0 || arg.kind == MaybeKind_Nothing)
         {
-            return Type_erase(func->type.data[0], func->generics);
+            return Type_erase(func->type[0], func->generics);
         }
         Dynarr_push_Type(&known, arg.value);
     }
-    return Type_subst(func->type.data[0], func->generics, known);
+    return Type_subst(func->type[0], func->generics, known);
 }
 
 void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args)
@@ -873,14 +873,14 @@ int Eval_find_var(Eval* self, String name)
 
 static void Eval_var(Eval* self, Decl* decl)
 {
-    Maybe_Type type = Eval_resolve(self, decl->type.data[0]);
+    Maybe_Type type = Eval_resolve(self, decl->type[0]);
     if (type.kind == MaybeKind_Just)
     {
         Eval_type_ok(self, type.value, decl->line);
     }
-    if (decl->body.data != 0)
+    if (decl->body != 0)
     {
-        Eval_check(self, decl->line, decl->body.data->span, type, Eval_expr(self, decl->body.data));
+        Eval_check(self, decl->line, decl->body->span, type, Eval_expr(self, decl->body));
     }
     Eval_push_var(self, type, decl->name, decl->line);
 }
@@ -941,8 +941,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         case ExprKind_Binary:
         return Eval_binary(self, expr);
         case ExprKind_Postfix:
-        Eval_writable(self, expr->lhs.data, Eval_expr(self, expr->lhs.data));
-        return Eval_expr(self, expr->lhs.data);
+        Eval_writable(self, expr->lhs, Eval_expr(self, expr->lhs));
+        return Eval_expr(self, expr->lhs);
         case ExprKind_Cond:
         return Eval_cond(self, expr);
         case ExprKind_Assign:
@@ -989,7 +989,7 @@ int Eval_type_path(Eval* self, Expr* expr)
 static Maybe_Type Eval_cast(Eval* self, Expr* expr)
 {
     Maybe_Type type = Eval_resolve(self, expr->types.data[0]);
-    Eval_expr(self, expr->lhs.data);
+    Eval_expr(self, expr->lhs);
     if (type.kind == MaybeKind_Just)
     {
         Eval_type_ok(self, type.value, expr->line);
@@ -1007,9 +1007,9 @@ static Maybe_Type Eval_sizeof_expr(Eval* self, Expr* expr)
             Eval_type_ok(self, type.value, expr->line);
         }
     }
-    else if (!Eval_type_path(self, expr->lhs.data))
+    else if (!Eval_type_path(self, expr->lhs))
     {
-        Eval_expr(self, expr->lhs.data);
+        Eval_expr(self, expr->lhs);
     }
     return Maybe_just_Type(Type_named("unsigned long"));
 }
@@ -1021,7 +1021,7 @@ static int is_compare(String op)
 
 static Maybe_Type Eval_unary(Eval* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs.data));
+    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
     if (String_is(expr->text, "!"))
     {
         return Maybe_just_Type(Type_named("int"));
@@ -1032,7 +1032,7 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     }
     if (String_is(expr->text, "++") || String_is(expr->text, "--"))
     {
-        Eval_writable(self, expr->lhs.data, type);
+        Eval_writable(self, expr->lhs, type);
     }
     if (String_is(expr->text, "&"))
     {
@@ -1042,7 +1042,7 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     {
         if (type.value.is_ptr == 0)
         {
-            Eval_error(self, expr->line, expr->lhs.data->span, "not a pointer", type.value.name);
+            Eval_error(self, expr->line, expr->lhs->span, "not a pointer", type.value.name);
             return Maybe_nothing_Type();
         }
         type.value.is_ptr--;
@@ -1052,8 +1052,8 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_binary(Eval* self, Expr* expr)
 {
-    Maybe_Type lhs = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs.data));
-    Maybe_Type rhs = Eval_unalias_maybe(self, Eval_expr(self, expr->rhs.data));
+    Maybe_Type lhs = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
+    Maybe_Type rhs = Eval_unalias_maybe(self, Eval_expr(self, expr->rhs));
     int both = lhs.kind == MaybeKind_Just && rhs.kind == MaybeKind_Just;
     if (both && lhs.value.is_ptr > 0 && rhs.value.is_ptr > 0 && String_is(expr->text, "-"))
     {
@@ -1078,9 +1078,9 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_cond(Eval* self, Expr* expr)
 {
-    Eval_expr(self, expr->lhs.data);
-    Maybe_Type a = Eval_expr(self, expr->rhs.data);
-    Maybe_Type b = Eval_expr(self, expr->other.data);
+    Eval_expr(self, expr->lhs);
+    Maybe_Type a = Eval_expr(self, expr->rhs);
+    Maybe_Type b = Eval_expr(self, expr->other);
     Eval_check(self, expr->line, expr->span, a, b);
     if (a.kind == MaybeKind_Nothing)
     {
@@ -1100,10 +1100,10 @@ void Eval_writable(Eval* self, Expr* target, Maybe_Type type)
 
 static Maybe_Type Eval_assign(Eval* self, Expr* expr)
 {
-    Maybe_Type lhs = Eval_expr(self, expr->lhs.data);
-    Maybe_Type rhs = Eval_expr(self, expr->rhs.data);
+    Maybe_Type lhs = Eval_expr(self, expr->lhs);
+    Maybe_Type rhs = Eval_expr(self, expr->rhs);
     Maybe_Type open = Eval_unalias_maybe(self, lhs);
-    Eval_writable(self, expr->lhs.data, lhs);
+    Eval_writable(self, expr->lhs, lhs);
     if (!String_is(expr->text, "=") && open.kind == MaybeKind_Just && open.value.is_ptr > 0)
     {
         return lhs;
@@ -1125,7 +1125,7 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         int global = Eval_find(self, DeclKind_Var, last);
         if (global >= 0)
         {
-            return Maybe_just_Type(self->decls.data[global].type.data[0]);
+            return Maybe_just_Type(self->decls.data[global].type[0]);
         }
     }
     if (expr->path.len == 2 && Eval_is_enum_member(self, expr->path.data[0], last))
@@ -1152,9 +1152,9 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
 Type Eval_func_type(Decl* decl)
 {
     Type type = Type_named("func");
-    if (decl->type.data != 0)
+    if (decl->type != 0)
     {
-        Dynarr_push_Type(&type.args, decl->type.data[0]);
+        Dynarr_push_Type(&type.args, decl->type[0]);
     }
     else
     {
@@ -1204,7 +1204,7 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
     Type func = callee.value;
     if (func.args.len - 1 != expr->args.len)
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs.data->span);
+        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs->span);
     }
     for (int i = 0; i < expr->args.len; i++)
     {
@@ -1219,7 +1219,7 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
 
 static Maybe_Type Eval_call(Eval* self, Expr* expr)
 {
-    Expr* callee = expr->lhs.data;
+    Expr* callee = expr->lhs;
     if (callee->kind != ExprKind_Path || (callee->path.len == 1 && (Eval_find_var(self, callee->path.data[0]) >= 0 || Eval_find(self, DeclKind_Var, callee->path.data[0]) >= 0)))
     {
         return Eval_call_value(self, expr, Eval_unalias_maybe(self, Eval_expr(self, callee)));
@@ -1247,7 +1247,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
     Dynarr_Type args = Eval_type_args(self, callee, func, Eval_args(self, expr, func));
     Eval_infer_ok(self, callee, func, args);
     Eval_bounds_ok(self, callee, func, args);
-    if (func->type.data == 0)
+    if (func->type == 0)
     {
         return Maybe_just_Type(Type_named("void"));
     }
@@ -1321,7 +1321,7 @@ int Eval_anon_of(Eval* self, Decl* decl, String name)
 
 static Maybe_Type Eval_member(Eval* self, Expr* expr)
 {
-    Maybe_Type owner = Eval_expr(self, expr->lhs.data);
+    Maybe_Type owner = Eval_expr(self, expr->lhs);
     if (owner.kind == MaybeKind_Nothing)
     {
         return owner;
@@ -1339,11 +1339,11 @@ static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr)
     for (int i = 0; i < expr->fields.len; i++)
     {
         FieldInit init = expr->fields.data[i];
-        Maybe_Type got = Eval_expr(self, init.value.data);
+        Maybe_Type got = Eval_expr(self, init.value);
         if (type.kind == MaybeKind_Just)
         {
             Maybe_Type want = Eval_field_type(self, type.value, init.name, expr->line);
-            Eval_check(self, expr->line, init.value.data->span, want, got);
+            Eval_check(self, expr->line, init.value->span, want, got);
         }
     }
     return type;
@@ -1351,11 +1351,11 @@ static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_index(Eval* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs.data));
-    Maybe_Type at = Eval_expr(self, expr->rhs.data);
+    Maybe_Type type = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
+    Maybe_Type at = Eval_expr(self, expr->rhs);
     if (at.kind == MaybeKind_Just && !Type_is_number(at.value))
     {
-        Eval_error(self, expr->line, expr->rhs.data->span, "index is not a number", at.value.name);
+        Eval_error(self, expr->line, expr->rhs->span, "index is not a number", at.value.name);
     }
     if (type.kind == MaybeKind_Nothing)
     {
@@ -1374,11 +1374,11 @@ static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type)
     int at = Eval_index_func(self, type);
     if (at < 0)
     {
-        Eval_error(self, expr->line, expr->lhs.data->span, "cannot index", type.name);
+        Eval_error(self, expr->line, expr->lhs->span, "cannot index", type.name);
         return Maybe_nothing_Type();
     }
     Decl* func = &self->decls.data[at];
-    Maybe_Type ret = Type_subst(func->type.data[0], func->generics, type.args);
+    Maybe_Type ret = Type_subst(func->type[0], func->generics, type.args);
     if (ret.kind == MaybeKind_Just)
     {
         ret.value.is_ptr--;
@@ -1392,7 +1392,7 @@ int Eval_index_func(Eval* self, Type type)
     Dynarr_push_String(&path, type.name);
     Dynarr_push_String(&path, String_from_cstr("at"));
     int at = Eval_find_func(self, path);
-    if (at < 0 || !String_is(self->decls.data[at].trait, "Index") || self->decls.data[at].type.data == 0)
+    if (at < 0 || !String_is(self->decls.data[at].trait, "Index") || self->decls.data[at].type == 0)
     {
         return -1;
     }
@@ -1419,11 +1419,11 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
 {
     if (stat->kind == StatKind_Expr)
     {
-        return Eval_expr(self, stat->expr.data);
+        return Eval_expr(self, stat->expr);
     }
     if (stat->kind == StatKind_Decl)
     {
-        Eval_var(self, stat->decl.data);
+        Eval_var(self, stat->decl);
     }
     else if (stat->kind == StatKind_For)
     {
@@ -1442,7 +1442,7 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if (stat->kind == StatKind_Case)
     {
-        Eval_expr(self, stat->expr.data);
+        Eval_expr(self, stat->expr);
     }
     else if (stat->kind == StatKind_If || stat->kind == StatKind_While || stat->kind == StatKind_Switch)
     {
@@ -1451,12 +1451,12 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
         {
             self->jump_out = 0;
         }
-        Eval_expr(self, stat->expr.data);
-        Eval_block(self, stat->body.data);
+        Eval_expr(self, stat->expr);
+        Eval_block(self, stat->body);
         self->jump_out = jump_out;
-        if (stat->other.data != 0)
+        if (stat->other != 0)
         {
-            Eval_stat(self, stat->other.data);
+            Eval_stat(self, stat->other);
         }
     }
     else if (stat->kind == StatKind_Return)
@@ -1469,19 +1469,19 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
 static void Eval_for_stat(Eval* self, Stat* stat)
 {
     int vars_len = self->vars.len;
-    if (stat->init.data != 0)
+    if (stat->init != 0)
     {
-        Eval_stat(self, stat->init.data);
+        Eval_stat(self, stat->init);
     }
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
-        Eval_expr(self, stat->expr.data);
+        Eval_expr(self, stat->expr);
     }
-    if (stat->step.data != 0)
+    if (stat->step != 0)
     {
-        Eval_expr(self, stat->step.data);
+        Eval_expr(self, stat->step);
     }
-    Eval_block(self, stat->body.data);
+    Eval_block(self, stat->body);
     self->vars.len = vars_len;
 }
 
@@ -1490,7 +1490,7 @@ static void Eval_defer(Eval* self, Stat* stat)
     int jump_out = self->jump_out;
     self->in_defer++;
     self->jump_out = 1;
-    Eval_stat(self, stat->other.data);
+    Eval_stat(self, stat->other);
     self->in_defer--;
     self->jump_out = jump_out;
 }
@@ -1504,14 +1504,14 @@ static void Eval_ret(Eval* self, Stat* stat)
     Maybe_Type want = Maybe_just_Type(Type_named("void"));
     Maybe_Type got = Maybe_just_Type(Type_named("void"));
     String span = (String){ 0 };
-    if (self->current->type.data != 0)
+    if (self->current->type != 0)
     {
-        want = Eval_resolve(self, self->current->type.data[0]);
+        want = Eval_resolve(self, self->current->type[0]);
     }
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
-        got = Eval_expr(self, stat->expr.data);
-        span = stat->expr.data->span;
+        got = Eval_expr(self, stat->expr);
+        span = stat->expr->span;
     }
     Eval_check(self, stat->line, span, want, got);
 }
@@ -1543,15 +1543,15 @@ void Eval_func(Eval* self, Decl* decl)
         Eval_push_var(self, type, decl->fields.data[i].name, decl->fields.data[i].line);
     }
     Eval_snapshot(self, decl->line);
-    if (decl->type.data != 0)
+    if (decl->type != 0)
     {
-        Maybe_Type ret = Eval_resolve(self, decl->type.data[0]);
+        Maybe_Type ret = Eval_resolve(self, decl->type[0]);
         if (ret.kind == MaybeKind_Just)
         {
             Eval_type_ok(self, ret.value, decl->line);
         }
     }
-    if (decl->body.data == 0)
+    if (decl->body == 0)
     {
         if (decl->path.len != 2 || Eval_find(self, DeclKind_Trait, decl->path.data[0]) < 0)
         {
@@ -1559,9 +1559,9 @@ void Eval_func(Eval* self, Decl* decl)
         }
         return;
     }
-    if (decl->body.data->kind == ExprKind_Block)
+    if (decl->body->kind == ExprKind_Block)
     {
-        Eval_block(self, decl->body.data);
+        Eval_block(self, decl->body);
     }
 }
 
@@ -1572,10 +1572,12 @@ static Maybe_Type Maybe_just_Type(Type value)
 
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Diag) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Diag) * self->cap, sizeof(Diag) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1588,10 +1590,12 @@ static Maybe_Type Maybe_nothing_Type(void)
 
 static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1634,10 +1638,12 @@ static void HashMap_set_String_Dynarr_int(HashMap_String_Dynarr_int* self, Strin
 
 static void Dynarr_push_int(Dynarr_int* self, int value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(int) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, sizeof(int) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1671,10 +1677,12 @@ static int Slice_has_String(Slice_String self, String value)
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(String) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1682,10 +1690,12 @@ static void Dynarr_push_String(Dynarr_String* self, String value)
 
 static void Dynarr_push_Var(Dynarr_Var* self, Var value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Var) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Var) * self->cap, sizeof(Var) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1693,10 +1703,12 @@ static void Dynarr_push_Var(Dynarr_Var* self, Var value)
 
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Maybe_Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Maybe_Type) * self->cap, sizeof(Maybe_Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1705,11 +1717,15 @@ static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)
 {
     int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
     if (size == 0)
     {
         size = 16;
     }
     Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
     for (int i = 0; i < size; i++)
     {
         Dynarr_push_int(&self->heads, -1);
@@ -1724,10 +1740,12 @@ static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)
 
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Dynarr_int) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Dynarr_int) * self->cap, sizeof(Dynarr_int) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1752,9 +1770,9 @@ static int Slice_find_String(Slice_String self, String value)
 
 static void Dynarr_free_int(Dynarr_int* self)
 {
-    free(self->data);
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
     self->data = 0;
     self->len = 0;
-    self->capacity = 0;
+    self->cap = 0;
 }
 

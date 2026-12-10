@@ -13,7 +13,7 @@ static func Eval::open_alias(Eval* self, Type type, int c_too) -> Type
     while (index >= 0 && (c_too || !self.decls.data[index].is_c) && depth < 16)
     {
         Decl*       alias = &self.decls.data[index];
-        Maybe<Type> target = Type::subst(alias.type.data[0], alias.generics, type.args);
+        Maybe<Type> target = Type::subst(alias.type[0], alias.generics, type.args);
 
         // List without its <T> stays as it is
         if (target.kind == MaybeKind::Nothing)

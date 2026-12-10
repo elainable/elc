@@ -58,7 +58,7 @@ static func Parser::struct_lit(Parser* self) -> Expr
         };
 
         Parser::expect(self, "=");
-        field.value = Mem::Box(Parser::expr(self));
+        field.value = Mem::box(Parser::expr(self));
         Dynarr::push(&expr.fields, field);
         Parser::eat(self, ",");
     }

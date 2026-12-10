@@ -3,9 +3,9 @@
 // a.b, or a->b when a is a pointer
 func Transpiler::member(Transpiler* self, Expr* expr)
 {
-    Maybe<Type> owner = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs.data));
+    Maybe<Type> owner = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs));
 
-    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::expr(self, expr.lhs);
 
     if (owner.kind == MaybeKind::Just && owner.value.is_ptr > 0)
     {
@@ -64,7 +64,7 @@ func Transpiler::struct_lit(Transpiler* self, Expr* expr)
         Transpiler::anon(self, Maybe::just(type), expr.fields.data[i].name);
         Buf::add_str(self.out, expr.fields.data[i].name);
         Buf::add(self.out, " = ");
-        Transpiler::value(self, expr.fields.data[i].value.data);
+        Transpiler::value(self, expr.fields.data[i].value);
         Buf::add(self.out, ", ");
     }
 

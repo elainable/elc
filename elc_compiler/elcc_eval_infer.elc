@@ -76,13 +76,13 @@ func Eval::ret_type(Eval* self, Decl* func, Dynarr<Type> args) -> Maybe<Type>
 
         if (args.data[i].name.len == 0 || arg.kind == MaybeKind::Nothing)
         {
-            return Type::erase(func.type.data[0], func.generics);
+            return Type::erase(func.type[0], func.generics);
         }
 
         Dynarr::push(&known, arg.value);
     }
 
-    return Type::subst(func.type.data[0], func.generics, known);
+    return Type::subst(func.type[0], func.generics, known);
 }
 
 // a type arg that could not be found: one no param uses must be written, Dynarr::new::<int>();

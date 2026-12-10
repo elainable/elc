@@ -63,7 +63,8 @@ struct Dynarr_Doc
 {
     Doc* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -73,7 +74,8 @@ struct Dynarr_charp
 {
     char** data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -98,7 +100,8 @@ struct Dynarr_Diag
 {
     Diag* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -134,7 +137,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -159,7 +163,8 @@ struct Dynarr_Place
 {
     Place* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 

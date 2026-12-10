@@ -51,11 +51,11 @@ static func Parser::binary(Parser* self, int min) -> Expr
             .kind = ExprKind::Binary,
             .line = op.line,
             .text = op.text,
-            .lhs = Mem::Box(lhs),
-            .rhs = Mem::Box(rhs),
+            .lhs = Mem::box(lhs),
+            .rhs = Mem::box(rhs),
         };
 
-        lhs.span = Parser::span(self, lhs.lhs.data.span.data);
+        lhs.span = Parser::span(self, lhs.lhs.span.data);
     }
 
     return lhs;

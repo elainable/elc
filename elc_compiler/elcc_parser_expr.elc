@@ -17,12 +17,12 @@ static func Parser::ternary(Parser* self) -> Expr
     Expr expr = Expr {
         .kind = ExprKind::Cond,
         .line = line,
-        .lhs = Mem::Box(cond),
-        .rhs = Mem::Box(Parser::expr(self)),
+        .lhs = Mem::box(cond),
+        .rhs = Mem::box(Parser::expr(self)),
     };
 
     Parser::expect(self, ":");
-    expr.other = Mem::Box(Parser::ternary(self));
+    expr.other = Mem::box(Parser::ternary(self));
     expr.span = Parser::span(self, cond.span.data);
 
     return expr;
@@ -52,8 +52,8 @@ func Parser::expr(Parser* self) -> Expr
         .kind = ExprKind::Assign,
         .line = op.line,
         .text = op.text,
-        .lhs = Mem::Box(lhs),
-        .rhs = Mem::Box(Parser::expr(self)),
+        .lhs = Mem::box(lhs),
+        .rhs = Mem::box(Parser::expr(self)),
     };
 
     expr.span = Parser::span(self, lhs.span.data);

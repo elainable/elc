@@ -59,7 +59,8 @@ struct Dynarr_Type
 {
     Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -75,7 +76,8 @@ struct Dynarr_charp
 {
     char** data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -85,7 +87,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -95,7 +98,8 @@ struct Dynarr_Inst
 {
     Inst* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -105,7 +109,8 @@ struct Dynarr_Stat
 {
     Stat* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -150,7 +155,8 @@ struct Dynarr_Expr
 {
     Expr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -160,7 +166,8 @@ struct Dynarr_Maybe_Type
 {
     Maybe_Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 

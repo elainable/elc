@@ -19,7 +19,7 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
 
         if (global >= 0)
         {
-            return Maybe::just(self.decls.data[global].type.data[0]);
+            return Maybe::just(self.decls.data[global].type[0]);
         }
     }
 
@@ -60,9 +60,9 @@ func Eval::func_type(Decl* decl) -> Type
 {
     Type type = Type::named("func");
 
-    if (decl.type.data != 0)
+    if (decl.type != 0)
     {
-        Dynarr::push(&type.args, decl.type.data[0]);
+        Dynarr::push(&type.args, decl.type[0]);
     }
     else
     {

@@ -71,13 +71,13 @@ func Eval::new(Dynarr<Decl> decls, int check_len, Names names) -> Eval
 static func Eval::global(Eval* self, Decl* decl)
 {
     self.current = decl;
-    Eval::type_ok(self, decl.type.data[0], decl.line);
+    Eval::type_ok(self, decl.type[0], decl.line);
 
-    if (decl.body.data != 0)
+    if (decl.body != 0)
     {
-        Maybe<Type> want = Maybe::just(decl.type.data[0]);
+        Maybe<Type> want = Maybe::just(decl.type[0]);
 
-        Eval::check(self, decl.line, decl.body.data.span, want, Eval::expr(self, decl.body.data));
+        Eval::check(self, decl.line, decl.body.span, want, Eval::expr(self, decl.body));
     }
 }
 
@@ -135,7 +135,7 @@ func Eval::run(Eval* self) -> int
         else if (decl.kind == DeclKind::Alias)
         {
             // a type using the typedef's own <T> is checked where it is used
-            Maybe<Type> type = Type::erase(decl.type.data[0], decl.generics);
+            Maybe<Type> type = Type::erase(decl.type[0], decl.generics);
 
             if (type.kind == MaybeKind::Just)
             {

@@ -72,7 +72,7 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
 
     if (Parser::eat(self, "->"))
     {
-        decl.type = Mem::Box(Parser::type(self));
+        decl.type = Mem::box(Parser::type(self));
     }
 
     if (Parser::eat(self, ";"))
@@ -82,11 +82,11 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
 
     if (Parser::eat(self, "inline"))
     {
-        decl.body = Mem::Box(Parser::inline_c(self));
+        decl.body = Mem::box(Parser::inline_c(self));
     }
     else
     {
-        decl.body = Mem::Box(Parser::block(self));
+        decl.body = Mem::box(Parser::block(self));
     }
 
     return decl;

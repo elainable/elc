@@ -18,7 +18,7 @@ func main() -> int
     Maybe<int>      b = HashMap::get(&ages, kim);
     Slice<char>     c = Dynarr::slice(&nums);
     Slice<int>      d = Dynarr::slice::<int>(&nums);
-    Ptr<char>       e = Mem::Alloc::<int>(3);
+    char*           e = Mem::alloc::<int>(3);
     int             f = pick(&nums);
     String          g = pick(&nums);
     Maybe<String>   h = HashMap::get(&ages, kim);

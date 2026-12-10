@@ -51,14 +51,6 @@ typedef struct Dynarr_Bound Dynarr_Bound;
 #define ELC_TYPEDEF_Dynarr_Field
 typedef struct Dynarr_Field Dynarr_Field;
 #endif
-#ifndef ELC_TYPEDEF_Ptr_Type
-#define ELC_TYPEDEF_Ptr_Type
-typedef struct Ptr_Type Ptr_Type;
-#endif
-#ifndef ELC_TYPEDEF_Ptr_Expr
-#define ELC_TYPEDEF_Ptr_Expr
-typedef struct Ptr_Expr Ptr_Expr;
-#endif
 typedef enum
 {
     ExprKind_Assign,
@@ -110,14 +102,6 @@ typedef enum
     StatKind_Defer,
 } StatKind;
 
-#ifndef ELC_TYPEDEF_Ptr_Decl
-#define ELC_TYPEDEF_Ptr_Decl
-typedef struct Ptr_Decl Ptr_Decl;
-#endif
-#ifndef ELC_TYPEDEF_Ptr_Stat
-#define ELC_TYPEDEF_Ptr_Stat
-typedef struct Ptr_Stat Ptr_Stat;
-#endif
 
 #ifndef ELC_STRUCT_Dynarr_Type
 #define ELC_STRUCT_Dynarr_Type
@@ -125,7 +109,8 @@ struct Dynarr_Type
 {
     Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -149,7 +134,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -159,7 +145,8 @@ struct Dynarr_Expr
 {
     Expr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -184,7 +171,8 @@ struct Dynarr_Attr
 {
     Attr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -194,7 +182,8 @@ struct Dynarr_Bound
 {
     Bound* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -204,23 +193,8 @@ struct Dynarr_Field
 {
     Field* data;
     int len;
-    int capacity;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Type
-#define ELC_STRUCT_Ptr_Type
-struct Ptr_Type
-{
-    Type* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Expr
-#define ELC_STRUCT_Ptr_Expr
-struct Ptr_Expr
-{
-    Expr* data;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -244,15 +218,15 @@ struct Decl
     Dynarr_Bound bounds;
     String trait;
     Dynarr_Field fields;
-    Ptr_Type type;
+    Type* type;
     Dynarr_Expr sizes;
-    Ptr_Expr body;
+    Expr* body;
 };
 
 struct FieldInit
 {
     String name;
-    Ptr_Expr value;
+    Expr* value;
 };
 
 #ifndef ELC_STRUCT_Dynarr_FieldInit
@@ -261,7 +235,8 @@ struct Dynarr_FieldInit
 {
     FieldInit* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -271,7 +246,8 @@ struct Dynarr_Stat
 {
     Stat* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -281,9 +257,9 @@ struct Expr
     int line;
     String span;
     String text;
-    Ptr_Expr lhs;
-    Ptr_Expr rhs;
-    Ptr_Expr other;
+    Expr* lhs;
+    Expr* rhs;
+    Expr* other;
     Dynarr_String path;
     Dynarr_Type types;
     Dynarr_Expr args;
@@ -291,32 +267,16 @@ struct Expr
     Dynarr_Stat stats;
 };
 
-#ifndef ELC_STRUCT_Ptr_Decl
-#define ELC_STRUCT_Ptr_Decl
-struct Ptr_Decl
-{
-    Decl* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Stat
-#define ELC_STRUCT_Ptr_Stat
-struct Ptr_Stat
-{
-    Stat* data;
-};
-#endif
-
 struct Stat
 {
     StatKind kind;
     int line;
-    Ptr_Expr expr;
-    Ptr_Decl decl;
-    Ptr_Expr body;
-    Ptr_Stat init;
-    Ptr_Expr step;
-    Ptr_Stat other;
+    Expr* expr;
+    Decl* decl;
+    Expr* body;
+    Stat* init;
+    Expr* step;
+    Stat* other;
 };
 
 

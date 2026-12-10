@@ -34,16 +34,16 @@ func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
         Eval::push_var(eval, type, decl.fields.data[i].name, decl.fields.data[i].line);
     }
 
-    if (decl.body.data.kind == ExprKind::Inline)
+    if (decl.body.kind == ExprKind::Inline)
     {
-        Transpiler::line_alone(self, decl.body.data.line);
+        Transpiler::line_alone(self, decl.body.line);
         Buf::add(self.out, "{");
-        Transpiler::raw(self, decl.body.data.text);
+        Transpiler::raw(self, decl.body.text);
         Buf::add(self.out, "}");
     }
     else
     {
-        Transpiler::block(self, decl.body.data);
+        Transpiler::block(self, decl.body);
     }
 
     Buf::add(self.out, "\n\n");

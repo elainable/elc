@@ -37,7 +37,7 @@ static func Parser::primary(Parser* self) -> Expr
         else
         {
             Parser::expect(self, "(");
-            expr.lhs = Mem::Box(Parser::expr(self));
+            expr.lhs = Mem::box(Parser::expr(self));
             Parser::expect(self, ")");
         }
 

@@ -5,12 +5,12 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
 {
     if (stat.kind == StatKind::Expr)
     {
-        return Eval::expr(self, stat.expr.data);
+        return Eval::expr(self, stat.expr);
     }
 
     if (stat.kind == StatKind::Decl)
     {
-        Eval::var(self, stat.decl.data);
+        Eval::var(self, stat.decl);
     }
     else if (stat.kind == StatKind::For)
     {
@@ -30,7 +30,7 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     }
     else if (stat.kind == StatKind::Case)
     {
-        Eval::expr(self, stat.expr.data);
+        Eval::expr(self, stat.expr);
     }
     else if (stat.kind == StatKind::If || stat.kind == StatKind::While || stat.kind == StatKind::Switch)
     {
@@ -42,13 +42,13 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
             self.jump_out = 0;
         }
 
-        Eval::expr(self, stat.expr.data);
-        Eval::block(self, stat.body.data);
+        Eval::expr(self, stat.expr);
+        Eval::block(self, stat.body);
         self.jump_out = jump_out;
 
-        if (stat.other.data != 0)
+        if (stat.other != 0)
         {
-            Eval::stat(self, stat.other.data);
+            Eval::stat(self, stat.other);
         }
     }
     else if (stat.kind == StatKind::Return)
@@ -64,22 +64,22 @@ static func Eval::for_stat(Eval* self, Stat* stat)
 {
     int vars_len = self.vars.len;
 
-    if (stat.init.data != 0)
+    if (stat.init != 0)
     {
-        Eval::stat(self, stat.init.data);
+        Eval::stat(self, stat.init);
     }
 
-    if (stat.expr.data != 0)
+    if (stat.expr != 0)
     {
-        Eval::expr(self, stat.expr.data);
+        Eval::expr(self, stat.expr);
     }
 
-    if (stat.step.data != 0)
+    if (stat.step != 0)
     {
-        Eval::expr(self, stat.step.data);
+        Eval::expr(self, stat.step);
     }
 
-    Eval::block(self, stat.body.data);
+    Eval::block(self, stat.body);
     self.vars.len = vars_len;
 }
 
@@ -89,7 +89,7 @@ static func Eval::defer(Eval* self, Stat* stat)
 
     self.in_defer++;
     self.jump_out = 1;
-    Eval::stat(self, stat.other.data);
+    Eval::stat(self, stat.other);
     self.in_defer--;
     self.jump_out = jump_out;
 }
@@ -105,15 +105,15 @@ static func Eval::ret(Eval* self, Stat* stat)
     Maybe<Type> got = Maybe::just(Type::named("void"));
     String      span = String {};
 
-    if (self.current.type.data != 0)
+    if (self.current.type != 0)
     {
-        want = Eval::resolve(self, self.current.type.data[0]);
+        want = Eval::resolve(self, self.current.type[0]);
     }
 
-    if (stat.expr.data != 0)
+    if (stat.expr != 0)
     {
-        got = Eval::expr(self, stat.expr.data);
-        span = stat.expr.data.span;
+        got = Eval::expr(self, stat.expr);
+        span = stat.expr.span;
     }
 
     Eval::check(self, stat.line, span, want, got);

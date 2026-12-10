@@ -377,16 +377,16 @@ void Transpiler_func(Transpiler* self, Decl* decl, Dynarr_Type args)
         Maybe_Type type = Eval_resolve(eval, decl->fields.data[i].type);
         Eval_push_var(eval, type, decl->fields.data[i].name, decl->fields.data[i].line);
     }
-    if (decl->body.data->kind == ExprKind_Inline)
+    if (decl->body->kind == ExprKind_Inline)
     {
-        Transpiler_line_alone(self, decl->body.data->line);
+        Transpiler_line_alone(self, decl->body->line);
         Buf_add(self->out, "{");
-        Transpiler_raw(self, decl->body.data->text);
+        Transpiler_raw(self, decl->body->text);
         Buf_add(self->out, "}");
     }
     else
     {
-        Transpiler_block(self, decl->body.data);
+        Transpiler_block(self, decl->body);
     }
     Buf_add(self->out, "\n\n");
 }
@@ -397,13 +397,13 @@ static void Transpiler_signature(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    if (decl->type.data == 0)
+    if (decl->type == 0)
     {
         Buf_add(self->out, "void");
     }
     else
     {
-        Transpiler_type(self, decl->type.data[0]);
+        Transpiler_type(self, decl->type[0]);
     }
     Buf_add(self->out, " ");
     Transpiler_func_name(self->out, decl, self->eval.args);
@@ -481,7 +481,7 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
 {
     if (stat->kind == StatKind_Defer)
     {
-        Dynarr_push_Stat(&self->defers, stat->other.data[0]);
+        Dynarr_push_Stat(&self->defers, stat->other[0]);
         return;
     }
     Transpiler_line(self, stat->line);
@@ -489,34 +489,34 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
     switch (stat->kind)
     {
         case StatKind_Expr:
-        Transpiler_expr_stat(self, stat->expr.data);
+        Transpiler_expr_stat(self, stat->expr);
         break;
         case StatKind_Decl:
-        Transpiler_var(self, stat->decl.data);
+        Transpiler_var(self, stat->decl);
         break;
         case StatKind_If:
         Transpiler_if_stat(self, stat);
         break;
         case StatKind_While:
         Buf_add(self->out, "while (");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ")");
         Transpiler_newline(self);
-        Transpiler_loop_body(self, stat->body.data, 1);
+        Transpiler_loop_body(self, stat->body, 1);
         break;
         case StatKind_For:
         Transpiler_for_stat(self, stat);
         break;
         case StatKind_Switch:
         Buf_add(self->out, "switch (");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ")");
         Transpiler_newline(self);
-        Transpiler_loop_body(self, stat->body.data, 0);
+        Transpiler_loop_body(self, stat->body, 0);
         break;
         case StatKind_Case:
         Buf_add(self->out, "case ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ":");
         break;
         case StatKind_Default:
@@ -540,33 +540,33 @@ static void Transpiler_for_stat(Transpiler* self, Stat* stat)
 {
     int vars_len = self->eval.vars.len;
     Buf_add(self->out, "for (");
-    if (stat->init.data != 0 && stat->init.data->kind == StatKind_Decl)
+    if (stat->init != 0 && stat->init->kind == StatKind_Decl)
     {
-        Transpiler_var(self, stat->init.data->decl.data);
+        Transpiler_var(self, stat->init->decl);
     }
-    else if (stat->init.data != 0)
+    else if (stat->init != 0)
     {
-        Transpiler_value(self, stat->init.data->expr.data);
+        Transpiler_value(self, stat->init->expr);
         Buf_add(self->out, ";");
     }
     else
     {
         Buf_add(self->out, ";");
     }
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
         Buf_add(self->out, " ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
     }
     Buf_add(self->out, ";");
-    if (stat->step.data != 0)
+    if (stat->step != 0)
     {
         Buf_add(self->out, " ");
-        Transpiler_value(self, stat->step.data);
+        Transpiler_value(self, stat->step);
     }
     Buf_add(self->out, ")");
     Transpiler_newline(self);
-    Transpiler_loop_body(self, stat->body.data, 1);
+    Transpiler_loop_body(self, stat->body, 1);
     self->eval.vars.len = vars_len;
 }
 
@@ -597,10 +597,10 @@ static void Transpiler_ret(Transpiler* self, Stat* stat)
         return;
     }
     Buf_add(self->out, "return");
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
         Buf_add(self->out, " ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
     }
     Buf_add(self->out, ";");
 }
@@ -678,11 +678,11 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes)
 
 static void Transpiler_var(Transpiler* self, Decl* decl)
 {
-    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
-    if (decl->body.data != 0)
+    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    if (decl->body != 0)
     {
         Buf_add(self->out, " = ");
-        Transpiler_value(self, decl->body.data);
+        Transpiler_value(self, decl->body);
     }
     Buf_add(self->out, ";");
     Eval_var(&self->eval, decl);
@@ -691,25 +691,25 @@ static void Transpiler_var(Transpiler* self, Decl* decl)
 static void Transpiler_if_stat(Transpiler* self, Stat* stat)
 {
     Buf_add(self->out, "if (");
-    Transpiler_value(self, stat->expr.data);
+    Transpiler_value(self, stat->expr);
     Buf_add(self->out, ")");
     Transpiler_newline(self);
-    Transpiler_block(self, stat->body.data);
-    if (stat->other.data == 0)
+    Transpiler_block(self, stat->body);
+    if (stat->other == 0)
     {
         return;
     }
     Transpiler_newline(self);
     Buf_add(self->out, "else");
-    if (stat->other.data->kind == StatKind_If)
+    if (stat->other->kind == StatKind_If)
     {
         Buf_add(self->out, " ");
-        Transpiler_if_stat(self, stat->other.data);
+        Transpiler_if_stat(self, stat->other);
     }
     else
     {
         Transpiler_newline(self);
-        Transpiler_block(self, stat->other.data->expr.data);
+        Transpiler_block(self, stat->other->expr);
     }
 }
 
@@ -749,17 +749,17 @@ static void Transpiler_ret_defers(Transpiler* self, Stat* stat)
 {
     Buf_add(self->out, "{");
     self->indent++;
-    if (stat->expr.data != 0)
+    if (stat->expr != 0)
     {
         Transpiler_newline(self);
-        Transpiler_declarator(self, self->eval.current->type.data[0], String_from_cstr("elc_ret"), (Dynarr_Expr){ 0 });
+        Transpiler_declarator(self, self->eval.current->type[0], String_from_cstr("elc_ret"), (Dynarr_Expr){ 0 });
         Buf_add(self->out, " = ");
-        Transpiler_value(self, stat->expr.data);
+        Transpiler_value(self, stat->expr);
         Buf_add(self->out, ";");
     }
     Transpiler_run_defers(self, 0);
     Transpiler_newline(self);
-    Buf_add(self->out, stat->expr.data != 0 ? "return elc_ret;" : "return;");
+    Buf_add(self->out, stat->expr != 0 ? "return elc_ret;" : "return;");
     self->indent--;
     Transpiler_newline(self);
     Buf_add(self->out, "}");
@@ -785,13 +785,13 @@ static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr)
     {
         Transpiler_type(self, expr->types.data[0]);
     }
-    else if (Eval_type_path(&self->eval, expr->lhs.data))
+    else if (Eval_type_path(&self->eval, expr->lhs))
     {
-        Transpiler_type(self, (Type){ .name = expr->lhs.data->path.data[0], });
+        Transpiler_type(self, (Type){ .name = expr->lhs->path.data[0], });
     }
     else
     {
-        Transpiler_expr(self, expr->lhs.data);
+        Transpiler_expr(self, expr->lhs);
     }
 }
 
@@ -821,11 +821,11 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Transpiler_cond(self, expr);
         break;
         case ExprKind_Assign:
-        Transpiler_expr(self, expr->lhs.data);
+        Transpiler_expr(self, expr->lhs);
         Buf_add(self->out, " ");
         Buf_add_str(self->out, expr->text);
         Buf_add(self->out, " ");
-        Transpiler_value(self, expr->rhs.data);
+        Transpiler_value(self, expr->rhs);
         break;
         case ExprKind_Postfix:
         Transpiler_postfix(self, expr);
@@ -909,11 +909,11 @@ static void Transpiler_close(Transpiler* self, int parens)
 static void Transpiler_cond(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
-    Transpiler_operand(self, expr->lhs.data, 0, 0);
+    Transpiler_operand(self, expr->lhs, 0, 0);
     Buf_add(self->out, " ? ");
-    Transpiler_operand(self, expr->rhs.data, 0, 0);
+    Transpiler_operand(self, expr->rhs, 0, 0);
     Buf_add(self->out, " : ");
-    Transpiler_operand(self, expr->other.data, 0, 0);
+    Transpiler_operand(self, expr->other, 0, 0);
     Transpiler_close(self, parens);
 }
 
@@ -921,11 +921,11 @@ static void Transpiler_binary(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
     int level = op_level(expr->text);
-    Transpiler_operand(self, expr->lhs.data, level, 0);
+    Transpiler_operand(self, expr->lhs, level, 0);
     Buf_add(self->out, " ");
     Buf_add_str(self->out, expr->text);
     Buf_add(self->out, " ");
-    Transpiler_operand(self, expr->rhs.data, level, 1);
+    Transpiler_operand(self, expr->rhs, level, 1);
     Transpiler_close(self, parens);
 }
 
@@ -980,14 +980,14 @@ static void Transpiler_unary(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
     Buf_add_str(self->out, expr->text);
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Transpiler_close(self, parens);
 }
 
 static void Transpiler_postfix(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Buf_add_str(self->out, expr->text);
     Transpiler_close(self, parens);
 }
@@ -998,7 +998,7 @@ static void Transpiler_cast(Transpiler* self, Expr* expr)
     Buf_add(self->out, "(");
     Transpiler_type(self, expr->types.data[0]);
     Buf_add(self->out, ")");
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Transpiler_close(self, parens);
 }
 
@@ -1006,7 +1006,7 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
 {
     Expr* call = self->call;
     self->call = expr;
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     self->call = call;
     Buf_add(self->out, "(");
     for (int i = 0; i < expr->args.len; i++)
@@ -1022,7 +1022,7 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
 
 static void Transpiler_index(Transpiler* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs.data));
+    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
     int at = -1;
     if (type.kind == MaybeKind_Just && type.value.is_ptr == 0)
     {
@@ -1030,9 +1030,9 @@ static void Transpiler_index(Transpiler* self, Expr* expr)
     }
     if (at < 0)
     {
-        Transpiler_expr(self, expr->lhs.data);
+        Transpiler_expr(self, expr->lhs);
         Buf_add(self->out, "[");
-        Transpiler_value(self, expr->rhs.data);
+        Transpiler_value(self, expr->rhs);
         Buf_add(self->out, "]");
         return;
     }
@@ -1049,9 +1049,9 @@ static void Transpiler_index(Transpiler* self, Expr* expr)
     Buf_add(self->out, "(*");
     Transpiler_func_name(self->out, decl, args);
     Buf_add(self->out, "(");
-    Transpiler_expr(self, expr->lhs.data);
+    Transpiler_expr(self, expr->lhs);
     Buf_add(self->out, ", ");
-    Transpiler_value(self, expr->rhs.data);
+    Transpiler_value(self, expr->rhs);
     Buf_add(self->out, "))");
 }
 
@@ -1094,7 +1094,7 @@ static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl)
 {
     Dynarr_Type args = (Dynarr_Type){ 0 };
     Dynarr_Type types = expr->types;
-    if (types.len == 0 && decl->generics.len > 0 && self->call != 0 && self->call->lhs.data == expr)
+    if (types.len == 0 && decl->generics.len > 0 && self->call != 0 && self->call->lhs == expr)
     {
         types = Eval_type_args(&self->eval, expr, decl, Transpiler_arg_types(self, self->call));
     }
@@ -1112,8 +1112,8 @@ static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl)
 
 void Transpiler_member(Transpiler* self, Expr* expr)
 {
-    Maybe_Type owner = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs.data));
-    Transpiler_expr(self, expr->lhs.data);
+    Maybe_Type owner = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Transpiler_expr(self, expr->lhs);
     if (owner.kind == MaybeKind_Just && owner.value.is_ptr > 0)
     {
         Buf_add(self->out, "->");
@@ -1161,7 +1161,7 @@ void Transpiler_struct_lit(Transpiler* self, Expr* expr)
         Transpiler_anon(self, Maybe_just_Type(type), expr->fields.data[i].name);
         Buf_add_str(self->out, expr->fields.data[i].name);
         Buf_add(self->out, " = ");
-        Transpiler_value(self, expr->fields.data[i].value.data);
+        Transpiler_value(self, expr->fields.data[i].value);
         Buf_add(self->out, ", ");
     }
     Buf_add(self->out, "}");
@@ -1218,18 +1218,18 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
-    if (decl->body.data != 0)
+    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    if (decl->body != 0)
     {
         Buf_add(self->out, " = ");
-        Transpiler_value(self, decl->body.data);
+        Transpiler_value(self, decl->body);
     }
     Buf_add(self->out, ";\n");
     if (!decl->is_static)
     {
         self->out = &self->protos;
         Buf_add(self->out, "extern ");
-        Transpiler_declarator(self, decl->type.data[0], decl->name, decl->sizes);
+        Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
         Buf_add(self->out, ";\n");
     }
 }
@@ -1339,10 +1339,12 @@ static Slice_String Dynarr_slice_String(Dynarr_String* self)
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(String) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1350,10 +1352,12 @@ static void Dynarr_push_String(Dynarr_String* self, String value)
 
 static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1361,10 +1365,12 @@ static void Dynarr_push_Type(Dynarr_Type* self, Type value)
 
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Inst) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Inst) * self->cap, sizeof(Inst) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1382,10 +1388,12 @@ static int is_digit(char c)
 
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Stat) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Stat) * self->cap, sizeof(Stat) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -1393,24 +1401,26 @@ static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 
 static void Eval_var(Eval* self, Decl* decl)
 {
-    Maybe_Type type = Eval_resolve(self, decl->type.data[0]);
+    Maybe_Type type = Eval_resolve(self, decl->type[0]);
     if (type.kind == MaybeKind_Just)
     {
         Eval_type_ok(self, type.value, decl->line);
     }
-    if (decl->body.data != 0)
+    if (decl->body != 0)
     {
-        Eval_check(self, decl->line, decl->body.data->span, type, Eval_expr(self, decl->body.data));
+        Eval_check(self, decl->line, decl->body->span, type, Eval_expr(self, decl->body));
     }
     Eval_push_var(self, type, decl->name, decl->line);
 }
 
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Maybe_Type) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Maybe_Type) * self->cap, sizeof(Maybe_Type) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;

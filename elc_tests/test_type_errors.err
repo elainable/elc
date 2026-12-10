@@ -1,5 +1,5 @@
 17:25: error: type mismatch `Maybe<long>` and `Maybe<int>`
 19:25: error: type mismatch `Slice<char>` and `Slice<int>`
-21:25: error: type mismatch `Ptr<char>` and `Ptr<int>`
+21:25: error: type mismatch `char*` and `int*`
 23:25: error: type mismatch `String` and `int`
 24:25: error: type mismatch `Maybe<String>` and `Maybe<int>`

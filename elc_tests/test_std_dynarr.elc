@@ -38,7 +38,7 @@ func main() -> int
     Dynarr::clear(&d);
     printf("cleared %d %d\n", d.len, Dynarr::pop(&d).kind == MaybeKind::Nothing);
     Dynarr::reserve(&d, 100);
-    printf("reserved %d\n", d.capacity >= 100);
+    printf("reserved %d\n", d.cap >= 100);
     Dynarr::free(&d);
 
     return 0;

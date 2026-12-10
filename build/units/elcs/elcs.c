@@ -1605,10 +1605,10 @@ static void Signature_label(Decl* decl, Buf* label, Buf* params)
         Buf_add(label, i > 0 ? ", ..." : "...");
     }
     Buf_add(label, ")");
-    if (decl->type.data != 0)
+    if (decl->type != 0)
     {
         Buf_add(label, " -> ");
-        Type_add_text(decl->type.data[0], label);
+        Type_add_text(decl->type[0], label);
     }
 }
 
@@ -2083,10 +2083,12 @@ static Maybe_Unit Maybe_nothing_Unit(void)
 
 static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Doc) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Doc) * self->cap, sizeof(Doc) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2109,10 +2111,12 @@ static Slice_String Dynarr_slice_String(Dynarr_String* self)
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(String) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2137,10 +2141,12 @@ static char* Unit_lib(char* path)
 
 static void Dynarr_push_Place(Dynarr_Place* self, Place value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(Place) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Place) * self->cap, sizeof(Place) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;
@@ -2148,10 +2154,12 @@ static void Dynarr_push_Place(Dynarr_Place* self, Place value)
 
 static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 {
-    if (self->len == self->capacity)
+    if (self->len == self->cap)
     {
-        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
-        self->data = realloc(self->data, sizeof(char*) * self->capacity);
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
     }
 
     self->data[self->len++] = value;

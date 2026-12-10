@@ -10,13 +10,13 @@ static func Transpiler::sizeof_arg(Transpiler* self, Expr* expr)
     {
         Transpiler::type(self, expr.types.data[0]);
     }
-    else if (Eval::type_path(&self.eval, expr.lhs.data))
+    else if (Eval::type_path(&self.eval, expr.lhs))
     {
-        Transpiler::type(self, Type { .name = expr.lhs.data.path.data[0] });
+        Transpiler::type(self, Type { .name = expr.lhs.path.data[0] });
     }
     else
     {
-        Transpiler::expr(self, expr.lhs.data);
+        Transpiler::expr(self, expr.lhs);
     }
 }
 
@@ -46,11 +46,11 @@ func Transpiler::expr(Transpiler* self, Expr* expr)
             Transpiler::cond(self, expr);
             break;
         case ExprKind::Assign:
-            Transpiler::expr(self, expr.lhs.data);
+            Transpiler::expr(self, expr.lhs);
             Buf::add(self.out, " ");
             Buf::add_str(self.out, expr.text);
             Buf::add(self.out, " ");
-            Transpiler::value(self, expr.rhs.data);
+            Transpiler::value(self, expr.rhs);
             break;
         case ExprKind::Postfix:
             Transpiler::postfix(self, expr);

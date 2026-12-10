@@ -57,6 +57,7 @@ String String_sub(String self, int start, int end);
 String String_trim(String self);
 String String_next(String* rest, char sep);
 int String_is_any(String self, char* words);
+String String_dup(String self);
 char* String_to_c(String self);
 Maybe_long String_to_long(String self);
 Maybe_double String_to_double(String self);

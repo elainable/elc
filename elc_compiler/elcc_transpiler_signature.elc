@@ -9,13 +9,13 @@ static func Transpiler::signature(Transpiler* self, Decl* decl)
         Buf::add(self.out, "static ");
     }
 
-    if (decl.type.data == 0)
+    if (decl.type == 0)
     {
         Buf::add(self.out, "void");
     }
     else
     {
-        Transpiler::type(self, decl.type.data[0]);
+        Transpiler::type(self, decl.type[0]);
     }
 
     Buf::add(self.out, " ");

@@ -48,7 +48,7 @@ static func Transpiler::func_ref(Transpiler* self, Expr* expr, Decl* decl)
     Dynarr<Type> types = expr.types;
 
     // HashMap::set(&ages, key, 30): the type args come from the args
-    if (types.len == 0 && decl.generics.len > 0 && self.call != 0 && self.call.lhs.data == expr)
+    if (types.len == 0 && decl.generics.len > 0 && self.call != 0 && self.call.lhs == expr)
     {
         types = Eval::type_args(&self.eval, expr, decl, Transpiler::arg_types(self, self.call));
     }

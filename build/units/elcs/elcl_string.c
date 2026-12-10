@@ -154,6 +154,11 @@ int String_is_any(String self, char* words)
     return 0;
 }
 
+String String_dup(String self)
+{
+    return (String){ .data = String_to_c(self), .len = self.len, };
+}
+
 char* String_to_c(String self)
 {
     char *text = malloc(self.len + 1);

@@ -21,9 +21,9 @@ func Eval::func(Eval* self, Decl* decl)
 
     Eval::snapshot(self, decl.line);
 
-    if (decl.type.data != 0)
+    if (decl.type != 0)
     {
-        Maybe<Type> ret = Eval::resolve(self, decl.type.data[0]);
+        Maybe<Type> ret = Eval::resolve(self, decl.type[0]);
 
         if (ret.kind == MaybeKind::Just)
         {
@@ -32,7 +32,7 @@ func Eval::func(Eval* self, Decl* decl)
     }
 
     // a func of a trait has no body
-    if (decl.body.data == 0)
+    if (decl.body == 0)
     {
         if (decl.path.len != 2 || Eval::find(self, DeclKind::Trait, decl.path.data[0]) < 0)
         {
@@ -43,8 +43,8 @@ func Eval::func(Eval* self, Decl* decl)
     }
 
     // inline { raw C } bodies are not checked
-    if (decl.body.data.kind == ExprKind::Block)
+    if (decl.body.kind == ExprKind::Block)
     {
-        Eval::block(self, decl.body.data);
+        Eval::block(self, decl.body);
     }
 }

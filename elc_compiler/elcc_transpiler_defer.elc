@@ -44,18 +44,18 @@ static func Transpiler::ret_defers(Transpiler* self, Stat* stat)
     Buf::add(self.out, "{");
     self.indent++;
 
-    if (stat.expr.data != 0)
+    if (stat.expr != 0)
     {
         Transpiler::newline(self);
-        Transpiler::declarator(self, self.eval.current.type.data[0], String::from_cstr("elc_ret"), Dynarr<Expr> {});
+        Transpiler::declarator(self, self.eval.current.type[0], String::from_cstr("elc_ret"), Dynarr<Expr> {});
         Buf::add(self.out, " = ");
-        Transpiler::value(self, stat.expr.data);
+        Transpiler::value(self, stat.expr);
         Buf::add(self.out, ";");
     }
 
     Transpiler::run_defers(self, 0);
     Transpiler::newline(self);
-    Buf::add(self.out, stat.expr.data != 0 ? "return elc_ret;" : "return;");
+    Buf::add(self.out, stat.expr != 0 ? "return elc_ret;" : "return;");
     self.indent--;
     Transpiler::newline(self);
     Buf::add(self.out, "}");

@@ -9,7 +9,7 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
     // written where the block is left
     if (stat.kind == StatKind::Defer)
     {
-        Dynarr::push(&self.defers, stat.other.data[0]);
+        Dynarr::push(&self.defers, stat.other[0]);
 
         return;
     }
@@ -20,34 +20,34 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
     switch (stat.kind)
     {
         case StatKind::Expr:
-            Transpiler::expr_stat(self, stat.expr.data);
+            Transpiler::expr_stat(self, stat.expr);
             break;
         case StatKind::Decl:
-            Transpiler::var(self, stat.decl.data);
+            Transpiler::var(self, stat.decl);
             break;
         case StatKind::If:
             Transpiler::if_stat(self, stat);
             break;
         case StatKind::While:
             Buf::add(self.out, "while (");
-            Transpiler::value(self, stat.expr.data);
+            Transpiler::value(self, stat.expr);
             Buf::add(self.out, ")");
             Transpiler::newline(self);
-            Transpiler::loop_body(self, stat.body.data, 1);
+            Transpiler::loop_body(self, stat.body, 1);
             break;
         case StatKind::For:
             Transpiler::for_stat(self, stat);
             break;
         case StatKind::Switch:
             Buf::add(self.out, "switch (");
-            Transpiler::value(self, stat.expr.data);
+            Transpiler::value(self, stat.expr);
             Buf::add(self.out, ")");
             Transpiler::newline(self);
-            Transpiler::loop_body(self, stat.body.data, 0);
+            Transpiler::loop_body(self, stat.body, 0);
             break;
         case StatKind::Case:
             Buf::add(self.out, "case ");
-            Transpiler::value(self, stat.expr.data);
+            Transpiler::value(self, stat.expr);
             Buf::add(self.out, ":");
             break;
         case StatKind::Default:
@@ -74,13 +74,13 @@ static func Transpiler::for_stat(Transpiler* self, Stat* stat)
 
     Buf::add(self.out, "for (");
 
-    if (stat.init.data != 0 && stat.init.data.kind == StatKind::Decl)
+    if (stat.init != 0 && stat.init.kind == StatKind::Decl)
     {
-        Transpiler::var(self, stat.init.data.decl.data);
+        Transpiler::var(self, stat.init.decl);
     }
-    else if (stat.init.data != 0)
+    else if (stat.init != 0)
     {
-        Transpiler::value(self, stat.init.data.expr.data);
+        Transpiler::value(self, stat.init.expr);
         Buf::add(self.out, ";");
     }
     else
@@ -88,23 +88,23 @@ static func Transpiler::for_stat(Transpiler* self, Stat* stat)
         Buf::add(self.out, ";");
     }
 
-    if (stat.expr.data != 0)
+    if (stat.expr != 0)
     {
         Buf::add(self.out, " ");
-        Transpiler::value(self, stat.expr.data);
+        Transpiler::value(self, stat.expr);
     }
 
     Buf::add(self.out, ";");
 
-    if (stat.step.data != 0)
+    if (stat.step != 0)
     {
         Buf::add(self.out, " ");
-        Transpiler::value(self, stat.step.data);
+        Transpiler::value(self, stat.step);
     }
 
     Buf::add(self.out, ")");
     Transpiler::newline(self);
-    Transpiler::loop_body(self, stat.body.data, 1);
+    Transpiler::loop_body(self, stat.body, 1);
     self.eval.vars.len = vars_len;
 }
 
@@ -138,10 +138,10 @@ static func Transpiler::ret(Transpiler* self, Stat* stat)
 
     Buf::add(self.out, "return");
 
-    if (stat.expr.data != 0)
+    if (stat.expr != 0)
     {
         Buf::add(self.out, " ");
-        Transpiler::value(self, stat.expr.data);
+        Transpiler::value(self, stat.expr);
     }
 
     Buf::add(self.out, ";");

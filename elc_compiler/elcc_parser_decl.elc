@@ -62,7 +62,7 @@ func Parser::decl(Parser* self) -> Decl
     if (Parser::is_var(*self))
     {
         Stat    stat = Parser::var(self, Stat { .line = decl.line });
-        Decl    var = stat.decl.data[0];
+        Decl    var = stat.decl[0];
 
         var.is_static = decl.is_static;
         Parser::expect(self, ";");
@@ -192,7 +192,7 @@ static func Parser::inner(Parser* self, Decl* owner) -> Field
 static func Parser::typedef_decl(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Alias;
-    decl.type = Mem::Box(Parser::type(self));
+    decl.type = Mem::box(Parser::type(self));
     decl.name = Parser::ident(self);
     Parser::names(self, &decl.generics);
     Parser::expect(self, ";");

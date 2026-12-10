@@ -44,26 +44,26 @@ static func Parser::var(Parser* self, Stat stat) -> Stat
     Decl    var = Decl {
         .kind = DeclKind::Var,
         .line = stat.line,
-        .type = Mem::Box(type),
+        .type = Mem::box(type),
     };
 
     var.name = Parser::ident(self);
-    Parser::sizes(self, &var.sizes, var.type.data);
+    Parser::sizes(self, &var.sizes, var.type);
 
     if (Parser::eat(self, "="))
     {
         if (var.sizes.len > 0 && Parser::is(self, "{"))
         {
-            var.body = Mem::Box(Parser::array_lit(self));
+            var.body = Mem::box(Parser::array_lit(self));
         }
         else
         {
-            var.body = Mem::Box(Parser::expr(self));
+            var.body = Mem::box(Parser::expr(self));
         }
     }
 
     stat.kind = StatKind::Decl;
-    stat.decl = Mem::Box(var);
+    stat.decl = Mem::box(var);
 
     return stat;
 }

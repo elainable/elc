@@ -90,11 +90,11 @@ struct Decl
     Dynarr<Field>   fields;
 
     // Func: return / Var, Alias (typedef): type
-    Ptr<Type>       type;
+    Type*           type;
 
     // Var: int counts[16], like Field sizes
     Dynarr<Expr>    sizes;
 
     // Func: body, none in a trait / Var: value
-    Ptr<Expr>       body;
+    Expr*           body;
 }

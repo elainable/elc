@@ -6,6 +6,7 @@
 #include "elcl_index.h"
 #include "elcl_slice.h"
 #include "elcl_maybe.h"
+#include "elcl_mem.h"
 
 
 

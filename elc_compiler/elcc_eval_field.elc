@@ -98,7 +98,7 @@ func Eval::anon_of(Eval* self, Decl* decl, String name) -> int
 // a.b (also through pointers)
 static func Eval::member(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> owner = Eval::expr(self, expr.lhs.data);
+    Maybe<Type> owner = Eval::expr(self, expr.lhs);
 
     if (owner.kind == MaybeKind::Nothing)
     {
@@ -121,13 +121,13 @@ static func Eval::struct_lit(Eval* self, Expr* expr) -> Maybe<Type>
     for (int i = 0; i < expr.fields.len; i++)
     {
         FieldInit   init = expr.fields.data[i];
-        Maybe<Type> got = Eval::expr(self, init.value.data);
+        Maybe<Type> got = Eval::expr(self, init.value);
 
         if (type.kind == MaybeKind::Just)
         {
             Maybe<Type> want = Eval::field_type(self, type.value, init.name, expr.line);
 
-            Eval::check(self, expr.line, init.value.data.span, want, got);
+            Eval::check(self, expr.line, init.value.span, want, got);
         }
     }
 

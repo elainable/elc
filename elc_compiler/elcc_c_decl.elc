@@ -83,7 +83,7 @@ func CReader::global(CReader* self, int name, Type type)
     Decl decl = Decl {
         .kind = DeclKind::Var,
         .name = CReader::text(self, name),
-        .type = Mem::Box(type),
+        .type = Mem::box(type),
         .file = self.tokens.data[name].file,
         .line = self.tokens.data[name].line,
     };

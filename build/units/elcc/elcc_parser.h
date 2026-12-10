@@ -44,29 +44,13 @@ typedef struct Dynarr_String Dynarr_String;
 #define ELC_TYPEDEF_Dynarr_Expr
 typedef struct Dynarr_Expr Dynarr_Expr;
 #endif
-#ifndef ELC_TYPEDEF_Ptr_Expr
-#define ELC_TYPEDEF_Ptr_Expr
-typedef struct Ptr_Expr Ptr_Expr;
-#endif
 #ifndef ELC_TYPEDEF_Dynarr_FieldInit
 #define ELC_TYPEDEF_Dynarr_FieldInit
 typedef struct Dynarr_FieldInit Dynarr_FieldInit;
 #endif
-#ifndef ELC_TYPEDEF_Ptr_Stat
-#define ELC_TYPEDEF_Ptr_Stat
-typedef struct Ptr_Stat Ptr_Stat;
-#endif
 #ifndef ELC_TYPEDEF_Dynarr_Stat
 #define ELC_TYPEDEF_Dynarr_Stat
 typedef struct Dynarr_Stat Dynarr_Stat;
-#endif
-#ifndef ELC_TYPEDEF_Ptr_Type
-#define ELC_TYPEDEF_Ptr_Type
-typedef struct Ptr_Type Ptr_Type;
-#endif
-#ifndef ELC_TYPEDEF_Ptr_Decl
-#define ELC_TYPEDEF_Ptr_Decl
-typedef struct Ptr_Decl Ptr_Decl;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Attr
 #define ELC_TYPEDEF_Dynarr_Attr
@@ -104,7 +88,8 @@ struct Dynarr_Diag
 {
     Diag* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -114,7 +99,8 @@ struct Dynarr_Decl
 {
     Decl* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -133,39 +119,8 @@ struct Dynarr_Type
 {
     Type* data;
     int len;
-    int capacity;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Expr
-#define ELC_STRUCT_Ptr_Expr
-struct Ptr_Expr
-{
-    Expr* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Stat
-#define ELC_STRUCT_Ptr_Stat
-struct Ptr_Stat
-{
-    Stat* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Type
-#define ELC_STRUCT_Ptr_Type
-struct Ptr_Type
-{
-    Type* data;
-};
-#endif
-
-#ifndef ELC_STRUCT_Ptr_Decl
-#define ELC_STRUCT_Ptr_Decl
-struct Ptr_Decl
-{
-    Decl* data;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -175,7 +130,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -185,7 +141,8 @@ struct Dynarr_Expr
 {
     Expr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -195,7 +152,8 @@ struct Dynarr_FieldInit
 {
     FieldInit* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -205,7 +163,8 @@ struct Dynarr_Stat
 {
     Stat* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -215,7 +174,8 @@ struct Dynarr_Attr
 {
     Attr* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -225,7 +185,8 @@ struct Dynarr_Field
 {
     Field* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -235,7 +196,8 @@ struct Dynarr_Bound
 {
     Bound* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 

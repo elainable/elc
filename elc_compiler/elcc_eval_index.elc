@@ -3,12 +3,12 @@
 // a[i]
 static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
 {
-    Maybe<Type> type = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs.data));
-    Maybe<Type> at = Eval::expr(self, expr.rhs.data);
+    Maybe<Type> type = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs));
+    Maybe<Type> at = Eval::expr(self, expr.rhs);
 
     if (at.kind == MaybeKind::Just && !Type::is_number(at.value))
     {
-        Eval::error(self, expr.line, expr.rhs.data.span, "index is not a number", at.value.name);
+        Eval::error(self, expr.line, expr.rhs.span, "index is not a number", at.value.name);
     }
 
     if (type.kind == MaybeKind::Nothing)
@@ -33,13 +33,13 @@ static func Eval::index_at(Eval* self, Expr* expr, Type type) -> Maybe<Type>
 
     if (at < 0)
     {
-        Eval::error(self, expr.line, expr.lhs.data.span, "cannot index", type.name);
+        Eval::error(self, expr.line, expr.lhs.span, "cannot index", type.name);
 
         return Maybe::nothing::<Type>();
     }
 
     Decl*       func = &self.decls.data[at];
-    Maybe<Type> ret = Type::subst(func.type.data[0], func.generics, type.args);
+    Maybe<Type> ret = Type::subst(func.type[0], func.generics, type.args);
 
     if (ret.kind == MaybeKind::Just)
     {
@@ -60,7 +60,7 @@ func Eval::index_func(Eval* self, Type type) -> int
 
     int at = Eval::find_func(self, path);
 
-    if (at < 0 || !String::is(self.decls.data[at].trait, "Index") || self.decls.data[at].type.data == 0)
+    if (at < 0 || !String::is(self.decls.data[at].trait, "Index") || self.decls.data[at].type == 0)
     {
         return -1;
     }

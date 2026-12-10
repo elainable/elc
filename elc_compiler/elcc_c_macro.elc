@@ -98,7 +98,7 @@ func CReader::macros(CReader* self, Pre* pre)
         if (!macro.has_params && type.kind == MaybeKind::Just)
         {
             decl.kind = DeclKind::Var;
-            decl.type = Mem::Box(type.value);
+            decl.type = Mem::box(type.value);
         }
 
         CReader::add(self, decl);

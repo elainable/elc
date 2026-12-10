@@ -1,6 +1,6 @@
 #header "elcl_list.h"
 #include <stdlib.h>
-#include elcl::{Maybe}
+#include elcl::{Maybe, Mem}
 
 struct ListNode<T>
 {
@@ -10,12 +10,13 @@ struct ListNode<T>
 }
 
 // a list linked both ways: head to tail by next, tail to head by prev.
-// List<T> {} is an empty one
+// its nodes are from alloc. List<T> {} is an empty one on malloc
 struct List<T>
 {
     ListNode<T>*    head;
     ListNode<T>*    tail;
     int             len;
+    Alloc           alloc;
 }
 
 func List::new<T>() -> List<T>
@@ -38,7 +39,7 @@ func List::unshift<T>(List<T>* self, T value) -> ListNode<T>*
 // add value after at, or at the front when at is 0
 func List::insert<T>(List<T>* self, ListNode<T>* at, T value) -> ListNode<T>*
 {
-    ListNode<T>* node = (ListNode<T>*)malloc(sizeof(ListNode<T>));
+    ListNode<T>* node = (ListNode<T>*)Alloc::resize(self.alloc, 0, 0, sizeof(ListNode<T>));
 
     node.value = value;
     node.prev = at;
@@ -89,7 +90,7 @@ func List::remove<T>(List<T>* self, ListNode<T>* node)
     }
 
     self.len--;
-    free(node);
+    Alloc::resize(self.alloc, node, sizeof(ListNode<T>), 0);
 }
 
 // take the last value out

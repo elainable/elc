@@ -64,7 +64,8 @@ struct Dynarr_Decl
 {
     Decl* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -74,7 +75,8 @@ struct Dynarr_String
 {
     String* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -84,7 +86,8 @@ struct Dynarr_Dynarr_int
 {
     Dynarr_int* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -94,7 +97,8 @@ struct Dynarr_int
 {
     int* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -106,6 +110,7 @@ struct HashMap_String_Dynarr_int
     Dynarr_Dynarr_int values;
     Dynarr_int next;
     Dynarr_int heads;
+    Alloc alloc;
 };
 #endif
 
@@ -115,7 +120,8 @@ struct Dynarr_Var
 {
     Var* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -125,7 +131,8 @@ struct Dynarr_Type
 {
     Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -135,7 +142,8 @@ struct Dynarr_Diag
 {
     Diag* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 
@@ -171,7 +179,8 @@ struct Dynarr_Maybe_Type
 {
     Maybe_Type* data;
     int len;
-    int capacity;
+    int cap;
+    Alloc alloc;
 };
 #endif
 

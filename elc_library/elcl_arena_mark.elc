@@ -1,0 +1,31 @@
+#module "./elcl_arena.elc"
+
+// a place in an arena to go back to
+struct ArenaMark
+{
+    int         blocks;
+    c_string    at;
+    long        left;
+}
+
+// where the arena is now: Arena::reset to it frees all that is taken after
+func Arena::mark(Arena* self) -> ArenaMark
+{
+    return ArenaMark {
+        .blocks = self.blocks.len,
+        .at = self.at,
+        .left = self.left,
+    };
+}
+
+// free what was taken after mark; ArenaMark {} frees all and keeps nothing
+func Arena::reset(Arena* self, ArenaMark mark)
+{
+    while (self.blocks.len > mark.blocks)
+    {
+        free(Dynarr::pop(&self.blocks).value);
+    }
+
+    self.at = mark.at;
+    self.left = mark.left;
+}
