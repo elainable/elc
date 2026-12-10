@@ -43,6 +43,15 @@ func Parser::stat(Parser* self) -> Stat
         return stat;
     }
 
+    // defer free(p); or defer { ... }: runs when the block is left, the last one first
+    if (Parser::eat(self, "defer"))
+    {
+        stat.kind = StatKind::Defer;
+        stat.other = Mem::Box::<Stat>(Parser::stat(self));
+
+        return stat;
+    }
+
     if (Parser::eat(self, "while"))
     {
         stat.kind = StatKind::While;

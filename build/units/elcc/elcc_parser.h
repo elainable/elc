@@ -52,13 +52,13 @@ typedef struct Ptr_Expr Ptr_Expr;
 #define ELC_TYPEDEF_Dynarr_FieldInit
 typedef struct Dynarr_FieldInit Dynarr_FieldInit;
 #endif
-#ifndef ELC_TYPEDEF_Dynarr_Stat
-#define ELC_TYPEDEF_Dynarr_Stat
-typedef struct Dynarr_Stat Dynarr_Stat;
-#endif
 #ifndef ELC_TYPEDEF_Ptr_Stat
 #define ELC_TYPEDEF_Ptr_Stat
 typedef struct Ptr_Stat Ptr_Stat;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Stat
+#define ELC_TYPEDEF_Dynarr_Stat
+typedef struct Dynarr_Stat Dynarr_Stat;
 #endif
 #ifndef ELC_TYPEDEF_Ptr_Type
 #define ELC_TYPEDEF_Ptr_Type

@@ -2,7 +2,7 @@
 
 static int is_alpha(char c);
 static int is_digit(char c);
-static int is_two(char* s);
+static int symbol_len(char* s);
 static void Lexer_skip(Lexer* self);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
@@ -10,6 +10,8 @@ static Type Parser_func_type(Parser* self);
 static Expr Parser_ternary(Parser* self);
 static int Parser_is_assign(Parser* self);
 static int precedence(String op);
+static int has_word(char* words, String op);
+static String Parser_op(Parser* self);
 static Expr Parser_binary(Parser* self, int min);
 static int Parser_type_parens(Parser self);
 static Token Parser_after_parens(Parser self);
@@ -50,8 +52,8 @@ static void Dynarr_push_String(Dynarr_String* self, String value);
 static Ptr_Expr Mem_Box_Expr(Expr value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value);
-static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static Ptr_Stat Mem_Box_Stat(Stat value);
+static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static Ptr_Type Mem_Box_Type(Type value);
 static Ptr_Decl Mem_Box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
@@ -119,19 +121,25 @@ static int is_digit(char c)
     return isdigit((unsigned char)c);
 }
 
-static int is_two(char* s)
+static int symbol_len(char* s)
 {
-    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||",
-                          "++", "--", "+=", "-=", "*=", "/=", "%=" };
-    for (int i = 0; i < 15; i++)
+    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
+                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<" };
+
+    if ((s[0] == '<' || s[0] == '>') && s[1] == s[0] && s[2] == '=')
+    {
+        return 3;
+    }
+
+    for (int i = 0; i < 19; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {
-            return 1;
+            return 2;
         }
     }
 
-    return 0;
+    return 1;
 }
 
 static void Lexer_skip(Lexer* self)
@@ -258,7 +266,7 @@ Token Lexer_next(Lexer* self)
     else if (is_digit(s[0]))
     {
         kind = TokenKind_IntLit;
-        while ((is_digit(s[len]) || (s[len] == '.')))
+        while (((is_digit(s[len]) || is_alpha(s[len])) || (s[len] == '.')))
         {
             if ((s[len] == '.'))
             {
@@ -289,9 +297,9 @@ Token Lexer_next(Lexer* self)
         }
         (len++);
     }
-    else if (is_two(s))
+    else
     {
-        len = 2;
+        len = symbol_len(s);
     }
     self->pos += len;
     return (Token){ .kind = kind, .text = (String){ .data = s, .len = len, }, .line = self->line, };
@@ -467,7 +475,7 @@ static Expr Parser_ternary(Parser* self)
 
 static int Parser_is_assign(Parser* self)
 {
-    return (((((Parser_is(self, "=") || Parser_is(self, "+=")) || Parser_is(self, "-=")) || Parser_is(self, "*=")) || Parser_is(self, "/=")) || Parser_is(self, "%="));
+    return ((((((((((Parser_is(self, "=") || Parser_is(self, "+=")) || Parser_is(self, "-=")) || Parser_is(self, "*=")) || Parser_is(self, "/=")) || Parser_is(self, "%=")) || Parser_is(self, "&=")) || Parser_is(self, "|=")) || Parser_is(self, "^=")) || Parser_is(self, "<<=")) || Parser_is(self, ">>="));
 }
 
 Expr Parser_expr(Parser* self)
@@ -485,39 +493,56 @@ Expr Parser_expr(Parser* self)
 
 static int precedence(String op)
 {
-    if (String_is(op, "||"))
+    char* ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %", };
+    for (int i = 0; (i < 10); (i++))
     {
-        return 1;
-    }
-    if (String_is(op, "&&"))
-    {
-        return 2;
-    }
-    if ((String_is(op, "==") || String_is(op, "!=")))
-    {
-        return 3;
-    }
-    if ((((String_is(op, "<") || String_is(op, ">")) || String_is(op, "<=")) || String_is(op, ">=")))
-    {
-        return 4;
-    }
-    if ((String_is(op, "+") || String_is(op, "-")))
-    {
-        return 5;
-    }
-    if (((String_is(op, "*") || String_is(op, "/")) || String_is(op, "%")))
-    {
-        return 6;
+        if (has_word(ops[i], op))
+        {
+            return (i + 1);
+        }
     }
     return 0;
+}
+
+static int has_word(char* words, String op)
+{
+    for (const char *at = words; *at; )
+    {
+        size_t len = strcspn(at, " ");
+
+        if (len == (size_t)op.len && strncmp(at, op.data, len) == 0)
+        {
+            return 1;
+        }
+
+        at += len + (at[len] == ' ');
+    }
+
+    return 0;
+}
+
+static String Parser_op(Parser* self)
+{
+    String text = self->token.text;
+    if ((String_is(text, ">") && (text.data[1] == '>')))
+    {
+        text.len = 2;
+    }
+    return text;
 }
 
 static Expr Parser_binary(Parser* self, int min)
 {
     Expr lhs = Parser_unary(self);
-    while (((self->token.kind == TokenKind_Symbol) && (precedence(self->token.text) >= min)))
+    while (((self->token.kind == TokenKind_Symbol) && (precedence(Parser_op(self)) >= min)))
     {
+        String text = Parser_op(self);
         Token op = Parser_advance(self);
+        if ((text.len > op.text.len))
+        {
+            op.text = text;
+            Parser_advance(self);
+        }
         Expr rhs = Parser_binary(self, (precedence(op.text) + 1));
         lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(rhs), };
         lhs.span = Parser_span(self, lhs.lhs.data->span.data);
@@ -627,7 +652,7 @@ static Expr Parser_unary(Parser* self)
     {
         return Parser_cast(self);
     }
-    if (((((((!Parser_is(self, "-")) && (!Parser_is(self, "!"))) && (!Parser_is(self, "*"))) && (!Parser_is(self, "&"))) && (!Parser_is(self, "++"))) && (!Parser_is(self, "--"))))
+    if ((((((((!Parser_is(self, "-")) && (!Parser_is(self, "!"))) && (!Parser_is(self, "*"))) && (!Parser_is(self, "&"))) && (!Parser_is(self, "~"))) && (!Parser_is(self, "++"))) && (!Parser_is(self, "--"))))
     {
         return Parser_postfix(self);
     }
@@ -851,6 +876,12 @@ Stat Parser_stat(Parser* self)
     {
         stat.kind = StatKind_Default;
         Parser_expect(self, ":");
+        return stat;
+    }
+    if (Parser_eat(self, "defer"))
+    {
+        stat.kind = StatKind_Defer;
+        stat.other = Mem_Box_Stat(Parser_stat(self));
         return stat;
     }
     if (Parser_eat(self, "while"))
@@ -1509,6 +1540,13 @@ static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value)
     self->data[self->length++] = value;
 }
 
+static Ptr_Stat Mem_Box_Stat(Stat value)
+{
+    Ptr_Stat ptr = Mem_Alloc_Stat(1);
+    ptr.data[0] = value;
+    return ptr;
+}
+
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
     if (self->length == self->capacity)
@@ -1518,13 +1556,6 @@ static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
     }
 
     self->data[self->length++] = value;
-}
-
-static Ptr_Stat Mem_Box_Stat(Stat value)
-{
-    Ptr_Stat ptr = Mem_Alloc_Stat(1);
-    ptr.data[0] = value;
-    return ptr;
 }
 
 static Ptr_Type Mem_Box_Type(Type value)

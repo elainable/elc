@@ -14,7 +14,19 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     }
     else if (stat.kind == StatKind::For)
     {
+        int jump_out = self.jump_out;
+
+        self.jump_out = 0;
         Eval::for_stat(self, stat);
+        self.jump_out = jump_out;
+    }
+    else if (stat.kind == StatKind::Defer)
+    {
+        Eval::defer(self, stat);
+    }
+    else if ((stat.kind == StatKind::Break || stat.kind == StatKind::Continue) && self.jump_out)
+    {
+        Eval::error(self, stat.line, String::from_c_string(""), "cannot leave a defer with", String::from_c_string(stat.kind == StatKind::Break ? "break" : "continue"));
     }
     else if (stat.kind == StatKind::Case)
     {
@@ -22,8 +34,17 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     }
     else if (stat.kind == StatKind::If || stat.kind == StatKind::While || stat.kind == StatKind::Switch)
     {
+        int jump_out = self.jump_out;
+
+        // break and continue in a loop of the defer stay in it
+        if (stat.kind != StatKind::If)
+        {
+            self.jump_out = 0;
+        }
+
         Eval::expr(self, stat.expr.data);
         Eval::block(self, stat.body.data);
+        self.jump_out = jump_out;
 
         if (stat.other.data != 0)
         {
@@ -62,8 +83,24 @@ static func Eval::for_stat(Eval* self, Stat* stat)
     self.vars.length = vars_len;
 }
 
+static func Eval::defer(Eval* self, Stat* stat)
+{
+    int jump_out = self.jump_out;
+
+    self.in_defer++;
+    self.jump_out = 1;
+    Eval::stat(self, stat.other.data);
+    self.in_defer--;
+    self.jump_out = jump_out;
+}
+
 static func Eval::ret(Eval* self, Stat* stat)
 {
+    if (self.in_defer > 0)
+    {
+        Eval::error(self, stat.line, String::from_c_string(""), "cannot leave a defer with", String::from_c_string("return"));
+    }
+
     Maybe<Type> want = Maybe::just::<Type>(Type::named("void"));
     Maybe<Type> got = Maybe::just::<Type>(Type::named("void"));
     String      span = String {};

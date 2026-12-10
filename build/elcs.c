@@ -164,6 +164,7 @@ typedef enum
     StatKind_Switch,
     StatKind_Case,
     StatKind_Default,
+    StatKind_Defer,
 } StatKind;
 
 #ifndef ELC_TYPEDEF_Ptr_Decl
@@ -436,6 +437,8 @@ struct Eval
     Dynarr_Diag diags;
     int stop_line;
     Dynarr_Var seen;
+    int in_defer;
+    int jump_out;
 };
 
 struct Lexer
@@ -976,6 +979,7 @@ void Eval_writable(Eval* self, Expr* target, Maybe_Type type);
 Type Eval_func_type(Decl* decl);
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line);
 int Eval_anon_of(Eval* self, Decl* decl, String name);
+int Eval_index_func(Eval* self, Type type);
 Maybe_Type Eval_block(Eval* self, Expr* expr);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
 void Eval_struct_decl(Eval* self, Decl* decl);
@@ -1066,7 +1070,7 @@ static void Buf_grow(Buf* self, int n);
 static char* Unit_lib(char* path);
 static int is_alpha(char c);
 static int is_digit(char c);
-static int is_two(char* s);
+static int symbol_len(char* s);
 static void Lexer_skip(Lexer* self);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
@@ -1074,6 +1078,8 @@ static Type Parser_func_type(Parser* self);
 static Expr Parser_ternary(Parser* self);
 static int Parser_is_assign(Parser* self);
 static int precedence(String op);
+static int has_word(char* words, String op);
+static String Parser_op(Parser* self);
 static Expr Parser_binary(Parser* self, int min);
 static int Parser_type_parens(Parser self);
 static Token Parser_after_parens(Parser self);
@@ -1118,6 +1124,7 @@ static int same_path(Dynarr_String path, Dynarr_String other);
 static int Eval_generic(Eval* self, String name);
 static int Eval_impl_of(Eval* self, Decl* member, String type);
 static int Eval_is_bound(Eval* self, Type arg, String trait);
+static Type Eval_impl_type(Eval* self, Decl* decl);
 static void Eval_missing(Eval* self, Decl* decl, int trait, int index);
 static int Eval_is_member(Decl* decl, String trait);
 static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args);
@@ -1140,7 +1147,9 @@ static int Eval_has_field(Decl* decl, String name);
 static Maybe_Type Eval_member(Eval* self, Expr* expr);
 static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr);
 static Maybe_Type Eval_index(Eval* self, Expr* expr);
+static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type);
 static void Eval_for_stat(Eval* self, Stat* stat);
+static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
 static char* Unit_header_name(Unit* self, String name);
 static void Unit_header(Unit* self, String name);
@@ -1260,8 +1269,8 @@ static void Dynarr_push_String(Dynarr_String* self, String value);
 static Ptr_Expr Mem_Box_Expr(Expr value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value);
-static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static Ptr_Stat Mem_Box_Stat(Stat value);
+static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static Ptr_Type Mem_Box_Type(Type value);
 static Ptr_Decl Mem_Box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
@@ -1766,19 +1775,25 @@ static int is_digit(char c)
     return isdigit((unsigned char)c);
 }
 
-static int is_two(char* s)
+static int symbol_len(char* s)
 {
-    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||",
-                          "++", "--", "+=", "-=", "*=", "/=", "%=" };
-    for (int i = 0; i < 15; i++)
+    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
+                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<" };
+
+    if ((s[0] == '<' || s[0] == '>') && s[1] == s[0] && s[2] == '=')
+    {
+        return 3;
+    }
+
+    for (int i = 0; i < 19; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {
-            return 1;
+            return 2;
         }
     }
 
-    return 0;
+    return 1;
 }
 
 static void Lexer_skip(Lexer* self)
@@ -1905,7 +1920,7 @@ Token Lexer_next(Lexer* self)
     else if (is_digit(s[0]))
     {
         kind = TokenKind_IntLit;
-        while ((is_digit(s[len]) || (s[len] == '.')))
+        while (((is_digit(s[len]) || is_alpha(s[len])) || (s[len] == '.')))
         {
             if ((s[len] == '.'))
             {
@@ -1936,9 +1951,9 @@ Token Lexer_next(Lexer* self)
         }
         (len++);
     }
-    else if (is_two(s))
+    else
     {
-        len = 2;
+        len = symbol_len(s);
     }
     self->pos += len;
     return (Token){ .kind = kind, .text = (String){ .data = s, .len = len, }, .line = self->line, };
@@ -2114,7 +2129,7 @@ static Expr Parser_ternary(Parser* self)
 
 static int Parser_is_assign(Parser* self)
 {
-    return (((((Parser_is(self, "=") || Parser_is(self, "+=")) || Parser_is(self, "-=")) || Parser_is(self, "*=")) || Parser_is(self, "/=")) || Parser_is(self, "%="));
+    return ((((((((((Parser_is(self, "=") || Parser_is(self, "+=")) || Parser_is(self, "-=")) || Parser_is(self, "*=")) || Parser_is(self, "/=")) || Parser_is(self, "%=")) || Parser_is(self, "&=")) || Parser_is(self, "|=")) || Parser_is(self, "^=")) || Parser_is(self, "<<=")) || Parser_is(self, ">>="));
 }
 
 Expr Parser_expr(Parser* self)
@@ -2132,39 +2147,56 @@ Expr Parser_expr(Parser* self)
 
 static int precedence(String op)
 {
-    if (String_is(op, "||"))
+    char* ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %", };
+    for (int i = 0; (i < 10); (i++))
     {
-        return 1;
-    }
-    if (String_is(op, "&&"))
-    {
-        return 2;
-    }
-    if ((String_is(op, "==") || String_is(op, "!=")))
-    {
-        return 3;
-    }
-    if ((((String_is(op, "<") || String_is(op, ">")) || String_is(op, "<=")) || String_is(op, ">=")))
-    {
-        return 4;
-    }
-    if ((String_is(op, "+") || String_is(op, "-")))
-    {
-        return 5;
-    }
-    if (((String_is(op, "*") || String_is(op, "/")) || String_is(op, "%")))
-    {
-        return 6;
+        if (has_word(ops[i], op))
+        {
+            return (i + 1);
+        }
     }
     return 0;
+}
+
+static int has_word(char* words, String op)
+{
+    for (const char *at = words; *at; )
+    {
+        size_t len = strcspn(at, " ");
+
+        if (len == (size_t)op.len && strncmp(at, op.data, len) == 0)
+        {
+            return 1;
+        }
+
+        at += len + (at[len] == ' ');
+    }
+
+    return 0;
+}
+
+static String Parser_op(Parser* self)
+{
+    String text = self->token.text;
+    if ((String_is(text, ">") && (text.data[1] == '>')))
+    {
+        text.len = 2;
+    }
+    return text;
 }
 
 static Expr Parser_binary(Parser* self, int min)
 {
     Expr lhs = Parser_unary(self);
-    while (((self->token.kind == TokenKind_Symbol) && (precedence(self->token.text) >= min)))
+    while (((self->token.kind == TokenKind_Symbol) && (precedence(Parser_op(self)) >= min)))
     {
+        String text = Parser_op(self);
         Token op = Parser_advance(self);
+        if ((text.len > op.text.len))
+        {
+            op.text = text;
+            Parser_advance(self);
+        }
         Expr rhs = Parser_binary(self, (precedence(op.text) + 1));
         lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(rhs), };
         lhs.span = Parser_span(self, lhs.lhs.data->span.data);
@@ -2274,7 +2306,7 @@ static Expr Parser_unary(Parser* self)
     {
         return Parser_cast(self);
     }
-    if (((((((!Parser_is(self, "-")) && (!Parser_is(self, "!"))) && (!Parser_is(self, "*"))) && (!Parser_is(self, "&"))) && (!Parser_is(self, "++"))) && (!Parser_is(self, "--"))))
+    if ((((((((!Parser_is(self, "-")) && (!Parser_is(self, "!"))) && (!Parser_is(self, "*"))) && (!Parser_is(self, "&"))) && (!Parser_is(self, "~"))) && (!Parser_is(self, "++"))) && (!Parser_is(self, "--"))))
     {
         return Parser_postfix(self);
     }
@@ -2498,6 +2530,12 @@ Stat Parser_stat(Parser* self)
     {
         stat.kind = StatKind_Default;
         Parser_expect(self, ":");
+        return stat;
+    }
+    if (Parser_eat(self, "defer"))
+    {
+        stat.kind = StatKind_Defer;
+        stat.other = Mem_Box_Stat(Parser_stat(self));
         return stat;
     }
     if (Parser_eat(self, "while"))
@@ -3694,12 +3732,23 @@ void Eval_impl_func(Eval* self, Decl* decl, int index)
         return;
     }
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    Dynarr_push_Type((&args), (Type){ .name = decl->path.data[0], });
+    Dynarr_push_Type((&args), Eval_impl_type(self, decl));
     if ((!Eval_same_func(decl, (&self->decls.data[member]), args)))
     {
         Eval_error(self, decl->line, decl->trait, "func does not match the trait", path.data[1]);
     }
     Eval_missing(self, decl, trait, index);
+}
+
+static Type Eval_impl_type(Eval* self, Decl* decl)
+{
+    Type type = (Type){ .name = decl->path.data[0], };
+    int index = Eval_find(self, DeclKind_Struct, decl->path.data[0]);
+    for (int i = 0; (((index >= 0) && (i < self->decls.data[index].generics.length)) && (i < decl->generics.length)); (i++))
+    {
+        Dynarr_push_Type((&type.args), (Type){ .name = decl->generics.data[i], });
+    }
+    return type;
 }
 
 static void Eval_missing(Eval* self, Decl* decl, int trait, int index)
@@ -4302,11 +4351,40 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr)
     }
     if ((type.value.is_ptr == 0))
     {
-        Eval_error(self, expr->line, expr->lhs.data->span, "cannot index", type.value.name);
-        return Maybe_nothing_Type();
+        return Eval_index_at(self, expr, type.value);
     }
     (type.value.is_ptr--);
     return type;
+}
+
+static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type)
+{
+    int at = Eval_index_func(self, type);
+    if ((at < 0))
+    {
+        Eval_error(self, expr->line, expr->lhs.data->span, "cannot index", type.name);
+        return Maybe_nothing_Type();
+    }
+    Decl* func = (&self->decls.data[at]);
+    Maybe_Type ret = Type_subst(func->type.data[0], func->generics, type.args);
+    if ((ret.kind == MaybeKind_Just))
+    {
+        (ret.value.is_ptr--);
+    }
+    return ret;
+}
+
+int Eval_index_func(Eval* self, Type type)
+{
+    Dynarr_String path = (Dynarr_String){ 0 };
+    Dynarr_push_String((&path), type.name);
+    Dynarr_push_String((&path), String_from_c_string("at"));
+    int at = Eval_find_func(self, path);
+    if ((((at < 0) || (!String_is(self->decls.data[at].trait, "Index"))) || (self->decls.data[at].type.data == 0)))
+    {
+        return (-1);
+    }
+    return at;
 }
 
 Maybe_Type Eval_block(Eval* self, Expr* expr)
@@ -4337,7 +4415,18 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if ((stat->kind == StatKind_For))
     {
+        int jump_out = self->jump_out;
+        self->jump_out = 0;
         Eval_for_stat(self, stat);
+        self->jump_out = jump_out;
+    }
+    else if ((stat->kind == StatKind_Defer))
+    {
+        Eval_defer(self, stat);
+    }
+    else if ((((stat->kind == StatKind_Break) || (stat->kind == StatKind_Continue)) && self->jump_out))
+    {
+        Eval_error(self, stat->line, String_from_c_string(""), "cannot leave a defer with", String_from_c_string(((stat->kind == StatKind_Break) ? "break" : "continue")));
     }
     else if ((stat->kind == StatKind_Case))
     {
@@ -4345,8 +4434,14 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if ((((stat->kind == StatKind_If) || (stat->kind == StatKind_While)) || (stat->kind == StatKind_Switch)))
     {
+        int jump_out = self->jump_out;
+        if ((stat->kind != StatKind_If))
+        {
+            self->jump_out = 0;
+        }
         Eval_expr(self, stat->expr.data);
         Eval_block(self, stat->body.data);
+        self->jump_out = jump_out;
         if ((stat->other.data != 0))
         {
             Eval_stat(self, stat->other.data);
@@ -4378,8 +4473,22 @@ static void Eval_for_stat(Eval* self, Stat* stat)
     self->vars.length = vars_len;
 }
 
+static void Eval_defer(Eval* self, Stat* stat)
+{
+    int jump_out = self->jump_out;
+    (self->in_defer++);
+    self->jump_out = 1;
+    Eval_stat(self, stat->other.data);
+    (self->in_defer--);
+    self->jump_out = jump_out;
+}
+
 static void Eval_ret(Eval* self, Stat* stat)
 {
+    if ((self->in_defer > 0))
+    {
+        Eval_error(self, stat->line, String_from_c_string(""), "cannot leave a defer with", String_from_c_string("return"));
+    }
     Maybe_Type want = Maybe_just_Type(Type_named("void"));
     Maybe_Type got = Maybe_just_Type(Type_named("void"));
     String span = (String){ 0 };
@@ -6940,7 +7049,7 @@ static void Complete_words(Eval* eval, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
     int i = 0;
-    Complete_list(out, "func struct union enum typedef trait impl static const return if else while for switch case default break continue inline sizeof ", 14);
+    Complete_list(out, "func struct union enum typedef trait impl static const return defer if else while for switch case default break continue inline sizeof ", 14);
     Complete_list(out, "int char long float double void ", 22);
     while ((i < eval->decls.length))
     {
@@ -7944,7 +8053,7 @@ Buf Rename_run(Server* server, Doc* doc, int line, int column, String name)
 
 static int Semantic_is_keyword(String name)
 {
-    return ((((((((((((((((((((((String_is(name, "if") || String_is(name, "while")) || String_is(name, "for")) || String_is(name, "switch")) || String_is(name, "return")) || String_is(name, "func")) || String_is(name, "struct")) || String_is(name, "union")) || String_is(name, "enum")) || String_is(name, "typedef")) || String_is(name, "static")) || String_is(name, "inline")) || String_is(name, "case")) || String_is(name, "default")) || String_is(name, "else")) || String_is(name, "break")) || String_is(name, "continue")) || String_is(name, "true")) || String_is(name, "false")) || String_is(name, "sizeof")) || String_is(name, "const")) || String_is(name, "trait")) || String_is(name, "impl"));
+    return (((((((((((((((((((((((String_is(name, "if") || String_is(name, "while")) || String_is(name, "for")) || String_is(name, "switch")) || String_is(name, "return")) || String_is(name, "func")) || String_is(name, "struct")) || String_is(name, "union")) || String_is(name, "enum")) || String_is(name, "typedef")) || String_is(name, "static")) || String_is(name, "inline")) || String_is(name, "case")) || String_is(name, "default")) || String_is(name, "else")) || String_is(name, "break")) || String_is(name, "continue")) || String_is(name, "true")) || String_is(name, "false")) || String_is(name, "sizeof")) || String_is(name, "const")) || String_is(name, "trait")) || String_is(name, "impl")) || String_is(name, "defer"));
 }
 
 static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next)
@@ -8368,6 +8477,13 @@ static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value)
     self->data[self->length++] = value;
 }
 
+static Ptr_Stat Mem_Box_Stat(Stat value)
+{
+    Ptr_Stat ptr = Mem_Alloc_Stat(1);
+    ptr.data[0] = value;
+    return ptr;
+}
+
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
     if (self->length == self->capacity)
@@ -8377,13 +8493,6 @@ static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
     }
 
     self->data[self->length++] = value;
-}
-
-static Ptr_Stat Mem_Box_Stat(Stat value)
-{
-    Ptr_Stat ptr = Mem_Alloc_Stat(1);
-    ptr.data[0] = value;
-    return ptr;
 }
 
 static Ptr_Type Mem_Box_Type(Type value)

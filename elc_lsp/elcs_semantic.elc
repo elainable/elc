@@ -12,7 +12,7 @@ static func Semantic::is_keyword(String name) -> int
         || String::is(name, "case") || String::is(name, "default") || String::is(name, "else")
         || String::is(name, "break") || String::is(name, "continue") || String::is(name, "true")
         || String::is(name, "false") || String::is(name, "sizeof") || String::is(name, "const")
-        || String::is(name, "trait") || String::is(name, "impl");
+        || String::is(name, "trait") || String::is(name, "impl") || String::is(name, "defer");
 }
 
 // the kind of the name tok from the tokens around it, or -1 to leave it to the syntax colors

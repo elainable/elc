@@ -1,48 +1,70 @@
 #module "./elcc_parser.elc"
+#include <string.h>
 
+// as in C: || && | ^ & == < << + *, each binding tighter than the one before
 static func precedence(String op) -> int
 {
-    if (String::is(op, "||"))
-    {
-        return 1;
-    }
+    c_string ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %" };
 
-    if (String::is(op, "&&"))
+    for (int i = 0; i < 10; i++)
     {
-        return 2;
-    }
-
-    if (String::is(op, "==") || String::is(op, "!="))
-    {
-        return 3;
-    }
-
-    if (String::is(op, "<") || String::is(op, ">") || String::is(op, "<=") || String::is(op, ">="))
-    {
-        return 4;
-    }
-
-    if (String::is(op, "+") || String::is(op, "-"))
-    {
-        return 5;
-    }
-
-    if (String::is(op, "*") || String::is(op, "/") || String::is(op, "%"))
-    {
-        return 6;
+        if (has_word(ops[i], op))
+        {
+            return i + 1;
+        }
     }
 
     return 0;
+}
+
+// op is one of the words in words, split by spaces
+static func has_word(c_string words, String op) -> int
+inline {
+    for (const char *at = words; *at; )
+    {
+        size_t len = strcspn(at, " ");
+
+        if (len == (size_t)op.len && strncmp(at, op.data, len) == 0)
+        {
+            return 1;
+        }
+
+        at += len + (at[len] == ' ');
+    }
+
+    return 0;
+}
+
+// the operator at the token: two > right after each other are >>
+static func Parser::op(Parser* self) -> String
+{
+    String text = self.token.text;
+
+    if (String::is(text, ">") && text.data[1] == '>')
+    {
+        text.len = 2;
+    }
+
+    return text;
 }
 
 static func Parser::binary(Parser* self, int min) -> Expr
 {
     Expr lhs = Parser::unary(self);
 
-    while (self.token.kind == TokenKind::Symbol && precedence(self.token.text) >= min)
+    while (self.token.kind == TokenKind::Symbol && precedence(Parser::op(self)) >= min)
     {
+        String  text = Parser::op(self);
         Token   op = Parser::advance(self);
-        Expr    rhs = Parser::binary(self, precedence(op.text) + 1);
+
+        // >> is two tokens
+        if (text.len > op.text.len)
+        {
+            op.text = text;
+            Parser::advance(self);
+        }
+
+        Expr rhs = Parser::binary(self, precedence(op.text) + 1);
 
         lhs = Expr {
             .kind = ExprKind::Binary,

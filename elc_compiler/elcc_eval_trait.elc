@@ -183,7 +183,7 @@ func Eval::impl_func(Eval* self, Decl* decl, int index)
 
     Dynarr<Type> args = Dynarr<Type> {};
 
-    Dynarr::push::<Type>(&args, Type { .name = decl.path.data[0] });
+    Dynarr::push::<Type>(&args, Eval::impl_type(self, decl));
 
     if (!Eval::same_func(decl, &self.decls.data[member], args))
     {
@@ -191,6 +191,23 @@ func Eval::impl_func(Eval* self, Decl* decl, int index)
     }
 
     Eval::missing(self, decl, trait, index);
+}
+
+// the type an impl func is for: Point in Point::show, Dynarr<T> in Dynarr<T>::at,
+// whose type args are the first generics of the func
+static func Eval::impl_type(Eval* self, Decl* decl) -> Type
+{
+    Type    type = Type {
+        .name = decl.path.data[0],
+    };
+    int     index = Eval::find(self, DeclKind::Struct, decl.path.data[0]);
+
+    for (int i = 0; index >= 0 && i < self.decls.data[index].generics.length && i < decl.generics.length; i++)
+    {
+        Dynarr::push::<Type>(&type.args, Type { .name = decl.generics.data[i] });
+    }
+
+    return type;
 }
 
 static func Eval::missing(Eval* self, Decl* decl, int trait, int index)

@@ -13,6 +13,7 @@ enum StatKind
     Switch,
     Case,
     Default,
+    Defer,
 }
 
 struct Stat
@@ -33,6 +34,6 @@ struct Stat
     Ptr<Stat>   init;
     Ptr<Expr>   step;
 
-    // If: else
+    // If: else / Defer: what runs when the block is left
     Ptr<Stat>   other;
 }

@@ -1,0 +1,28 @@
+#header "elcl_slice.h"
+#include elcl::{Index}
+
+// len values from data, read as s[i]; it does not own them
+struct Slice<T>
+{
+    T*      data;
+    int     len;
+}
+
+func Slice::of<T>(T* data, int len) -> Slice<T>
+{
+    return Slice<T> {
+        .data = data,
+        .len = len,
+    };
+}
+
+// the values from start up to end, without end
+func Slice::sub<T>(Slice<T> self, int start, int end) -> Slice<T>
+{
+    return Slice::of::<T>(self.data + start, end - start);
+}
+
+impl Index for Slice::at<T>(Slice<T> self, int i) -> T*
+{
+    return self.data + i;
+}

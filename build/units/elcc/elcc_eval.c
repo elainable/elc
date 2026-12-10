@@ -11,6 +11,7 @@ static int same_path(Dynarr_String path, Dynarr_String other);
 static int Eval_generic(Eval* self, String name);
 static int Eval_impl_of(Eval* self, Decl* member, String type);
 static int Eval_is_bound(Eval* self, Type arg, String trait);
+static Type Eval_impl_type(Eval* self, Decl* decl);
 static void Eval_missing(Eval* self, Decl* decl, int trait, int index);
 static int Eval_is_member(Decl* decl, String trait);
 static int Eval_same_func(Decl* func, Decl* member, Dynarr_Type args);
@@ -33,7 +34,9 @@ static int Eval_has_field(Decl* decl, String name);
 static Maybe_Type Eval_member(Eval* self, Expr* expr);
 static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr);
 static Maybe_Type Eval_index(Eval* self, Expr* expr);
+static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type);
 static void Eval_for_stat(Eval* self, Stat* stat);
+static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
 static Maybe_Type Maybe_just_Type(Type value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
@@ -659,12 +662,23 @@ void Eval_impl_func(Eval* self, Decl* decl, int index)
         return;
     }
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    Dynarr_push_Type((&args), (Type){ .name = decl->path.data[0], });
+    Dynarr_push_Type((&args), Eval_impl_type(self, decl));
     if ((!Eval_same_func(decl, (&self->decls.data[member]), args)))
     {
         Eval_error(self, decl->line, decl->trait, "func does not match the trait", path.data[1]);
     }
     Eval_missing(self, decl, trait, index);
+}
+
+static Type Eval_impl_type(Eval* self, Decl* decl)
+{
+    Type type = (Type){ .name = decl->path.data[0], };
+    int index = Eval_find(self, DeclKind_Struct, decl->path.data[0]);
+    for (int i = 0; (((index >= 0) && (i < self->decls.data[index].generics.length)) && (i < decl->generics.length)); (i++))
+    {
+        Dynarr_push_Type((&type.args), (Type){ .name = decl->generics.data[i], });
+    }
+    return type;
 }
 
 static void Eval_missing(Eval* self, Decl* decl, int trait, int index)
@@ -1267,11 +1281,40 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr)
     }
     if ((type.value.is_ptr == 0))
     {
-        Eval_error(self, expr->line, expr->lhs.data->span, "cannot index", type.value.name);
-        return Maybe_nothing_Type();
+        return Eval_index_at(self, expr, type.value);
     }
     (type.value.is_ptr--);
     return type;
+}
+
+static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type)
+{
+    int at = Eval_index_func(self, type);
+    if ((at < 0))
+    {
+        Eval_error(self, expr->line, expr->lhs.data->span, "cannot index", type.name);
+        return Maybe_nothing_Type();
+    }
+    Decl* func = (&self->decls.data[at]);
+    Maybe_Type ret = Type_subst(func->type.data[0], func->generics, type.args);
+    if ((ret.kind == MaybeKind_Just))
+    {
+        (ret.value.is_ptr--);
+    }
+    return ret;
+}
+
+int Eval_index_func(Eval* self, Type type)
+{
+    Dynarr_String path = (Dynarr_String){ 0 };
+    Dynarr_push_String((&path), type.name);
+    Dynarr_push_String((&path), String_from_c_string("at"));
+    int at = Eval_find_func(self, path);
+    if ((((at < 0) || (!String_is(self->decls.data[at].trait, "Index"))) || (self->decls.data[at].type.data == 0)))
+    {
+        return (-1);
+    }
+    return at;
 }
 
 Maybe_Type Eval_block(Eval* self, Expr* expr)
@@ -1302,7 +1345,18 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if ((stat->kind == StatKind_For))
     {
+        int jump_out = self->jump_out;
+        self->jump_out = 0;
         Eval_for_stat(self, stat);
+        self->jump_out = jump_out;
+    }
+    else if ((stat->kind == StatKind_Defer))
+    {
+        Eval_defer(self, stat);
+    }
+    else if ((((stat->kind == StatKind_Break) || (stat->kind == StatKind_Continue)) && self->jump_out))
+    {
+        Eval_error(self, stat->line, String_from_c_string(""), "cannot leave a defer with", String_from_c_string(((stat->kind == StatKind_Break) ? "break" : "continue")));
     }
     else if ((stat->kind == StatKind_Case))
     {
@@ -1310,8 +1364,14 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if ((((stat->kind == StatKind_If) || (stat->kind == StatKind_While)) || (stat->kind == StatKind_Switch)))
     {
+        int jump_out = self->jump_out;
+        if ((stat->kind != StatKind_If))
+        {
+            self->jump_out = 0;
+        }
         Eval_expr(self, stat->expr.data);
         Eval_block(self, stat->body.data);
+        self->jump_out = jump_out;
         if ((stat->other.data != 0))
         {
             Eval_stat(self, stat->other.data);
@@ -1343,8 +1403,22 @@ static void Eval_for_stat(Eval* self, Stat* stat)
     self->vars.length = vars_len;
 }
 
+static void Eval_defer(Eval* self, Stat* stat)
+{
+    int jump_out = self->jump_out;
+    (self->in_defer++);
+    self->jump_out = 1;
+    Eval_stat(self, stat->other.data);
+    (self->in_defer--);
+    self->jump_out = jump_out;
+}
+
 static void Eval_ret(Eval* self, Stat* stat)
 {
+    if ((self->in_defer > 0))
+    {
+        Eval_error(self, stat->line, String_from_c_string(""), "cannot leave a defer with", String_from_c_string("return"));
+    }
     Maybe_Type want = Maybe_just_Type(Type_named("void"));
     Maybe_Type got = Maybe_just_Type(Type_named("void"));
     String span = (String){ 0 };

@@ -18,12 +18,52 @@ static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (type.value.is_ptr == 0)
     {
-        Eval::error(self, expr.line, expr.lhs.data.span, "cannot index", type.value.name);
-
-        return Maybe::nothing::<Type>();
+        return Eval::index_at(self, expr, type.value);
     }
 
     type.value.is_ptr--;
 
     return type;
+}
+
+// d[i] on a struct that impls Index: *Dynarr::at(d, i), so it is a T
+static func Eval::index_at(Eval* self, Expr* expr, Type type) -> Maybe<Type>
+{
+    int at = Eval::index_func(self, type);
+
+    if (at < 0)
+    {
+        Eval::error(self, expr.line, expr.lhs.data.span, "cannot index", type.name);
+
+        return Maybe::nothing::<Type>();
+    }
+
+    Decl*       func = &self.decls.data[at];
+    Maybe<Type> ret = Type::subst(func.type.data[0], func.generics, type.args);
+
+    if (ret.kind == MaybeKind::Just)
+    {
+        ret.value.is_ptr--;
+    }
+
+    return ret;
+}
+
+// the func that impls Index for type, like Dynarr::at, or -1.
+// d[i] is written with the trait Index of elcl
+func Eval::index_func(Eval* self, Type type) -> int
+{
+    Dynarr<String> path = Dynarr<String> {};
+
+    Dynarr::push::<String>(&path, type.name);
+    Dynarr::push::<String>(&path, String::from_c_string("at"));
+
+    int at = Eval::find_func(self, path);
+
+    if (at < 0 || !String::is(self.decls.data[at].trait, "Index") || self.decls.data[at].type.data == 0)
+    {
+        return -1;
+    }
+
+    return at;
 }

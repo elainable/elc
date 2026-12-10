@@ -1,5 +1,6 @@
 #header "elcl_dynarr.h"
 #include <stdlib.h>
+#include elcl::{Index, Slice}
 
 // a list that grows: data[0] to data[length - 1], with room for capacity.
 // Dynarr<T> {} is an empty one
@@ -25,6 +26,17 @@ inline {
     }
 
     self->data[self->length++] = value;
+}
+
+impl Index for Dynarr::at<T>(Dynarr<T> self, int i) -> T*
+{
+    return self.data + i;
+}
+
+// its values as a slice; it changes when the Dynarr grows
+func Dynarr::slice<T>(Dynarr<T>* self) -> Slice<T>
+{
+    return Slice::of::<T>(self.data, self.length);
 }
 
 func Dynarr::free<T>(Dynarr<T>* self)

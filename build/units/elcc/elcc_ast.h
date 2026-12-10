@@ -107,6 +107,7 @@ typedef enum
     StatKind_Switch,
     StatKind_Case,
     StatKind_Default,
+    StatKind_Defer,
 } StatKind;
 
 #ifndef ELC_TYPEDEF_Ptr_Decl

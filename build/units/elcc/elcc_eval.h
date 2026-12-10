@@ -146,6 +146,8 @@ struct Eval
     Dynarr_Diag diags;
     int stop_line;
     Dynarr_Var seen;
+    int in_defer;
+    int jump_out;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -203,6 +205,7 @@ void Eval_writable(Eval* self, Expr* target, Maybe_Type type);
 Type Eval_func_type(Decl* decl);
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line);
 int Eval_anon_of(Eval* self, Decl* decl, String name);
+int Eval_index_func(Eval* self, Type type);
 Maybe_Type Eval_block(Eval* self, Expr* expr);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
 void Eval_struct_decl(Eval* self, Decl* decl);

@@ -38,6 +38,10 @@ struct Eval
     Dynarr<Diag>    diags;
     int             stop_line;
     Dynarr<Var>     seen;
+
+    // inside a defer: no return; no break or continue out of it (jump is 1 outside its loops)
+    int             in_defer;
+    int             jump_out;
 }
 
 // all decls are used for lookup; only the first check_len are checked.

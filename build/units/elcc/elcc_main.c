@@ -2,7 +2,7 @@
 
 static void print_diag(Unit* unit, Diag diag);
 static String source_name(char* unit);
-static int write_units(Unit* unit, char* dir);
+static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
 
 static void print_diag(Unit* unit, Diag diag)
@@ -22,18 +22,20 @@ static void print_diag(Unit* unit, Diag diag)
 
 int main(int argc, char** argv)
 {
-    if ((argc != 3))
+    int lines = ((argc == 4) && String_is(String_from_c_string(argv[1]), "-g"));
+    char** args = (argv + lines);
+    if (((argc - lines) != 3))
     {
         print_usage();
         return 1;
     }
-    char* text = File_read(argv[1]);
+    char* text = File_read(args[1]);
     if ((text == 0))
     {
         print_usage();
         return 1;
     }
-    Unit unit = Unit_check(argv[1], text);
+    Unit unit = Unit_check(args[1], text);
     for (int i = 0; (i < unit.diags.length); (i++))
     {
         print_diag((&unit), unit.diags.data[i]);
@@ -42,12 +44,13 @@ int main(int argc, char** argv)
     {
         return 1;
     }
-    if (String_ends(String_from_c_string(argv[2]), "/"))
+    if (String_ends(String_from_c_string(args[2]), "/"))
     {
-        return write_units((&unit), argv[2]);
+        return write_units((&unit), args[2], lines);
     }
     Transpiler transpiler = Transpiler_new((&unit));
-    if ((!File_write(argv[2], Transpiler_run((&transpiler)))))
+    transpiler.lines = lines;
+    if ((!File_write(args[2], Transpiler_run((&transpiler)))))
     {
         print_usage();
         return 1;
@@ -72,7 +75,7 @@ static String source_name(char* unit)
     return (String){ .data = name, .len = strlen(name) };
 }
 
-static int write_units(Unit* unit, char* dir)
+static int write_units(Unit* unit, char* dir, int lines)
 {
     Dynarr_charp names = Unit_names(unit);
     {
@@ -83,6 +86,7 @@ static int write_units(Unit* unit, char* dir)
         Transpiler transpiler = Transpiler_new(unit);
         char* name = names.data[i];
         transpiler.unit = name;
+        transpiler.lines = lines;
         transpiler.deps = Unit_deps(unit, name);
         Transpiler_write((&transpiler));
         if (((!File_write(Path_join(dir, String_from_c_string(name)), Transpiler_header((&transpiler)))) || (!File_write(Path_join(dir, source_name(name)), Transpiler_source((&transpiler))))))
@@ -96,6 +100,6 @@ static int write_units(Unit* unit, char* dir)
 
 static void print_usage(void)
 {
-    fprintf(stderr, "usage: elcc file.elc out.c, or elcc file.elc out/ for a .c and .h per #header\n");
+    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n");
 }
 

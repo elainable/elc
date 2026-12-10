@@ -27,6 +27,9 @@ seed with the sources, so a checkout can always build itself.
 tcc out.c -o out
 ```
 
+With `-g`, each statement gets a `#line` for its `.elc` line, so C errors, gdb and
+valgrind point at the `.elc` source: `./build/elcc -g file.elc out.c && gcc -g out.c`.
+
 The library is found with `ELCL_PATH`, else `../elc_library` next to the file's folder.
 
 With a folder, each `#header "x.h"` file and the files with `#module "./x.elc"` become `x.c` and
@@ -85,8 +88,15 @@ func main() -> int
   String::hash(String self) -> int { ... }` is the func `String::hash`, checked against the
   trait (a type impls it once it has all its funcs), and in `func f<K: Hash + Eq>(K key)`,
   `K::hash(key)` is `String_hash(key)` in the copy for `K = String`.
+- `x[i]` on a struct that impls the elcl trait `Index` (`func at(Self self, int i) -> T*`)
+  is `(*Dynarr_at_int(x, i))` in C, so `x[i] = v` and `&x[i]` work as on an array; elcl's
+  `Dynarr` and `Slice` impl it. A generic type is written `impl Index for Dynarr::at<T>(...)`.
+- `defer free(p);` or `defer { ... }` runs when its block is left: at its end, or at a
+  `return`, `break` or `continue` that leaves it; the last one first. A `return x` gets x
+  before the defers run. In C each way out gets a copy of the code; a defer cannot `return`.
 - `if`/`else`, `while`, `for (int i = 0; i < n; i++)`, `switch`/`case`/`default`, `break`,
   `continue`, `return`; `+ - * / %`, `++ --`, `+= -= *= /= %=`, comparisons, `&& || !`,
+  bits `& | ^ ~ << >>` and `&= |= ^= <<= >>=` with C's precedence, `0xff`, `10u`, `1L`,
   `a ? b : c`, `(T)x`, `sizeof(T)`, `sizeof(x)`.
 - Pointers: `&x`, `*p`, `p[i]`, `p + n`, `n + p`, `p - n`, `p - q` (a `long`); `.` also reads
   through pointers.
@@ -116,7 +126,7 @@ both are written to C as the type they name.
 ## Files
 
 - `elc_compiler/`: elcc, the compiler (lexer, parser, eval, transpiler)
-- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Arr`, `List`, `HashMap` with the traits `Hash` and `Eq`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
+- `elc_library/`: elcl, the library (`Mem` with `Ptr` and `Addr`, `Dynarr`, `Slice`, `Arr`, `List`, `HashMap` with the traits `Hash` and `Eq`, `Index`, `String`, `Maybe`, `Buf`, `Result`, `File`, `Path`, `C` with `c_string`)
 - `elc_lsp/`: elcs, the language server (errors, completion, go to definition, hover, references, symbols, signature help)
 - `elc_vim/`: syntax highlighting for Vim and Neovim
 

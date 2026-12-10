@@ -13,11 +13,16 @@ static void Transpiler_ret(Transpiler* self, Stat* stat);
 static void Transpiler_newline(Transpiler* self);
 static void Transpiler_var(Transpiler* self, Decl* decl);
 static void Transpiler_if_stat(Transpiler* self, Stat* stat);
+static int Transpiler_is_jump(Stat* stat);
+static void Transpiler_jump(Transpiler* self, char* word, int from);
+static void Transpiler_ret_defers(Transpiler* self, Stat* stat);
+static void Transpiler_loop_body(Transpiler* self, Expr* body, int is_loop);
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr);
 static void Transpiler_bool_lit(Transpiler* self, Expr* expr);
 static void Transpiler_cond(Transpiler* self, Expr* expr);
 static void Transpiler_binary(Transpiler* self, Expr* expr);
 static void Transpiler_call(Transpiler* self, Expr* expr);
+static void Transpiler_index(Transpiler* self, Expr* expr);
 static void Transpiler_func_ref(Transpiler* self, Expr* expr, Decl* decl);
 static void Transpiler_anon(Transpiler* self, Maybe_Type owner, String name);
 static void Transpiler_include(Transpiler* self, Decl* decl);
@@ -32,6 +37,7 @@ static void Dynarr_push_Type(Dynarr_Type* self, Type value);
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value);
 static int is_alpha(char c);
 static int is_digit(char c);
+static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static void Eval_var(Eval* self, Decl* decl);
 static Maybe_Type Maybe_just_Type(Type value);
 
@@ -350,6 +356,7 @@ void Transpiler_func(Transpiler* self, Decl* decl, Dynarr_Type args)
     Transpiler_signature(self, decl);
     Buf_add(self->out, ";\n");
     self->out = (&self->bodies);
+    Transpiler_line_alone(self, decl->line);
     Transpiler_signature(self, decl);
     Buf_add(self->out, "\n");
     for (int i = 0; (i < decl->fields.length); (i++))
@@ -359,6 +366,7 @@ void Transpiler_func(Transpiler* self, Decl* decl, Dynarr_Type args)
     }
     if ((decl->body.data->kind == ExprKind_Inline))
     {
+        Transpiler_line_alone(self, decl->body.data->line);
         Buf_add(self->out, "{");
         Transpiler_raw(self, decl->body.data->text);
         Buf_add(self->out, "}");
@@ -454,6 +462,12 @@ static void Transpiler_word(Transpiler* self, String word)
 
 void Transpiler_stat(Transpiler* self, Stat* stat)
 {
+    if ((stat->kind == StatKind_Defer))
+    {
+        Dynarr_push_Stat((&self->defers), stat->other.data[0]);
+        return;
+    }
+    Transpiler_line(self, stat->line);
     Transpiler_newline(self);
     switch (stat->kind)
     {
@@ -471,7 +485,7 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
         Transpiler_expr(self, stat->expr.data);
         Buf_add(self->out, ")");
         Transpiler_newline(self);
-        Transpiler_block(self, stat->body.data);
+        Transpiler_loop_body(self, stat->body.data, 1);
         break;
         case StatKind_For:
         Transpiler_for_stat(self, stat);
@@ -481,7 +495,7 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
         Transpiler_expr(self, stat->expr.data);
         Buf_add(self->out, ")");
         Transpiler_newline(self);
-        Transpiler_block(self, stat->body.data);
+        Transpiler_loop_body(self, stat->body.data, 0);
         break;
         case StatKind_Case:
         Buf_add(self->out, "case ");
@@ -495,10 +509,12 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
         Transpiler_ret(self, stat);
         break;
         case StatKind_Break:
-        Buf_add(self->out, "break;");
+        Transpiler_jump(self, "break;", self->break_at);
         break;
         case StatKind_Continue:
-        Buf_add(self->out, "continue;");
+        Transpiler_jump(self, "continue;", self->continue_at);
+        break;
+        case StatKind_Defer:
         break;
     }
 }
@@ -533,7 +549,7 @@ static void Transpiler_for_stat(Transpiler* self, Stat* stat)
     }
     Buf_add(self->out, ")");
     Transpiler_newline(self);
-    Transpiler_block(self, stat->body.data);
+    Transpiler_loop_body(self, stat->body.data, 1);
     self->eval.vars.length = vars_len;
 }
 
@@ -558,6 +574,11 @@ static void Transpiler_expr_stat(Transpiler* self, Expr* expr)
 
 static void Transpiler_ret(Transpiler* self, Stat* stat)
 {
+    if ((self->defers.length > 0))
+    {
+        Transpiler_ret_defers(self, stat);
+        return;
+    }
     Buf_add(self->out, "return");
     if ((stat->expr.data != 0))
     {
@@ -576,15 +597,43 @@ static void Transpiler_newline(Transpiler* self)
     }
 }
 
+void Transpiler_line(Transpiler* self, int line)
+{
+    if ((!self->lines))
+    {
+        return;
+    }
+    Buf_add(self->out, "\n#line ");
+    Buf_add_int(self->out, line);
+    Buf_add(self->out, " \"");
+    Buf_add(self->out, self->eval.current->file);
+    Buf_add(self->out, "\"");
+}
+
+void Transpiler_line_alone(Transpiler* self, int line)
+{
+    Transpiler_line(self, line);
+    if (self->lines)
+    {
+        Buf_add(self->out, "\n");
+    }
+}
+
 void Transpiler_block(Transpiler* self, Expr* expr)
 {
     int vars_len = self->eval.vars.length;
+    int defers_len = self->defers.length;
     Buf_add(self->out, "{");
     (self->indent++);
     for (int i = 0; (i < expr->stats.length); (i++))
     {
         Transpiler_stat(self, (&expr->stats.data[i]));
     }
+    if (((expr->stats.length == 0) || (!Transpiler_is_jump((&expr->stats.data[(expr->stats.length - 1)])))))
+    {
+        Transpiler_run_defers(self, defers_len);
+    }
+    self->defers.length = defers_len;
     (self->indent--);
     Transpiler_newline(self);
     Buf_add(self->out, "}");
@@ -645,6 +694,72 @@ static void Transpiler_if_stat(Transpiler* self, Stat* stat)
         Transpiler_newline(self);
         Transpiler_block(self, stat->other.data->expr.data);
     }
+}
+
+void Transpiler_run_defers(Transpiler* self, int from)
+{
+    for (int i = (self->defers.length - 1); (i >= from); (i--))
+    {
+        Stat defer = self->defers.data[i];
+        Transpiler_stat(self, (&defer));
+    }
+}
+
+static int Transpiler_is_jump(Stat* stat)
+{
+    return (((stat->kind == StatKind_Return) || (stat->kind == StatKind_Break)) || (stat->kind == StatKind_Continue));
+}
+
+static void Transpiler_jump(Transpiler* self, char* word, int from)
+{
+    if ((self->defers.length > from))
+    {
+        Buf_add(self->out, "{");
+        (self->indent++);
+        Transpiler_run_defers(self, from);
+        Transpiler_newline(self);
+    }
+    Buf_add(self->out, word);
+    if ((self->defers.length > from))
+    {
+        (self->indent--);
+        Transpiler_newline(self);
+        Buf_add(self->out, "}");
+    }
+}
+
+static void Transpiler_ret_defers(Transpiler* self, Stat* stat)
+{
+    Buf_add(self->out, "{");
+    (self->indent++);
+    if ((stat->expr.data != 0))
+    {
+        Transpiler_newline(self);
+        Transpiler_declarator(self, self->eval.current->type.data[0], String_from_c_string("elc_ret"), (Dynarr_Expr){ 0 });
+        Buf_add(self->out, " = ");
+        Transpiler_expr(self, stat->expr.data);
+        Buf_add(self->out, ";");
+    }
+    Transpiler_run_defers(self, 0);
+    Transpiler_newline(self);
+    Buf_add(self->out, ((stat->expr.data != 0) ? "return elc_ret;" : "return;"));
+    (self->indent--);
+    Transpiler_newline(self);
+    Buf_add(self->out, "}");
+}
+
+static void Transpiler_loop_body(Transpiler* self, Expr* body, int is_loop)
+{
+    int break_at = self->break_at;
+    int continue_at = self->continue_at;
+    self->break_at = self->defers.length;
+    if (is_loop)
+    {
+        self->continue_at = self->defers.length;
+    }
+    Transpiler_block(self, body);
+    self->break_at = break_at;
+    self->continue_at = continue_at;
 }
 
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr)
@@ -708,10 +823,7 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Transpiler_call(self, expr);
         break;
         case ExprKind_Index:
-        Transpiler_expr(self, expr->lhs.data);
-        Buf_add(self->out, "[");
-        Transpiler_expr(self, expr->rhs.data);
-        Buf_add(self->out, "]");
+        Transpiler_index(self, expr);
         break;
         case ExprKind_Member:
         Transpiler_member(self, expr);
@@ -797,6 +909,41 @@ static void Transpiler_call(Transpiler* self, Expr* expr)
         Transpiler_expr(self, (&expr->args.data[i]));
     }
     Buf_add(self->out, ")");
+}
+
+static void Transpiler_index(Transpiler* self, Expr* expr)
+{
+    Maybe_Type type = Eval_unalias_maybe((&self->eval), Eval_expr((&self->eval), expr->lhs.data));
+    int at = (-1);
+    if (((type.kind == MaybeKind_Just) && (type.value.is_ptr == 0)))
+    {
+        at = Eval_index_func((&self->eval), type.value);
+    }
+    if ((at < 0))
+    {
+        Transpiler_expr(self, expr->lhs.data);
+        Buf_add(self->out, "[");
+        Transpiler_expr(self, expr->rhs.data);
+        Buf_add(self->out, "]");
+        return;
+    }
+    Decl* decl = (&self->eval.decls.data[at]);
+    Dynarr_Type args = (Dynarr_Type){ 0 };
+    for (int i = 0; (i < type.value.args.length); (i++))
+    {
+        Dynarr_push_Type((&args), Eval_expand((&self->eval), type.value.args.data[i]));
+    }
+    if (((decl->generics.length > 0) || (((self->unit != 0) && decl->is_static) && (decl->unit != self->unit))))
+    {
+        Transpiler_request(self, decl, args);
+    }
+    Buf_add(self->out, "(*");
+    Transpiler_func_name(self->out, decl, args);
+    Buf_add(self->out, "(");
+    Transpiler_expr(self, expr->lhs.data);
+    Buf_add(self->out, ", ");
+    Transpiler_expr(self, expr->rhs.data);
+    Buf_add(self->out, "))");
 }
 
 void Transpiler_path(Transpiler* self, Expr* expr)
@@ -1108,6 +1255,17 @@ static int is_alpha(char c)
 static int is_digit(char c)
 {
     return isdigit((unsigned char)c);
+}
+
+static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
+{
+    if (self->length == self->capacity)
+    {
+        self->capacity = self->capacity > 0 ? self->capacity * 2 : 4;
+        self->data = realloc(self->data, sizeof(Stat) * self->capacity);
+    }
+
+    self->data[self->length++] = value;
 }
 
 static void Eval_var(Eval* self, Decl* decl)

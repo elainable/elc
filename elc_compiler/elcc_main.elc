@@ -23,17 +23,20 @@ inline {
     }
 }
 
-// elcc file.elc out.c, or out/
+// elcc [-g] file.elc out.c, or out/
 func main(int argc, c_string* argv) -> int
 {
-    if (argc != 3)
+    int         lines = argc == 4 && String::is(String::from_c_string(argv[1]), "-g");
+    c_string*   args = argv + lines;
+
+    if (argc - lines != 3)
     {
         print_usage();
 
         return 1;
     }
 
-    c_string text = File::read(argv[1]);
+    c_string text = File::read(args[1]);
 
     if (text == 0)
     {
@@ -42,7 +45,7 @@ func main(int argc, c_string* argv) -> int
         return 1;
     }
 
-    Unit unit = Unit::check(argv[1], text);
+    Unit unit = Unit::check(args[1], text);
 
     for (int i = 0; i < unit.diags.length; i++)
     {
@@ -54,14 +57,16 @@ func main(int argc, c_string* argv) -> int
         return 1;
     }
 
-    if (String::ends(String::from_c_string(argv[2]), "/"))
+    if (String::ends(String::from_c_string(args[2]), "/"))
     {
-        return write_units(&unit, argv[2]);
+        return write_units(&unit, args[2], lines);
     }
 
     Transpiler transpiler = Transpiler::new(&unit);
 
-    if (!File::write(argv[2], Transpiler::run(&transpiler)))
+    transpiler.lines = lines;
+
+    if (!File::write(args[2], Transpiler::run(&transpiler)))
     {
         print_usage();
 
@@ -89,8 +94,8 @@ inline {
     return (String){ .data = name, .len = strlen(name) };
 }
 
-// elcc file.elc out/: a .c and a .h for each #header
-static func write_units(Unit* unit, c_string dir) -> int
+// elcc file.elc out/: a .c and a .h for each #header; lines is -g
+static func write_units(Unit* unit, c_string dir, int lines) -> int
 {
     Dynarr<c_string> names = Unit::names(unit);
 
@@ -104,6 +109,7 @@ static func write_units(Unit* unit, c_string dir) -> int
         c_string    name = names.data[i];
 
         transpiler.unit = name;
+        transpiler.lines = lines;
         transpiler.deps = Unit::deps(unit, name);
         Transpiler::write(&transpiler);
 
@@ -121,5 +127,5 @@ static func write_units(Unit* unit, c_string dir) -> int
 
 static func print_usage()
 inline {
-    fprintf(stderr, "usage: elcc file.elc out.c, or elcc file.elc out/ for a .c and .h per #header\n");
+    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n");
 }

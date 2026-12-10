@@ -48,6 +48,15 @@ struct Transpiler
     Dynarr<Type>        pending;
     Dynarr<Inst>        insts;
     int                 indent;
+
+    // elcc -g: #line before each statement, so C errors and gdb point at the .elc
+    int                 lines;
+
+    // the defers of the blocks we are in; break and continue leave the ones from
+    // break_at and continue_at on, return all of them
+    Dynarr<Stat>        defers;
+    int                 break_at;
+    int                 continue_at;
 }
 
 func Transpiler::new(Unit* unit) -> Transpiler

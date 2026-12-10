@@ -26,7 +26,8 @@ func Lexer::next(Lexer* self) -> Token
     {
         kind = TokenKind::IntLit;
 
-        while (is_digit(s[len]) || s[len] == '.')
+        // 0x7f, 10u, 1.5f: letters go with the number
+        while (is_digit(s[len]) || is_alpha(s[len]) || s[len] == '.')
         {
             if (s[len] == '.')
             {
@@ -64,9 +65,9 @@ func Lexer::next(Lexer* self) -> Token
 
         len++;
     }
-    else if (is_two(s))
+    else
     {
-        len = 2;
+        len = symbol_len(s);
     }
 
     self.pos += len;

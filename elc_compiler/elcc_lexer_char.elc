@@ -11,17 +11,25 @@ inline {
     return isdigit((unsigned char)c);
 }
 
-static func is_two(c_string s) -> int
+// the length of the symbol at s: <<= and >>=, a two-char one like ::, else 1.
+// >> is two > tokens, as it closes Ptr<Ptr<int>>; the parser reads them as a shift
+static func symbol_len(c_string s) -> int
 inline {
-    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||",
-                          "++", "--", "+=", "-=", "*=", "/=", "%=" };
-    for (int i = 0; i < 15; i++)
+    const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
+                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<" };
+
+    if ((s[0] == '<' || s[0] == '>') && s[1] == s[0] && s[2] == '=')
+    {
+        return 3;
+    }
+
+    for (int i = 0; i < 19; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {
-            return 1;
+            return 2;
         }
     }
 
-    return 0;
+    return 1;
 }

@@ -28,11 +28,13 @@ static func Parser::ternary(Parser* self) -> Expr
     return expr;
 }
 
-// = += -= *= /= %=
+// = += -= *= /= %= &= |= ^= <<= >>=
 static func Parser::is_assign(Parser* self) -> int
 {
     return Parser::is(self, "=") || Parser::is(self, "+=") || Parser::is(self, "-=")
-        || Parser::is(self, "*=") || Parser::is(self, "/=") || Parser::is(self, "%=");
+        || Parser::is(self, "*=") || Parser::is(self, "/=") || Parser::is(self, "%=")
+        || Parser::is(self, "&=") || Parser::is(self, "|=") || Parser::is(self, "^=")
+        || Parser::is(self, "<<=") || Parser::is(self, ">>=");
 }
 
 func Parser::expr(Parser* self) -> Expr

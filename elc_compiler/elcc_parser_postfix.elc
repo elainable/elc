@@ -138,7 +138,8 @@ static func Parser::unary(Parser* self) -> Expr
     }
 
     if (!Parser::is(self, "-") && !Parser::is(self, "!") && !Parser::is(self, "*")
-        && !Parser::is(self, "&") && !Parser::is(self, "++") && !Parser::is(self, "--"))
+        && !Parser::is(self, "&") && !Parser::is(self, "~") && !Parser::is(self, "++")
+        && !Parser::is(self, "--"))
     {
         return Parser::postfix(self);
     }

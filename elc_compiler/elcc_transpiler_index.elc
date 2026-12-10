@@ -1,0 +1,44 @@
+#module "./elcc_transpiler.elc"
+
+// a[i], or (*Dynarr_at_int(d, i)) for a struct that impls Index
+static func Transpiler::index(Transpiler* self, Expr* expr)
+{
+    Maybe<Type> type = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs.data));
+    int         at = -1;
+
+    if (type.kind == MaybeKind::Just && type.value.is_ptr == 0)
+    {
+        at = Eval::index_func(&self.eval, type.value);
+    }
+
+    if (at < 0)
+    {
+        Transpiler::expr(self, expr.lhs.data);
+        Buf::add(self.out, "[");
+        Transpiler::expr(self, expr.rhs.data);
+        Buf::add(self.out, "]");
+
+        return;
+    }
+
+    Decl*           decl = &self.eval.decls.data[at];
+    Dynarr<Type>    args = Dynarr<Type> {};
+
+    for (int i = 0; i < type.value.args.length; i++)
+    {
+        Dynarr::push::<Type>(&args, Eval::expand(&self.eval, type.value.args.data[i]));
+    }
+
+    if (decl.generics.length > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))
+    {
+        Transpiler::request(self, decl, args);
+    }
+
+    Buf::add(self.out, "(*");
+    Transpiler::func_name(self.out, decl, args);
+    Buf::add(self.out, "(");
+    Transpiler::expr(self, expr.lhs.data);
+    Buf::add(self.out, ", ");
+    Transpiler::expr(self, expr.rhs.data);
+    Buf::add(self.out, "))");
+}

@@ -23,6 +23,7 @@ func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
     Buf::add(self.out, ";\n");
 
     self.out = &self.bodies;
+    Transpiler::line_alone(self, decl.line);
     Transpiler::signature(self, decl);
     Buf::add(self.out, "\n");
 
@@ -35,6 +36,7 @@ func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
 
     if (decl.body.data.kind == ExprKind::Inline)
     {
+        Transpiler::line_alone(self, decl.body.data.line);
         Buf::add(self.out, "{");
         Transpiler::raw(self, decl.body.data.text);
         Buf::add(self.out, "}");

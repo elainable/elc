@@ -1,6 +1,7 @@
 #module "./elcc_transpiler.elc"
 #include "./elcc_transpiler_op.elc"
 #include "./elcc_transpiler_call.elc"
+#include "./elcc_transpiler_index.elc"
 
 // sizeof(T) or sizeof(value); sizeof(Decl) and sizeof(T) are read as types
 static func Transpiler::sizeof_arg(Transpiler* self, Expr* expr)
@@ -64,10 +65,7 @@ func Transpiler::expr(Transpiler* self, Expr* expr)
             Transpiler::call(self, expr);
             break;
         case ExprKind::Index:
-            Transpiler::expr(self, expr.lhs.data);
-            Buf::add(self.out, "[");
-            Transpiler::expr(self, expr.rhs.data);
-            Buf::add(self.out, "]");
+            Transpiler::index(self, expr);
             break;
         case ExprKind::Member:
             Transpiler::member(self, expr);

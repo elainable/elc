@@ -10,10 +10,37 @@ static func Transpiler::newline(Transpiler* self)
     }
 }
 
-// { stats }; local variables end with the block
+// #line 12 "file.elc": the C after it comes from that line of the current func's file
+func Transpiler::line(Transpiler* self, int line)
+{
+    if (!self.lines)
+    {
+        return;
+    }
+
+    Buf::add(self.out, "\n#line ");
+    Buf::add_int(self.out, line);
+    Buf::add(self.out, " \"");
+    Buf::add(self.out, self.eval.current.file);
+    Buf::add(self.out, "\"");
+}
+
+// a #line with the text going on after it on the next line
+func Transpiler::line_alone(Transpiler* self, int line)
+{
+    Transpiler::line(self, line);
+
+    if (self.lines)
+    {
+        Buf::add(self.out, "\n");
+    }
+}
+
+// { stats }; local variables and defers end with the block
 func Transpiler::block(Transpiler* self, Expr* expr)
 {
     int vars_len = self.eval.vars.length;
+    int defers_len = self.defers.length;
 
     Buf::add(self.out, "{");
     self.indent++;
@@ -23,6 +50,13 @@ func Transpiler::block(Transpiler* self, Expr* expr)
         Transpiler::stat(self, &expr.stats.data[i]);
     }
 
+    // after a return, break or continue the end is not reached
+    if (expr.stats.length == 0 || !Transpiler::is_jump(&expr.stats.data[expr.stats.length - 1]))
+    {
+        Transpiler::run_defers(self, defers_len);
+    }
+
+    self.defers.length = defers_len;
     self.indent--;
     Transpiler::newline(self);
     Buf::add(self.out, "}");
