@@ -15,7 +15,7 @@ static func Transpiler::index(Transpiler* self, Expr* expr)
     {
         Transpiler::expr(self, expr.lhs.data);
         Buf::add(self.out, "[");
-        Transpiler::expr(self, expr.rhs.data);
+        Transpiler::value(self, expr.rhs.data);
         Buf::add(self.out, "]");
 
         return;
@@ -39,6 +39,6 @@ static func Transpiler::index(Transpiler* self, Expr* expr)
     Buf::add(self.out, "(");
     Transpiler::expr(self, expr.lhs.data);
     Buf::add(self.out, ", ");
-    Transpiler::expr(self, expr.rhs.data);
+    Transpiler::value(self, expr.rhs.data);
     Buf::add(self.out, "))");
 }

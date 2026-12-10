@@ -1,0 +1,45 @@
+#include <stdio.h>
+#include elcl::{Dynarr, Slice, Maybe, Show}
+
+func show_ints(Slice<int> s)
+{
+    for (int i = 0; i < s.len; i++)
+    {
+        Show::print(s[i]);
+        Show::print(' ');
+    }
+
+    Show::print('\n');
+}
+
+func main() -> int
+{
+    int         nums[] = { 9, 7, 5 };
+    Dynarr<int> d = Dynarr::new::<int>();
+
+    Dynarr::extend(&d, Slice::of(nums, 3));
+    Dynarr::insert(&d, 0, 100);
+    Dynarr::insert(&d, 2, 200);
+    Dynarr::insert(&d, 5, 300);
+    show_ints(Dynarr::slice(&d));
+
+    int removed = Dynarr::remove(&d, 1);
+    int swapped = Dynarr::swap_remove(&d, 0);
+
+    printf("removed %d swapped %d\n", removed, swapped);
+    show_ints(Dynarr::slice(&d));
+
+    Maybe<int> popped = Dynarr::pop(&d);
+    Maybe<int> last = Dynarr::last(&d);
+
+    printf("pop %d last %d length %d\n", popped.value, last.value, d.length);
+    d[0] += 1;
+    show_ints(Dynarr::slice(&d));
+    Dynarr::clear(&d);
+    printf("cleared %d %d\n", d.length, Dynarr::pop(&d).kind == MaybeKind::Nothing);
+    Dynarr::reserve(&d, 100);
+    printf("reserved %d\n", d.capacity >= 100);
+    Dynarr::free(&d);
+
+    return 0;
+}

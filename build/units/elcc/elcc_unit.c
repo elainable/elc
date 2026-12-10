@@ -1,6 +1,8 @@
 #include "elcc_unit.h"
 
 static char* Unit_lib(char* path);
+static char* Unit_installed(void);
+static int Unit_is_dir(char* path);
 static char* Unit_header_name(Unit* self, String name);
 static void Unit_header(Unit* self, String name);
 static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
@@ -93,19 +95,39 @@ static char* Unit_lib(char* path)
 {
     char* env = (getenv("ELCL_PATH"));
     Buf lib = (Buf){ 0 };
-    if ((env != 0))
+    if (env != 0)
     {
         return env;
     }
-    Buf_add((&lib), Path_dir(path));
-    Buf_add((&lib), "/../elc_library");
+    Buf_add(&lib, Path_dir(path));
+    Buf_add(&lib, "/../elc_library");
+    if (!Unit_is_dir(lib.data) && Unit_installed() != 0)
+    {
+        return Unit_installed();
+    }
     return lib.data;
+}
+
+static char* Unit_installed(void)
+{
+#ifdef ELCL_DEFAULT
+    return ELCL_DEFAULT;
+#else
+    return 0;
+#endif
+}
+
+static int Unit_is_dir(char* path)
+{
+    struct stat info;
+
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
 }
 
 char* Unit_text(Unit* self, char* path)
 {
     char* real = Path_real(path);
-    for (int i = 0; (i < self->seen.length); (i++))
+    for (int i = 0; i < self->seen.length; i++)
     {
         if (Path_same(self->seen.data[i], real))
         {
@@ -118,14 +140,14 @@ char* Unit_text(Unit* self, char* path)
 Unit Unit_check(char* path, char* text)
 {
     Unit unit = (Unit){ .lib = Unit_lib(path), };
-    Unit_load((&unit), path, text, 1);
+    Unit_load(&unit, path, text, 1);
     unit.names = Names_new(unit.decls);
-    if ((unit.diags.length > 0))
+    if (unit.diags.length > 0)
     {
         return unit;
     }
     Eval eval = Eval_new(unit.decls, unit.decls.length, unit.names);
-    Eval_run((&eval));
+    Eval_run(&eval);
     unit.diags = eval.diags;
     unit.diags.length = eval.diags.length;
     return unit;
@@ -152,84 +174,84 @@ void Unit_load(Unit* self, char* path, char* text, int is_main)
     int i = 0;
     char* outer = self->unit;
     int at = self->seen.length;
-    Dynarr_push_charp((&self->seen), Path_real(path));
-    Dynarr_push_charp((&self->texts), text);
-    Dynarr_push_charp((&self->units), outer);
-    Parser_file((&parser), (&decls));
-    while ((i < decls.length))
+    Dynarr_push_charp(&self->seen, Path_real(path));
+    Dynarr_push_charp(&self->texts, text);
+    Dynarr_push_charp(&self->units, outer);
+    Parser_file(&parser, &decls);
+    while (i < decls.length)
     {
-        Decl* decl = (&decls.data[i]);
-        if ((decl->kind == DeclKind_Header))
+        Decl* decl = &decls.data[i];
+        if (decl->kind == DeclKind_Header)
         {
             self->unit = Unit_header_name(self, decl->name);
             self->units.data[at] = self->unit;
         }
-        else if (((decl->kind == DeclKind_Module) && (decl->name.len > 0)))
+        else if (decl->kind == DeclKind_Module && decl->name.len > 0)
         {
             self->unit = Unit_module(self, path, decl);
             self->units.data[at] = self->unit;
         }
-        (i++);
+        i++;
     }
     i = 0;
-    while ((i < decls.length))
+    while (i < decls.length)
     {
         decls.data[i].file = path;
         decls.data[i].unit = self->unit;
-        (i++);
+        i++;
     }
     i = 0;
-    while ((i < parser.diags.length))
+    while (i < parser.diags.length)
     {
         parser.diags.data[i].file = path;
-        Dynarr_push_Diag((&self->diags), parser.diags.data[i]);
-        (i++);
+        Dynarr_push_Diag(&self->diags, parser.diags.data[i]);
+        i++;
     }
     i = 0;
     if (is_main)
     {
-        self->parsed = (parser.diags.length == 0);
+        self->parsed = parser.diags.length == 0;
     }
-    else if ((parser.diags.length > 0))
+    else if (parser.diags.length > 0)
     {
         self->unit = outer;
         return;
     }
-    while ((i < decls.length))
+    while (i < decls.length)
     {
-        Dynarr_push_Decl((&self->decls), decls.data[i]);
-        (i++);
+        Dynarr_push_Decl(&self->decls, decls.data[i]);
+        i++;
     }
     if (is_main)
     {
         self->main_len = self->decls.length;
     }
     i = 0;
-    while ((i < decls.length))
+    while (i < decls.length)
     {
-        if ((decls.data[i].kind == DeclKind_Include))
+        if (decls.data[i].kind == DeclKind_Include)
         {
-            Unit_include(self, path, (&decls.data[i]));
+            Unit_include(self, path, &decls.data[i]);
         }
-        (i++);
+        i++;
     }
     self->unit = outer;
 }
 
 static char* Unit_header_name(Unit* self, String name)
 {
-    (name.data++);
+    name.data++;
     name.len -= 2;
-    for (int i = 0; (i < self->units.length); (i++))
+    for (int i = 0; i < self->units.length; i++)
     {
         char* unit = self->units.data[i];
-        if (((unit != 0) && String_is(name, unit)))
+        if (unit != 0 && String_is(name, unit))
         {
             return unit;
         }
     }
     Buf out = (Buf){ 0 };
-    Buf_add_str((&out), name);
+    Buf_add_str(&out, name);
     return out.data;
 }
 
@@ -237,102 +259,102 @@ int Unit_open(Unit* self, char* path)
 {
     char* real = Path_real(path);
     int i = 0;
-    while (((i < self->seen.length) && (!Path_same(self->seen.data[i], real))))
+    while (i < self->seen.length && !Path_same(self->seen.data[i], real))
     {
-        (i++);
+        i++;
     }
-    if ((i == self->seen.length))
+    if (i == self->seen.length)
     {
         char* text = File_read(path);
-        if ((text == 0))
+        if (text == 0)
         {
-            return (-1);
+            return -1;
         }
         Unit_load(self, path, text, 0);
     }
     Use use = (Use){ .from = self->unit, .to = self->units.data[i], };
-    Dynarr_push_Use((&self->uses), use);
+    Dynarr_push_Use(&self->uses, use);
     return i;
 }
 
 static void Unit_header(Unit* self, String name)
 {
     char* key = CLex_cstr(name);
-    for (int i = 0; (i < self->seen.length); (i++))
+    for (int i = 0; i < self->seen.length; i++)
     {
         if ((strcmp(self->seen.data[i], key) == 0))
         {
             return;
         }
     }
-    Dynarr_push_charp((&self->seen), key);
-    Dynarr_push_charp((&self->texts), 0);
-    Dynarr_push_charp((&self->units), 0);
+    Dynarr_push_charp(&self->seen, key);
+    Dynarr_push_charp(&self->texts, 0);
+    Dynarr_push_charp(&self->units, 0);
     CReader reader = CReader_header(name);
-    for (int i = 0; (i < reader.decls.length); (i++))
+    for (int i = 0; i < reader.decls.length; i++)
     {
-        Dynarr_push_Decl((&self->decls), reader.decls.data[i]);
+        Dynarr_push_Decl(&self->decls, reader.decls.data[i]);
     }
 }
 
 static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path)
 {
-    if ((Unit_open(self, path) >= 0))
+    if (Unit_open(self, path) >= 0)
     {
         return;
     }
     Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such file", .name = String_from_c_string(path), };
-    Dynarr_push_Diag((&self->diags), diag);
+    Dynarr_push_Diag(&self->diags, diag);
 }
 
 static void Unit_include(Unit* self, char* from, Decl* decl)
 {
-    if (((decl->path.length == 0) && String_starts(decl->name, String_from_c_string("<"))))
+    if (decl->path.length == 0 && String_starts(decl->name, String_from_c_string("<")))
     {
         Unit_header(self, decl->name);
         return;
     }
-    if ((decl->path.length == 0))
+    if (decl->path.length == 0)
     {
-        String name = (String){ .data = (decl->name.data + 1), .len = (decl->name.len - 2), };
+        String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
         Unit_open_or_tell(self, from, decl, Path_join(Path_dir(from), name));
         return;
     }
-    for (int i = 0; (i < decl->names.length); (i++))
+    for (int i = 0; i < decl->names.length; i++)
     {
         Buf path = (Buf){ 0 };
-        Buf_add((&path), self->lib);
-        Buf_add((&path), "/");
-        Buf_add_str((&path), decl->path.data[0]);
-        Buf_add((&path), "_");
-        Buf_add((&path), Unit_lower(decl->names.data[i]));
-        Buf_add((&path), ".elc");
+        Buf_add(&path, self->lib);
+        Buf_add(&path, "/");
+        Buf_add_str(&path, decl->path.data[0]);
+        Buf_add(&path, "_");
+        Buf_add(&path, Unit_lower(decl->names.data[i]));
+        Buf_add(&path, ".elc");
         Unit_open_or_tell(self, from, decl, path.data);
     }
 }
 
 static char* Unit_module(Unit* self, char* from, Decl* decl)
 {
-    String name = (String){ .data = (decl->name.data + 1), .len = (decl->name.len - 2), };
+    String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
     int at = Unit_open(self, Path_join(Path_dir(from), name));
     char* unit = 0;
-    if ((at >= 0))
+    if (at >= 0)
     {
         unit = self->units.data[at];
     }
-    if ((unit == 0))
+    if (unit == 0)
     {
         Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "#module needs a #header file, not", .name = name, };
-        Dynarr_push_Diag((&self->diags), diag);
+        Dynarr_push_Diag(&self->diags, diag);
     }
     return unit;
 }
 
 static int Unit_has(Dynarr_charp list, char* name)
 {
-    for (int i = 0; (i < list.length); (i++))
+    for (int i = 0; i < list.length; i++)
     {
-        if ((list.data[i] == name))
+        if (list.data[i] == name)
         {
             return 1;
         }
@@ -343,12 +365,12 @@ static int Unit_has(Dynarr_charp list, char* name)
 Dynarr_charp Unit_names(Unit* self)
 {
     Dynarr_charp names = (Dynarr_charp){ 0 };
-    for (int i = 0; (i < self->units.length); (i++))
+    for (int i = 0; i < self->units.length; i++)
     {
         char* name = self->units.data[i];
-        if (((name != 0) && (!Unit_has(names, name))))
+        if (name != 0 && !Unit_has(names, name))
         {
-            Dynarr_push_charp((&names), name);
+            Dynarr_push_charp(&names, name);
         }
     }
     return names;
@@ -357,12 +379,12 @@ Dynarr_charp Unit_names(Unit* self)
 Dynarr_charp Unit_deps(Unit* self, char* unit)
 {
     Dynarr_charp deps = (Dynarr_charp){ 0 };
-    for (int i = 0; (i < self->uses.length); (i++))
+    for (int i = 0; i < self->uses.length; i++)
     {
         Use use = self->uses.data[i];
-        if (((((use.from == unit) && (use.to != 0)) && (use.to != unit)) && (!Unit_has(deps, use.to))))
+        if (use.from == unit && use.to != 0 && use.to != unit && !Unit_has(deps, use.to))
         {
-            Dynarr_push_charp((&deps), use.to);
+            Dynarr_push_charp(&deps, use.to);
         }
     }
     return deps;
@@ -370,37 +392,37 @@ Dynarr_charp Unit_deps(Unit* self, char* unit)
 
 CReader CReader_header(String name)
 {
-    Maybe_CReader cached = HashMap_get_String_CReader((&readers), name);
+    Maybe_CReader cached = HashMap_get_String_CReader(&readers, name);
     CReader reader = (CReader){ 0 };
-    if ((cached.kind == MaybeKind_Just))
+    if (cached.kind == MaybeKind_Just)
     {
         return cached.value;
     }
     Pre pre = Pre_new();
-    Pre_include_name((&pre), name, 0, (-1));
+    Pre_include_name(&pre, name, 0, -1);
     reader.tokens = pre.out;
-    CReader_read((&reader));
-    CReader_macros((&reader), (&pre));
-    HashMap_set_String_CReader((&readers), String_from_c_string(CLex_cstr(name)), reader);
+    CReader_read(&reader);
+    CReader_macros(&reader, &pre);
+    HashMap_set_String_CReader(&readers, String_from_c_string(CLex_cstr(name)), reader);
     return reader;
 }
 
 void CReader_add(CReader* self, Decl decl)
 {
     decl.is_c = 1;
-    Dynarr_push_Decl((&self->decls), decl);
+    Dynarr_push_Decl(&self->decls, decl);
 }
 
 int CReader_find(CReader* self, DeclKind kind, String name)
 {
-    for (int i = 0; (i < self->decls.length); (i++))
+    for (int i = 0; i < self->decls.length; i++)
     {
-        if (((self->decls.data[i].kind == kind) && String_eq(self->decls.data[i].name, name)))
+        if (self->decls.data[i].kind == kind && String_eq(self->decls.data[i].name, name))
         {
             return i;
         }
     }
-    return (-1);
+    return -1;
 }
 
 static void CLex_push(Dynarr_PTok* toks, PTok tok)
@@ -528,7 +550,7 @@ char* CLex_cstr(String text)
 PTok CLex_make(String text, int line)
 {
     Dynarr_PTok toks = CLex_all(CLex_cstr(text));
-    if ((toks.length > 1))
+    if (toks.length > 1)
     {
         PTok tok = toks.data[0];
         tok.line = line;
@@ -541,39 +563,39 @@ Dynarr_charp Pre_dirs(void)
 {
     Dynarr_charp dirs = (Dynarr_charp){ 0 };
     char* env = (getenv("ELC_INCLUDE"));
-    if ((env != 0))
+    if (env != 0)
     {
-        Pre_split_dirs((&dirs), env);
+        Pre_split_dirs(&dirs, env);
         return dirs;
     }
     char* gcc = Pre_gcc_dir();
-    if ((gcc != 0))
+    if (gcc != 0)
     {
-        Dynarr_push_charp((&dirs), gcc);
+        Dynarr_push_charp(&dirs, gcc);
     }
-    Dynarr_push_charp((&dirs), "/usr/local/include");
-    Dynarr_push_charp((&dirs), "/usr/include/x86_64-linux-gnu");
-    Dynarr_push_charp((&dirs), "/usr/include");
+    Dynarr_push_charp(&dirs, "/usr/local/include");
+    Dynarr_push_charp(&dirs, "/usr/include/x86_64-linux-gnu");
+    Dynarr_push_charp(&dirs, "/usr/include");
     return dirs;
 }
 
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text)
 {
     char* start = text;
-    for (char* at = text;; (at++))
+    for (char* at = text;; at++)
     {
-        if (((at[0] == ':') || (at[0] == 0)))
+        if (at[0] == ':' || at[0] == 0)
         {
             String dir = (String){ .data = start, .len = ((int)(at - start)), };
-            if ((dir.len > 0))
+            if (dir.len > 0)
             {
                 Dynarr_push_charp(dirs, CLex_cstr(dir));
             }
-            if ((at[0] == 0))
+            if (at[0] == 0)
             {
                 return;
             }
-            start = (at + 1);
+            start = at + 1;
         }
     }
 }
@@ -601,25 +623,25 @@ int Pre_exists(char* path)
 Pre Pre_new(void)
 {
     Pre pre = (Pre){ .dirs = Pre_dirs(), };
-    Pre_builtins((&pre));
+    Pre_builtins(&pre);
     return pre;
 }
 
 void Pre_include_name(Pre* self, String name, char* from, int next)
 {
-    int quoted = (name.data[0] == '"');
-    String inner = (String){ .data = (name.data + 1), .len = (name.len - 2), };
-    int start = (next + 1);
-    if (((quoted && (from != 0)) && (next < 0)))
+    int quoted = name.data[0] == '"';
+    String inner = (String){ .data = name.data + 1, .len = name.len - 2, };
+    int start = next + 1;
+    if (quoted && from != 0 && next < 0)
     {
         char* path = Path_join(from, inner);
         if (Pre_exists(path))
         {
-            Pre_run_file(self, path, (-1));
+            Pre_run_file(self, path, -1);
             return;
         }
     }
-    for (int i = start; (i < self->dirs.length); (i++))
+    for (int i = start; i < self->dirs.length; i++)
     {
         char* path = Path_join(self->dirs.data[i], inner);
         if (Pre_exists(path))
@@ -632,7 +654,7 @@ void Pre_include_name(Pre* self, String name, char* from, int next)
 
 static int Pre_file(Pre* self, char* path, int dir)
 {
-    for (int i = 0; (i < self->files.length); (i++))
+    for (int i = 0; i < self->files.length; i++)
     {
         if ((strcmp(self->files.data[i].path, path) == 0))
         {
@@ -640,26 +662,26 @@ static int Pre_file(Pre* self, char* path, int dir)
         }
     }
     char* text = File_read(path);
-    if ((text == 0))
+    if (text == 0)
     {
         text = "";
     }
     CFile file = (CFile){ .path = path, .dir = dir, .toks = CLex_all(text), };
     file.guard = Pre_guard(file.toks);
-    Dynarr_push_CFile((&self->files), file);
-    return (self->files.length - 1);
+    Dynarr_push_CFile(&self->files, file);
+    return self->files.length - 1;
 }
 
 static String Pre_guard(Dynarr_PTok toks)
 {
     int i = 0;
-    while (((i < toks.length) && (toks.data[i].kind == PKind_Newline)))
+    while (i < toks.length && toks.data[i].kind == PKind_Newline)
     {
-        (i++);
+        i++;
     }
-    if ((((((((i + 6) < toks.length) && String_is(toks.data[i].text, "#")) && String_is(toks.data[(i + 1)].text, "ifndef")) && String_is(toks.data[(i + 4)].text, "#")) && String_is(toks.data[(i + 5)].text, "define")) && String_eq(toks.data[(i + 2)].text, toks.data[(i + 6)].text)))
+    if (i + 6 < toks.length && String_is(toks.data[i].text, "#") && String_is(toks.data[i + 1].text, "ifndef") && String_is(toks.data[i + 4].text, "#") && String_is(toks.data[i + 5].text, "define") && String_eq(toks.data[i + 2].text, toks.data[i + 6].text))
     {
-        return toks.data[(i + 2)].text;
+        return toks.data[i + 2].text;
     }
     return (String){ 0 };
 }
@@ -667,22 +689,22 @@ static String Pre_guard(Dynarr_PTok toks)
 static void Pre_run_file(Pre* self, char* path, int dir)
 {
     int at = Pre_file(self, path, dir);
-    if ((((self->depth > 200) || (self->files.data[at].once > 1)) || ((self->files.data[at].guard.len > 0) && (Pre_macro(self, self->files.data[at].guard) >= 0))))
+    if (self->depth > 200 || self->files.data[at].once > 1 || (self->files.data[at].guard.len > 0 && Pre_macro(self, self->files.data[at].guard) >= 0))
     {
         return;
     }
-    if ((self->files.data[at].once == 1))
+    if (self->files.data[at].once == 1)
     {
         self->files.data[at].once = 2;
     }
-    (self->depth++);
+    self->depth++;
     Pre_run(self, at);
-    (self->depth--);
+    self->depth--;
 }
 
 static int Pre_active(Dynarr_Cond conds)
 {
-    return ((conds.length == 0) || (conds.data[(conds.length - 1)] == Cond_On));
+    return conds.length == 0 || conds.data[conds.length - 1] == Cond_On;
 }
 
 static void Pre_run(Pre* self, int at)
@@ -692,95 +714,95 @@ static void Pre_run(Pre* self, int at)
     Dynarr_Cond conds = (Dynarr_Cond){ 0 };
     int start = 1;
     int i = 0;
-    while ((i < toks.length))
+    while (i < toks.length)
     {
         PTok tok = toks.data[i];
-        if ((tok.kind == PKind_Newline))
+        if (tok.kind == PKind_Newline)
         {
             start = 1;
-            (i++);
+            i++;
             continue;
         }
-        if (((start && (tok.kind == PKind_Punct)) && String_is(tok.text, "#")))
+        if (start && tok.kind == PKind_Punct && String_is(tok.text, "#"))
         {
             Dynarr_PTok line = (Dynarr_PTok){ 0 };
-            Pre_flush(self, (&text), self->files.data[at].path);
-            for ((i++); (toks.data[i].kind != PKind_Newline); (i++))
+            Pre_flush(self, &text, self->files.data[at].path);
+            for (i++; toks.data[i].kind != PKind_Newline; i++)
             {
-                Dynarr_push_PTok((&line), toks.data[i]);
+                Dynarr_push_PTok(&line, toks.data[i]);
             }
-            Pre_directive(self, at, line, (&conds));
+            Pre_directive(self, at, line, &conds);
             continue;
         }
         start = 0;
         if (Pre_active(conds))
         {
-            Dynarr_push_PTok((&text), tok);
+            Dynarr_push_PTok(&text, tok);
         }
-        (i++);
+        i++;
     }
-    Pre_flush(self, (&text), self->files.data[at].path);
+    Pre_flush(self, &text, self->files.data[at].path);
 }
 
 static Dynarr_PTok Pre_rest(Dynarr_PTok line, int start)
 {
     Dynarr_PTok rest = (Dynarr_PTok){ 0 };
-    for (int i = start; (i < line.length); (i++))
+    for (int i = start; i < line.length; i++)
     {
-        Dynarr_push_PTok((&rest), line.data[i]);
+        Dynarr_push_PTok(&rest, line.data[i]);
     }
     return rest;
 }
 
 static void Pre_directive(Pre* self, int at, Dynarr_PTok line, Dynarr_Cond* conds)
 {
-    if ((line.length == 0))
+    if (line.length == 0)
     {
         return;
     }
     String name = line.data[0].text;
     int on = Pre_active(conds[0]);
-    int top = (conds->length - 1);
-    if (((String_is(name, "if") || String_is(name, "ifdef")) || String_is(name, "ifndef")))
+    int top = conds->length - 1;
+    if (String_is(name, "if") || String_is(name, "ifdef") || String_is(name, "ifndef"))
     {
         Cond state = Cond_Off;
         if (on)
         {
-            state = (Pre_test(self, name, line) ? Cond_On : Cond_Waiting);
+            state = Pre_test(self, name, line) ? Cond_On : Cond_Waiting;
         }
         Dynarr_push_Cond(conds, state);
         return;
     }
-    if ((String_is(name, "elif") && (top >= 0)))
+    if (String_is(name, "elif") && top >= 0)
     {
-        if ((conds->data[top] == Cond_On))
+        if (conds->data[top] == Cond_On)
         {
             conds->data[top] = Cond_Done;
         }
-        else if (((conds->data[top] == Cond_Waiting) && Pre_eval(self, Pre_rest(line, 1))))
+        else if (conds->data[top] == Cond_Waiting && Pre_eval(self, Pre_rest(line, 1)))
         {
             conds->data[top] = Cond_On;
         }
         return;
     }
-    if ((String_is(name, "else") && (top >= 0)))
+    if (String_is(name, "else") && top >= 0)
     {
-        if ((conds->data[top] == Cond_On))
+        if (conds->data[top] == Cond_On)
         {
             conds->data[top] = Cond_Done;
         }
-        else if ((conds->data[top] == Cond_Waiting))
+        else if (conds->data[top] == Cond_Waiting)
         {
             conds->data[top] = Cond_On;
         }
         return;
     }
-    if ((String_is(name, "endif") && (top >= 0)))
+    if (String_is(name, "endif") && top >= 0)
     {
-        (conds->length--);
+        conds->length--;
         return;
     }
-    if ((!on))
+    if (!on)
     {
         return;
     }
@@ -788,15 +810,15 @@ static void Pre_directive(Pre* self, int at, Dynarr_PTok line, Dynarr_Cond* cond
     {
         Pre_define(self, Pre_rest(line, 1), self->files.data[at].path);
     }
-    else if ((String_is(name, "undef") && (line.length > 1)))
+    else if (String_is(name, "undef") && line.length > 1)
     {
         Pre_undef(self, line.data[1].text);
     }
-    else if ((String_is(name, "include") || String_is(name, "include_next")))
+    else if (String_is(name, "include") || String_is(name, "include_next"))
     {
         Pre_include_line(self, at, Pre_rest(line, 1), String_is(name, "include_next"));
     }
-    else if (((String_is(name, "pragma") && (line.length > 1)) && String_is(line.data[1].text, "once")))
+    else if (String_is(name, "pragma") && line.length > 1 && String_is(line.data[1].text, "once"))
     {
         self->files.data[at].once = 1;
     }
@@ -808,22 +830,22 @@ static int Pre_test(Pre* self, String name, Dynarr_PTok line)
     {
         return Pre_eval(self, Pre_rest(line, 1));
     }
-    int defined = ((line.length > 1) && (Pre_macro(self, line.data[1].text) >= 0));
-    return (String_is(name, "ifdef") ? defined : (!defined));
+    int defined = line.length > 1 && Pre_macro(self, line.data[1].text) >= 0;
+    return String_is(name, "ifdef") ? defined : !defined;
 }
 
 static void Pre_include_line(Pre* self, int at, Dynarr_PTok line, int is_next)
 {
-    if (((line.length > 0) && (line.data[0].kind == PKind_Ident)))
+    if (line.length > 0 && line.data[0].kind == PKind_Ident)
     {
         line = Pre_expand(self, line, (Dynarr_String){ 0 });
     }
     String name = Pre_header_name(line);
-    if ((name.len < 3))
+    if (name.len < 3)
     {
         return;
     }
-    int next = (-1);
+    int next = -1;
     if (is_next)
     {
         next = self->files.data[at].dir;
@@ -834,17 +856,17 @@ static void Pre_include_line(Pre* self, int at, Dynarr_PTok line, int is_next)
 static String Pre_header_name(Dynarr_PTok line)
 {
     Buf name = (Buf){ 0 };
-    if ((line.length == 0))
+    if (line.length == 0)
     {
         return (String){ 0 };
     }
-    if ((line.data[0].kind == PKind_Str))
+    if (line.data[0].kind == PKind_Str)
     {
         return line.data[0].text;
     }
-    for (int i = 0; (i < line.length); (i++))
+    for (int i = 0; i < line.length; i++)
     {
-        Buf_add_str((&name), line.data[i].text);
+        Buf_add_str(&name, line.data[i].text);
         if (String_is(line.data[i].text, ">"))
         {
             break;
@@ -855,12 +877,12 @@ static String Pre_header_name(Dynarr_PTok line)
 
 static int Pre_is_noise(String word)
 {
-    return ((((((((((((((String_is(word, "extern") || String_is(word, "static")) || String_is(word, "inline")) || String_is(word, "__inline")) || String_is(word, "__inline__")) || String_is(word, "volatile")) || String_is(word, "__volatile__")) || String_is(word, "restrict")) || String_is(word, "__restrict")) || String_is(word, "__restrict__")) || String_is(word, "__extension__")) || String_is(word, "register")) || String_is(word, "_Noreturn")) || String_is(word, "_Nullable")) || String_is(word, "_Nonnull"));
+    return String_is(word, "extern") || String_is(word, "static") || String_is(word, "inline") || String_is(word, "__inline") || String_is(word, "__inline__") || String_is(word, "volatile") || String_is(word, "__volatile__") || String_is(word, "restrict") || String_is(word, "__restrict") || String_is(word, "__restrict__") || String_is(word, "__extension__") || String_is(word, "register") || String_is(word, "_Noreturn") || String_is(word, "_Nullable") || String_is(word, "_Nonnull");
 }
 
 static int Pre_is_wrapper(String word)
 {
-    return ((((String_is(word, "__attribute__") || String_is(word, "__asm__")) || String_is(word, "__asm")) || String_is(word, "asm")) || String_is(word, "__declspec"));
+    return String_is(word, "__attribute__") || String_is(word, "__asm__") || String_is(word, "__asm") || String_is(word, "asm") || String_is(word, "__declspec");
 }
 
 static TokenKind Pre_token_kind(PTok tok)
@@ -870,7 +892,7 @@ static TokenKind Pre_token_kind(PTok tok)
         case PKind_Ident:
         return TokenKind_Ident;
         case PKind_Number:
-        return (String_has(tok.text, '.') ? TokenKind_FloatLit : TokenKind_IntLit);
+        return String_has(tok.text, '.') ? TokenKind_FloatLit : TokenKind_IntLit;
         case PKind_Str:
         return TokenKind_StringLit;
         case PKind_Char:
@@ -883,27 +905,27 @@ static TokenKind Pre_token_kind(PTok tok)
 static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file)
 {
     Dynarr_PTok toks = Pre_expand(self, text[0], (Dynarr_String){ 0 });
-    for (int i = 0; (i < toks.length); (i++))
+    for (int i = 0; i < toks.length; i++)
     {
         PTok tok = toks.data[i];
-        if (((tok.kind == PKind_Ident) && Pre_is_noise(tok.text)))
+        if (tok.kind == PKind_Ident && Pre_is_noise(tok.text))
         {
             continue;
         }
-        if (((tok.kind == PKind_Ident) && Pre_is_wrapper(tok.text)))
+        if (tok.kind == PKind_Ident && Pre_is_wrapper(tok.text))
         {
             int depth = 0;
-            for ((i++); (i < toks.length); (i++))
+            for (i++; i < toks.length; i++)
             {
                 if (String_is(toks.data[i].text, "("))
                 {
-                    (depth++);
+                    depth++;
                 }
                 else if (String_is(toks.data[i].text, ")"))
                 {
-                    (depth--);
+                    depth--;
                 }
-                if ((depth == 0))
+                if (depth == 0)
                 {
                     break;
                 }
@@ -911,31 +933,31 @@ static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file)
             continue;
         }
         CToken ctoken = (CToken){ .token = (Token){ .kind = Pre_token_kind(tok), .text = tok.text, .line = tok.line, }, .file = file, .line = tok.line, };
-        Dynarr_push_CToken((&self->out), ctoken);
+        Dynarr_push_CToken(&self->out, ctoken);
     }
     text->length = 0;
 }
 
 int Pre_macro(Pre* self, String name)
 {
-    Maybe_int at = HashMap_get_String_int((&self->names), name);
-    if (((at.kind == MaybeKind_Nothing) || self->macros.data[at.value].gone))
+    Maybe_int at = HashMap_get_String_int(&self->names, name);
+    if (at.kind == MaybeKind_Nothing || self->macros.data[at.value].gone)
     {
-        return (-1);
+        return -1;
     }
     return at.value;
 }
 
 static void Pre_add(Pre* self, Macro macro)
 {
-    Dynarr_push_Macro((&self->macros), macro);
-    HashMap_set_String_int((&self->names), macro.name, (self->macros.length - 1));
+    Dynarr_push_Macro(&self->macros, macro);
+    HashMap_set_String_int(&self->names, macro.name, self->macros.length - 1);
 }
 
 void Pre_undef(Pre* self, String name)
 {
     int i = Pre_macro(self, name);
-    if ((i >= 0))
+    if (i >= 0)
     {
         self->macros.data[i].gone = 1;
     }
@@ -943,28 +965,28 @@ void Pre_undef(Pre* self, String name)
 
 void Pre_define(Pre* self, Dynarr_PTok line, char* file)
 {
-    if (((line.length == 0) || (line.data[0].kind != PKind_Ident)))
+    if (line.length == 0 || line.data[0].kind != PKind_Ident)
     {
         return;
     }
     Macro macro = (Macro){ .name = line.data[0].text, .file = file, .line = line.data[0].line, };
     int i = 1;
-    if ((((line.length > 1) && String_is(line.data[1].text, "(")) && (line.data[1].text.data == (macro.name.data + macro.name.len))))
+    if (line.length > 1 && String_is(line.data[1].text, "(") && line.data[1].text.data == macro.name.data + macro.name.len)
     {
         macro.has_params = 1;
-        for (i = 2; ((i < line.length) && (!String_is(line.data[i].text, ")"))); (i++))
+        for (i = 2; i < line.length && !String_is(line.data[i].text, ")"); i++)
         {
             if (String_is(line.data[i].text, "..."))
             {
                 macro.is_variadic = 1;
-                Dynarr_push_String((&macro.params), String_from_c_string("__VA_ARGS__"));
+                Dynarr_push_String(&macro.params, String_from_c_string("__VA_ARGS__"));
             }
-            else if ((line.data[i].kind == PKind_Ident))
+            else if (line.data[i].kind == PKind_Ident)
             {
-                Dynarr_push_String((&macro.params), line.data[i].text);
+                Dynarr_push_String(&macro.params, line.data[i].text);
             }
         }
-        (i++);
+        i++;
     }
     macro.body = Pre_rest(line, i);
     Pre_add(self, macro);
@@ -972,7 +994,7 @@ void Pre_define(Pre* self, Dynarr_PTok line, char* file)
 
 static void Pre_builtins(Pre* self)
 {
-    CFile file = (CFile){ .path = "<built-in>", .dir = (-1), .toks = CLex_all(("#define __STDC__ 1\n"
+    CFile file = (CFile){ .path = "<built-in>", .dir = -1, .toks = CLex_all(("#define __STDC__ 1\n"
             "#define __STDC_VERSION__ 199901L\n"
             "#define __STDC_HOSTED__ 1\n"
             "#define __x86_64__ 1\n"
@@ -1013,13 +1035,13 @@ static void Pre_builtins(Pre* self)
             "#define __ORDER_LITTLE_ENDIAN__ 1234\n"
             "#define __ORDER_BIG_ENDIAN__ 4321\n"
             "#define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__\n")), };
-    Dynarr_push_CFile((&self->files), file);
-    Pre_run(self, (self->files.length - 1));
+    Dynarr_push_CFile(&self->files, file);
+    Pre_run(self, self->files.length - 1);
 }
 
 static int Pre_has(Dynarr_String names, String name)
 {
-    for (int i = 0; (i < names.length); (i++))
+    for (int i = 0; i < names.length; i++)
     {
         if (String_eq(names.data[i], name))
         {
@@ -1032,11 +1054,11 @@ static int Pre_has(Dynarr_String names, String name)
 static Dynarr_String Pre_with(Dynarr_String names, String name)
 {
     Dynarr_String more = (Dynarr_String){ 0 };
-    for (int i = 0; (i < names.length); (i++))
+    for (int i = 0; i < names.length; i++)
     {
-        Dynarr_push_String((&more), names.data[i]);
+        Dynarr_push_String(&more, names.data[i]);
     }
-    Dynarr_push_String((&more), name);
+    Dynarr_push_String(&more, name);
     return more;
 }
 
@@ -1044,48 +1066,48 @@ Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active)
 {
     Dynarr_PTok out = (Dynarr_PTok){ 0 };
     int i = 0;
-    while ((i < toks.length))
+    while (i < toks.length)
     {
         PTok tok = toks.data[i];
-        int at = (-1);
-        if (((tok.kind == PKind_Ident) && (!tok.painted)))
+        int at = -1;
+        if (tok.kind == PKind_Ident && !tok.painted)
         {
             at = Pre_macro(self, tok.text);
         }
-        if (((at >= 0) && Pre_has(active, tok.text)))
+        if (at >= 0 && Pre_has(active, tok.text))
         {
             tok.painted = 1;
-            at = (-1);
+            at = -1;
         }
-        if ((at < 0))
+        if (at < 0)
         {
-            Dynarr_push_PTok((&out), tok);
-            (i++);
+            Dynarr_push_PTok(&out, tok);
+            i++;
             continue;
         }
         Macro macro = self->macros.data[at];
         Dynarr_PTok body = (Dynarr_PTok){ 0 };
-        if ((!macro.has_params))
+        if (!macro.has_params)
         {
             body = Pre_at_line(macro.body, tok.line);
-            (i++);
+            i++;
         }
-        else if ((((i + 1) < toks.length) && String_is(toks.data[(i + 1)].text, "(")))
+        else if (i + 1 < toks.length && String_is(toks.data[i + 1].text, "("))
         {
             Dynarr_Dynarr_PTok args = (Dynarr_Dynarr_PTok){ 0 };
-            i = Pre_args(toks, (i + 1), (&args));
+            i = Pre_args(toks, i + 1, &args);
             body = Pre_at_line(Pre_subst(self, macro, args, active), tok.line);
         }
         else
         {
-            Dynarr_push_PTok((&out), tok);
-            (i++);
+            Dynarr_push_PTok(&out, tok);
+            i++;
             continue;
         }
         Dynarr_PTok done = Pre_expand(self, body, Pre_with(active, macro.name));
-        for (int k = 0; (k < done.length); (k++))
+        for (int k = 0; k < done.length; k++)
         {
-            Dynarr_push_PTok((&out), done.data[k]);
+            Dynarr_push_PTok(&out, done.data[k]);
         }
     }
     return out;
@@ -1094,11 +1116,11 @@ Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active)
 static Dynarr_PTok Pre_at_line(Dynarr_PTok body, int line)
 {
     Dynarr_PTok out = (Dynarr_PTok){ 0 };
-    for (int i = 0; (i < body.length); (i++))
+    for (int i = 0; i < body.length; i++)
     {
         PTok tok = body.data[i];
         tok.line = line;
-        Dynarr_push_PTok((&out), tok);
+        Dynarr_push_PTok(&out, tok);
     }
     return out;
 }
@@ -1107,66 +1129,66 @@ static int Pre_args(Dynarr_PTok toks, int open, Dynarr_Dynarr_PTok* args)
 {
     Dynarr_PTok arg = (Dynarr_PTok){ 0 };
     int depth = 0;
-    int i = (open + 1);
-    for (; (i < toks.length); (i++))
+    int i = open + 1;
+    for (; i < toks.length; i++)
     {
         String text = toks.data[i].text;
-        if (((depth == 0) && (String_is(text, ",") || String_is(text, ")"))))
+        if (depth == 0 && (String_is(text, ",") || String_is(text, ")")))
         {
             Dynarr_push_Dynarr_PTok(args, arg);
             arg = (Dynarr_PTok){ 0 };
             if (String_is(text, ")"))
             {
-                return (i + 1);
+                return i + 1;
             }
             continue;
         }
         if (String_is(text, "("))
         {
-            (depth++);
+            depth++;
         }
         else if (String_is(text, ")"))
         {
-            (depth--);
+            depth--;
         }
-        Dynarr_push_PTok((&arg), toks.data[i]);
+        Dynarr_push_PTok(&arg, toks.data[i]);
     }
     return i;
 }
 
 static int Pre_param(Macro macro, String name)
 {
-    for (int i = 0; (i < macro.params.length); (i++))
+    for (int i = 0; i < macro.params.length; i++)
     {
         if (String_eq(macro.params.data[i], name))
         {
             return i;
         }
     }
-    return (-1);
+    return -1;
 }
 
 static Dynarr_PTok Pre_arg(Macro macro, Dynarr_Dynarr_PTok args, int param)
 {
     Dynarr_PTok arg = (Dynarr_PTok){ 0 };
-    if ((param >= args.length))
+    if (param >= args.length)
     {
         return arg;
     }
-    if ((!(macro.is_variadic && (param == (macro.params.length - 1)))))
+    if (!(macro.is_variadic && param == macro.params.length - 1))
     {
         return args.data[param];
     }
-    for (int i = param; (i < args.length); (i++))
+    for (int i = param; i < args.length; i++)
     {
-        if ((i > param))
+        if (i > param)
         {
             PTok comma = CLex_make(String_from_c_string(","), 0);
-            Dynarr_push_PTok((&arg), comma);
+            Dynarr_push_PTok(&arg, comma);
         }
-        for (int k = 0; (k < args.data[i].length); (k++))
+        for (int k = 0; k < args.data[i].length; k++)
         {
-            Dynarr_push_PTok((&arg), args.data[i].data[k]);
+            Dynarr_push_PTok(&arg, args.data[i].data[k]);
         }
     }
     return arg;
@@ -1176,30 +1198,30 @@ static Dynarr_PTok Pre_subst(Pre* self, Macro macro, Dynarr_Dynarr_PTok args, Dy
 {
     Dynarr_PTok out = (Dynarr_PTok){ 0 };
     Dynarr_PTok body = macro.body;
-    for (int i = 0; (i < body.length); (i++))
+    for (int i = 0; i < body.length; i++)
     {
         PTok tok = body.data[i];
         int param = Pre_param(macro, tok.text);
-        if (((String_is(tok.text, "#") && ((i + 1) < body.length)) && (Pre_param(macro, body.data[(i + 1)].text) >= 0)))
+        if (String_is(tok.text, "#") && i + 1 < body.length && Pre_param(macro, body.data[i + 1].text) >= 0)
         {
-            Dynarr_push_PTok((&out), Pre_stringify(Pre_arg(macro, args, Pre_param(macro, body.data[(i + 1)].text))));
-            (i++);
+            Dynarr_push_PTok(&out, Pre_stringify(Pre_arg(macro, args, Pre_param(macro, body.data[i + 1].text))));
+            i++;
             continue;
         }
-        if (((param < 0) || (tok.kind != PKind_Ident)))
+        if (param < 0 || tok.kind != PKind_Ident)
         {
-            Dynarr_push_PTok((&out), tok);
+            Dynarr_push_PTok(&out, tok);
             continue;
         }
-        int pasted = (((i > 0) && String_is(body.data[(i - 1)].text, "##")) || (((i + 1) < body.length) && String_is(body.data[(i + 1)].text, "##")));
+        int pasted = (i > 0 && String_is(body.data[i - 1].text, "##")) || (i + 1 < body.length && String_is(body.data[i + 1].text, "##"));
         Dynarr_PTok arg = Pre_arg(macro, args, param);
-        if ((!pasted))
+        if (!pasted)
         {
             arg = Pre_expand(self, arg, active);
         }
-        for (int k = 0; (k < arg.length); (k++))
+        for (int k = 0; k < arg.length; k++)
         {
-            Dynarr_push_PTok((&out), arg.data[k]);
+            Dynarr_push_PTok(&out, arg.data[k]);
         }
     }
     return Pre_paste(out);
@@ -1208,21 +1230,21 @@ static Dynarr_PTok Pre_subst(Pre* self, Macro macro, Dynarr_Dynarr_PTok args, Dy
 static Dynarr_PTok Pre_paste(Dynarr_PTok toks)
 {
     Dynarr_PTok out = (Dynarr_PTok){ 0 };
-    for (int i = 0; (i < toks.length); (i++))
+    for (int i = 0; i < toks.length; i++)
     {
-        if (((String_is(toks.data[i].text, "##") && (out.length > 0)) && ((i + 1) < toks.length)))
+        if (String_is(toks.data[i].text, "##") && out.length > 0 && i + 1 < toks.length)
         {
-            PTok left = out.data[(out.length - 1)];
+            PTok left = out.data[out.length - 1];
             Buf text = (Buf){ 0 };
-            Buf_add_str((&text), left.text);
-            Buf_add_str((&text), toks.data[(i + 1)].text);
-            out.data[(out.length - 1)] = CLex_make(Buf_text(text), left.line);
-            (i++);
+            Buf_add_str(&text, left.text);
+            Buf_add_str(&text, toks.data[i + 1].text);
+            out.data[out.length - 1] = CLex_make(Buf_text(text), left.line);
+            i++;
             continue;
         }
-        if ((!String_is(toks.data[i].text, "##")))
+        if (!String_is(toks.data[i].text, "##"))
         {
-            Dynarr_push_PTok((&out), toks.data[i]);
+            Dynarr_push_PTok(&out, toks.data[i]);
         }
     }
     return out;
@@ -1231,24 +1253,24 @@ static Dynarr_PTok Pre_paste(Dynarr_PTok toks)
 static PTok Pre_stringify(Dynarr_PTok toks)
 {
     Buf text = (Buf){ 0 };
-    Buf_add((&text), "\"");
-    for (int i = 0; (i < toks.length); (i++))
+    Buf_add(&text, "\"");
+    for (int i = 0; i < toks.length; i++)
     {
-        if ((i > 0))
+        if (i > 0)
         {
-            Buf_add((&text), " ");
+            Buf_add(&text, " ");
         }
-        for (int k = 0; (k < toks.data[i].text.len); (k++))
+        for (int k = 0; k < toks.data[i].text.len; k++)
         {
             char c = toks.data[i].text.data[k];
-            if (((c == '"') || (c == '\\')))
+            if (c == '"' || c == '\\')
             {
-                Buf_add_char((&text), '\\');
+                Buf_add_char(&text, '\\');
             }
-            Buf_add_char((&text), c);
+            Buf_add_char(&text, c);
         }
     }
-    Buf_add((&text), "\"");
+    Buf_add(&text, "\"");
     return (PTok){ .kind = PKind_Str, .text = Buf_text(text), };
 }
 
@@ -1256,43 +1278,43 @@ int Pre_eval(Pre* self, Dynarr_PTok line)
 {
     Dynarr_PTok toks = (Dynarr_PTok){ 0 };
     int at = 0;
-    for (int i = 0; (i < line.length); (i++))
+    for (int i = 0; i < line.length; i++)
     {
         String text = line.data[i].text;
         if (String_is(text, "defined"))
         {
-            int paren = (((i + 1) < line.length) && String_is(line.data[(i + 1)].text, "("));
-            int name = ((i + 1) + paren);
-            if ((name < line.length))
+            int paren = i + 1 < line.length && String_is(line.data[i + 1].text, "(");
+            int name = i + 1 + paren;
+            if (name < line.length)
             {
-                Dynarr_push_PTok((&toks), Pre_number((Pre_macro(self, line.data[name].text) >= 0)));
+                Dynarr_push_PTok(&toks, Pre_number(Pre_macro(self, line.data[name].text) >= 0));
             }
-            i = (name + paren);
+            i = name + paren;
         }
-        else if ((String_is(text, "__has_include") || String_is(text, "__has_include_next")))
+        else if (String_is(text, "__has_include") || String_is(text, "__has_include_next"))
         {
             Dynarr_PTok inner = (Dynarr_PTok){ 0 };
-            int k = (i + 2);
-            for (; ((k < line.length) && (!String_is(line.data[k].text, ")"))); (k++))
+            int k = i + 2;
+            for (; k < line.length && !String_is(line.data[k].text, ")"); k++)
             {
-                Dynarr_push_PTok((&inner), line.data[k]);
+                Dynarr_push_PTok(&inner, line.data[k]);
             }
-            Dynarr_push_PTok((&toks), Pre_number(Pre_found(self, Pre_header_name(inner))));
+            Dynarr_push_PTok(&toks, Pre_number(Pre_found(self, Pre_header_name(inner))));
             i = k;
         }
         else
         {
-            Dynarr_push_PTok((&toks), line.data[i]);
+            Dynarr_push_PTok(&toks, line.data[i]);
         }
     }
     toks = Pre_expand(self, toks, (Dynarr_String){ 0 });
-    return (If_cond(toks, (&at)) != 0);
+    return If_cond(toks, &at) != 0;
 }
 
 static int Pre_found(Pre* self, String name)
 {
-    String inner = (String){ .data = (name.data + 1), .len = (name.len - 2), };
-    for (int i = 0; ((i < self->dirs.length) && (name.len > 2)); (i++))
+    String inner = (String){ .data = name.data + 1, .len = name.len - 2, };
+    for (int i = 0; i < self->dirs.length && name.len > 2; i++)
     {
         if (Pre_exists(Path_join(self->dirs.data[i], inner)))
         {
@@ -1304,26 +1326,26 @@ static int Pre_found(Pre* self, String name)
 
 static PTok Pre_number(int value)
 {
-    return (PTok){ .kind = PKind_Number, .text = String_from_c_string((value ? "1" : "0")), };
+    return (PTok){ .kind = PKind_Number, .text = String_from_c_string(value ? "1" : "0"), };
 }
 
 static int If_is(Dynarr_PTok toks, int at, char* text)
 {
-    return (((at < toks.length) && (toks.data[at].kind == PKind_Punct)) && String_is(toks.data[at].text, text));
+    return at < toks.length && toks.data[at].kind == PKind_Punct && String_is(toks.data[at].text, text);
 }
 
 long If_cond(Dynarr_PTok toks, int* at)
 {
     long value = If_binary(toks, at, 1);
-    if ((!If_is(toks, at[0], "?")))
+    if (!If_is(toks, at[0], "?"))
     {
         return value;
     }
-    (at[0]++);
+    at[0]++;
     long yes = If_cond(toks, at);
-    (at[0]++);
+    at[0]++;
     long no = If_cond(toks, at);
-    return (value ? yes : no);
+    return value ? yes : no;
 }
 
 static int If_precedence(String op)
@@ -1346,12 +1368,12 @@ static int If_precedence(String op)
 static long If_binary(Dynarr_PTok toks, int* at, int min)
 {
     long lhs = If_unary(toks, at);
-    while ((((at[0] < toks.length) && (toks.data[at[0]].kind == PKind_Punct)) && (If_precedence(toks.data[at[0]].text) >= min)))
+    while (at[0] < toks.length && toks.data[at[0]].kind == PKind_Punct && If_precedence(toks.data[at[0]].text) >= min)
     {
         String op = toks.data[at[0]].text;
         int level = If_precedence(op);
-        (at[0]++);
-        long rhs = If_binary(toks, at, (level + 1));
+        at[0]++;
+        long rhs = If_binary(toks, at, level + 1);
         lhs = If_apply(op, lhs, rhs);
     }
     return lhs;
@@ -1385,34 +1407,34 @@ static long If_apply(String op, long a, long b)
 
 static long If_unary(Dynarr_PTok toks, int* at)
 {
-    if ((at[0] >= toks.length))
+    if (at[0] >= toks.length)
     {
         return 0;
     }
     PTok tok = toks.data[at[0]];
-    (at[0]++);
-    if ((tok.kind == PKind_Number))
+    at[0]++;
+    if (tok.kind == PKind_Number)
     {
         return If_number(tok.text);
     }
-    if ((tok.kind == PKind_Char))
+    if (tok.kind == PKind_Char)
     {
         return If_char_value(tok.text);
     }
-    if ((tok.kind != PKind_Punct))
+    if (tok.kind != PKind_Punct)
     {
         return 0;
     }
     if (String_is(tok.text, "("))
     {
         long value = If_cond(toks, at);
-        (at[0]++);
+        at[0]++;
         return value;
     }
     long value = If_unary(toks, at);
     if (String_is(tok.text, "!"))
     {
-        return (!value);
+        return !value;
     }
     if (String_is(tok.text, "~"))
     {
@@ -1420,7 +1442,7 @@ static long If_unary(Dynarr_PTok toks, int* at)
     }
     if (String_is(tok.text, "-"))
     {
-        return (-value);
+        return -value;
     }
     return value;
 }
@@ -1459,64 +1481,64 @@ String CReader_text(CReader* self, int i)
 
 int CReader_is(CReader* self, int i, char* text)
 {
-    if (((i < 0) || (i >= self->tokens.length)))
+    if (i < 0 || i >= self->tokens.length)
     {
         return 0;
     }
     Token token = self->tokens.data[i].token;
-    return (((token.kind != TokenKind_StringLit) && (token.kind != TokenKind_CharLit)) && String_is(token.text, text));
+    return token.kind != TokenKind_StringLit && token.kind != TokenKind_CharLit && String_is(token.text, text);
 }
 
 int CReader_is_ident(CReader* self, int i)
 {
-    return (((i >= 0) && (i < self->tokens.length)) && (self->tokens.data[i].token.kind == TokenKind_Ident));
+    return i >= 0 && i < self->tokens.length && self->tokens.data[i].token.kind == TokenKind_Ident;
 }
 
 static int CReader_is_open(CReader* self, int i)
 {
-    return ((CReader_is(self, i, "(") || CReader_is(self, i, "[")) || CReader_is(self, i, "{"));
+    return CReader_is(self, i, "(") || CReader_is(self, i, "[") || CReader_is(self, i, "{");
 }
 
 static int CReader_is_close(CReader* self, int i)
 {
-    return ((CReader_is(self, i, ")") || CReader_is(self, i, "]")) || CReader_is(self, i, "}"));
+    return CReader_is(self, i, ")") || CReader_is(self, i, "]") || CReader_is(self, i, "}");
 }
 
 int CReader_find_at(CReader* self, int start, int end, char* text)
 {
     int depth = 0;
-    for (int i = start; (i < end); (i++))
+    for (int i = start; i < end; i++)
     {
-        if (((depth == 0) && CReader_is(self, i, text)))
+        if (depth == 0 && CReader_is(self, i, text))
         {
             return i;
         }
         if (CReader_is_open(self, i))
         {
-            (depth++);
+            depth++;
         }
         else if (CReader_is_close(self, i))
         {
-            (depth--);
+            depth--;
         }
     }
-    return (-1);
+    return -1;
 }
 
 int CReader_closing(CReader* self, int open)
 {
     int depth = 0;
-    for (int i = open; (i < self->tokens.length); (i++))
+    for (int i = open; i < self->tokens.length; i++)
     {
         if (CReader_is_open(self, i))
         {
-            (depth++);
+            depth++;
         }
         else if (CReader_is_close(self, i))
         {
-            (depth--);
+            depth--;
         }
-        if ((depth == 0))
+        if (depth == 0)
         {
             return i;
         }
@@ -1527,13 +1549,13 @@ int CReader_closing(CReader* self, int open)
 void CReader_read(CReader* self)
 {
     int start = 0;
-    for (int i = 0; (i < self->tokens.length); (i++))
+    for (int i = 0; i < self->tokens.length; i++)
     {
-        if ((CReader_is(self, i, "{") && CReader_is(self, (i - 1), ")")))
+        if (CReader_is(self, i, "{") && CReader_is(self, i - 1, ")"))
         {
             i = CReader_closing(self, i);
             CReader_decl(self, start, i);
-            start = (i + 1);
+            start = i + 1;
         }
         else if (CReader_is_open(self, i))
         {
@@ -1542,32 +1564,32 @@ void CReader_read(CReader* self)
         else if (CReader_is(self, i, ";"))
         {
             CReader_decl(self, start, i);
-            start = (i + 1);
+            start = i + 1;
         }
     }
 }
 
 static int C_is_number_word(String word)
 {
-    return (((((((((String_is(word, "int") || String_is(word, "char")) || String_is(word, "short")) || String_is(word, "long")) || String_is(word, "signed")) || String_is(word, "unsigned")) || String_is(word, "float")) || String_is(word, "double")) || String_is(word, "void")) || String_is(word, "_Bool"));
+    return String_is(word, "int") || String_is(word, "char") || String_is(word, "short") || String_is(word, "long") || String_is(word, "signed") || String_is(word, "unsigned") || String_is(word, "float") || String_is(word, "double") || String_is(word, "void") || String_is(word, "_Bool");
 }
 
 static int C_is_tag_word(String word)
 {
-    return ((String_is(word, "struct") || String_is(word, "union")) || String_is(word, "enum"));
+    return String_is(word, "struct") || String_is(word, "union") || String_is(word, "enum");
 }
 
 String CReader_tag(CReader* self, int keyword)
 {
     Buf name = (Buf){ 0 };
-    Buf_add_str((&name), CReader_text(self, keyword));
-    Buf_add((&name), " ");
-    Buf_add_str((&name), CReader_text(self, (keyword + 1)));
-    if ((CReader_find(self, DeclKind_Struct, Buf_text(name)) >= 0))
+    Buf_add_str(&name, CReader_text(self, keyword));
+    Buf_add(&name, " ");
+    Buf_add_str(&name, CReader_text(self, keyword + 1));
+    if (CReader_find(self, DeclKind_Struct, Buf_text(name)) >= 0)
     {
         return Buf_text(name);
     }
-    Decl decl = (Decl){ .kind = DeclKind_Struct, .name = Buf_text(name), .is_union = CReader_is(self, keyword, "union"), .file = self->tokens.data[(keyword + 1)].file, .line = self->tokens.data[(keyword + 1)].line, };
+    Decl decl = (Decl){ .kind = DeclKind_Struct, .name = Buf_text(name), .is_union = CReader_is(self, keyword, "union"), .file = self->tokens.data[keyword + 1].file, .line = self->tokens.data[keyword + 1].line, };
     CReader_add(self, decl);
     return decl.name;
 }
@@ -1577,45 +1599,45 @@ Type CReader_type(CReader* self, int start, int end)
     Type type = Type_named("int");
     Buf number = (Buf){ 0 };
     String name = (String){ 0 };
-    for (int i = start; (i < end); (i++))
+    for (int i = start; i < end; i++)
     {
         String word = CReader_text(self, i);
-        if ((String_is(word, "const") || String_is(word, "__const")))
+        if (String_is(word, "const") || String_is(word, "__const"))
         {
-            type.is_const = (type.is_const || (type.is_ptr == 0));
+            type.is_const = type.is_const || type.is_ptr == 0;
         }
-        else if ((CReader_is(self, i, "*") || CReader_is(self, i, "[")))
+        else if (CReader_is(self, i, "*") || CReader_is(self, i, "["))
         {
-            (type.is_ptr++);
+            type.is_ptr++;
             i = CReader_closing(self, i);
         }
-        else if ((String_is(word, "enum") && CReader_is_ident(self, (i + 1))))
+        else if (String_is(word, "enum") && CReader_is_ident(self, i + 1))
         {
-            (i++);
+            i++;
         }
-        else if ((C_is_tag_word(word) && CReader_is_ident(self, (i + 1))))
+        else if (C_is_tag_word(word) && CReader_is_ident(self, i + 1))
         {
             name = CReader_tag(self, i);
-            (i++);
+            i++;
         }
         else if (C_is_number_word(word))
         {
-            if ((number.len > 0))
+            if (number.len > 0)
             {
-                Buf_add((&number), " ");
+                Buf_add(&number, " ");
             }
-            Buf_add_str((&number), word);
+            Buf_add_str(&number, word);
         }
         else if (CReader_is_ident(self, i))
         {
             name = word;
         }
     }
-    if ((name.len > 0))
+    if (name.len > 0)
     {
         type.name = name;
     }
-    else if (((number.len > 0) && (!String_is(Buf_text(number), "_Bool"))))
+    else if (number.len > 0 && !String_is(Buf_text(number), "_Bool"))
     {
         type.name = Buf_text(number);
     }
@@ -1624,10 +1646,10 @@ Type CReader_type(CReader* self, int start, int end)
 
 int CReader_name_at(CReader* self, int start, int end)
 {
-    int name = (-1);
-    for (int i = start; ((i < end) && (!CReader_is(self, i, "["))); (i++))
+    int name = -1;
+    for (int i = start; i < end && !CReader_is(self, i, "["); i++)
     {
-        if (((CReader_is_ident(self, i) && (!CReader_is(self, i, "const"))) && (!CReader_is(self, i, "__const"))))
+        if (CReader_is_ident(self, i) && !CReader_is(self, i, "const") && !CReader_is(self, i, "__const"))
         {
             name = i;
         }
@@ -1637,26 +1659,26 @@ int CReader_name_at(CReader* self, int start, int end)
 
 void CReader_decl(CReader* self, int start, int end)
 {
-    if ((start >= end))
+    if (start >= end)
     {
         return;
     }
     if (CReader_is(self, start, "typedef"))
     {
-        CReader_typedef(self, (start + 1), end);
+        CReader_typedef(self, start + 1, end);
         return;
     }
     int open = CReader_find_at(self, start, end, "{");
     int paren = CReader_find_at(self, start, end, "(");
-    if (((open >= 0) && ((paren < 0) || (open < paren))))
+    if (open >= 0 && (paren < 0 || open < paren))
     {
         CReader_body(self, start, end);
     }
-    else if (((paren > start) && CReader_is_ident(self, (paren - 1))))
+    else if (paren > start && CReader_is_ident(self, paren - 1))
     {
         CReader_func(self, start, paren);
     }
-    else if ((paren < 0))
+    else if (paren < 0)
     {
         CReader_var(self, start, end);
     }
@@ -1669,23 +1691,23 @@ int CReader_body(CReader* self, int start, int end)
     if (CReader_is(self, start, "enum"))
     {
         CReader_members(self, open, close);
-        return (-1);
+        return -1;
     }
-    if (((!CReader_is_ident(self, (start + 1))) || (open != (start + 2))))
+    if (!CReader_is_ident(self, start + 1) || open != start + 2)
     {
-        return (-1);
+        return -1;
     }
     int index = CReader_find(self, DeclKind_Struct, CReader_tag(self, start));
-    CReader_fields(self, (open + 1), close, index);
+    CReader_fields(self, open + 1, close, index);
     return index;
 }
 
 void CReader_members(CReader* self, int open, int close)
 {
     int want = 1;
-    for (int i = (open + 1); (i < close); (i++))
+    for (int i = open + 1; i < close; i++)
     {
-        if ((want && CReader_is_ident(self, i)))
+        if (want && CReader_is_ident(self, i))
         {
             CReader_global(self, i, Type_named("int"));
             want = 0;
@@ -1706,94 +1728,94 @@ void CReader_global(CReader* self, int name, Type type)
 void CReader_fields(CReader* self, int start, int end, int index)
 {
     int i = start;
-    while ((i < end))
+    while (i < end)
     {
         int stop = CReader_find_at(self, i, end, ";");
-        if ((stop < 0))
+        if (stop < 0)
         {
             return;
         }
         CReader_field(self, i, stop, index);
-        i = (stop + 1);
+        i = stop + 1;
     }
 }
 
 static void CReader_field(CReader* self, int start, int end, int index)
 {
-    int name = (-1);
-    Maybe_Type func = CReader_func_ptr(self, start, end, (&name));
-    if (((func.kind == MaybeKind_Just) && (name >= 0)))
+    int name = -1;
+    Maybe_Type func = CReader_func_ptr(self, start, end, &name);
+    if (func.kind == MaybeKind_Just && name >= 0)
     {
         Field field = (Field){ .type = func.value, .name = CReader_text(self, name), .line = self->tokens.data[name].line, };
-        Dynarr_push_Field((&self->decls.data[index].fields), field);
+        Dynarr_push_Field(&self->decls.data[index].fields, field);
         return;
     }
     name = CReader_name_at(self, start, end);
-    if ((((((name <= start) || (CReader_find_at(self, start, end, "{") >= 0)) || (CReader_find_at(self, start, end, ":") >= 0)) || (CReader_find_at(self, start, end, "(") >= 0)) || (CReader_find_at(self, start, end, ",") >= 0)))
+    if (name <= start || CReader_find_at(self, start, end, "{") >= 0 || CReader_find_at(self, start, end, ":") >= 0 || CReader_find_at(self, start, end, "(") >= 0 || CReader_find_at(self, start, end, ",") >= 0)
     {
         return;
     }
     Field field = (Field){ .type = CReader_type(self, start, name), .name = CReader_text(self, name), .line = self->tokens.data[name].line, };
-    if ((CReader_find_at(self, name, end, "[") >= 0))
+    if (CReader_find_at(self, name, end, "[") >= 0)
     {
-        (field.type.is_ptr++);
+        field.type.is_ptr++;
     }
-    Dynarr_push_Field((&self->decls.data[index].fields), field);
+    Dynarr_push_Field(&self->decls.data[index].fields, field);
 }
 
 static void CReader_var(CReader* self, int start, int end)
 {
     int name = CReader_name_at(self, start, end);
-    if ((C_is_tag_word(CReader_text(self, start)) && ((end - start) == 2)))
+    if (C_is_tag_word(CReader_text(self, start)) && end - start == 2)
     {
         CReader_type(self, start, end);
         return;
     }
-    if (((name <= start) || (CReader_find_at(self, start, end, ",") >= 0)))
+    if (name <= start || CReader_find_at(self, start, end, ",") >= 0)
     {
         return;
     }
     Type type = CReader_type(self, start, name);
-    if ((CReader_find_at(self, name, end, "[") >= 0))
+    if (CReader_find_at(self, name, end, "[") >= 0)
     {
-        (type.is_ptr++);
+        type.is_ptr++;
     }
     CReader_global(self, name, type);
 }
 
 void CReader_func(CReader* self, int start, int paren)
 {
-    int name = (paren - 1);
+    int name = paren - 1;
     int close = CReader_closing(self, paren);
     Decl decl = (Decl){ .kind = DeclKind_Func, .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
-    Dynarr_push_String((&decl.path), CReader_text(self, name));
+    Dynarr_push_String(&decl.path, CReader_text(self, name));
     Type ret = CReader_type(self, start, name);
-    if (((!String_is(ret.name, "void")) || (ret.is_ptr > 0)))
+    if (!String_is(ret.name, "void") || ret.is_ptr > 0)
     {
         decl.type = Mem_Box_Type(ret);
     }
-    CReader_params(self, (paren + 1), close, (&decl));
+    CReader_params(self, paren + 1, close, &decl);
     CReader_add(self, decl);
 }
 
 static void CReader_params(CReader* self, int start, int end, Decl* decl)
 {
     int i = start;
-    while ((i < end))
+    while (i < end)
     {
         int stop = CReader_find_at(self, i, end, ",");
-        if ((stop < 0))
+        if (stop < 0)
         {
             stop = end;
         }
         CReader_param(self, i, stop, decl);
-        i = (stop + 1);
+        i = stop + 1;
     }
 }
 
 static void CReader_param(CReader* self, int start, int end, Decl* decl)
 {
-    if ((start >= end))
+    if (start >= end)
     {
         return;
     }
@@ -1802,37 +1824,37 @@ static void CReader_param(CReader* self, int start, int end, Decl* decl)
         decl->is_variadic = 1;
         return;
     }
-    if ((((end - start) == 1) && CReader_is(self, start, "void")))
+    if (end - start == 1 && CReader_is(self, start, "void"))
     {
         return;
     }
-    int name = (-1);
-    Field param = (Field){ .name = String_from_c_string("arg"), .type = CReader_param_type(self, start, end, (&name)), .line = decl->line, };
-    if ((name >= 0))
+    int name = -1;
+    Field param = (Field){ .name = String_from_c_string("arg"), .type = CReader_param_type(self, start, end, &name), .line = decl->line, };
+    if (name >= 0)
     {
         param.name = CReader_text(self, name);
     }
-    Dynarr_push_Field((&decl->fields), param);
+    Dynarr_push_Field(&decl->fields, param);
 }
 
 Type CReader_param_type(CReader* self, int start, int end, int* name)
 {
     Maybe_Type func = CReader_func_ptr(self, start, end, name);
-    if ((func.kind == MaybeKind_Just))
+    if (func.kind == MaybeKind_Just)
     {
         return func.value;
     }
     int at = CReader_name_at(self, start, end);
-    if ((((at > start) && (at == (end - 1))) && (!C_is_number_word(CReader_text(self, at)))))
+    if (at > start && at == end - 1 && !C_is_number_word(CReader_text(self, at)))
     {
         name[0] = at;
         return CReader_type(self, start, at);
     }
-    if (((at > start) && CReader_is(self, (at + 1), "[")))
+    if (at > start && CReader_is(self, at + 1, "["))
     {
         Type type = CReader_type(self, start, at);
         name[0] = at;
-        (type.is_ptr++);
+        type.is_ptr++;
         return type;
     }
     return CReader_type(self, start, end);
@@ -1841,38 +1863,38 @@ Type CReader_param_type(CReader* self, int start, int end, int* name)
 Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name)
 {
     int open = CReader_find_at(self, start, end, "(");
-    if (((open < 0) || (!CReader_is(self, (open + 1), "*"))))
+    if (open < 0 || !CReader_is(self, open + 1, "*"))
     {
         return Maybe_nothing_Type();
     }
     int close = CReader_closing(self, open);
-    int params = (close + 1);
-    if ((!CReader_is(self, params, "(")))
+    int params = close + 1;
+    if (!CReader_is(self, params, "("))
     {
         return Maybe_nothing_Type();
     }
     Type type = Type_named("func");
     int last = CReader_closing(self, params);
-    int i = (params + 1);
-    Dynarr_push_Type((&type.args), CReader_type(self, start, open));
-    name[0] = CReader_name_at(self, (open + 1), close);
-    for (int k = (open + 2); ((k < close) && CReader_is(self, k, "*")); (k++))
+    int i = params + 1;
+    Dynarr_push_Type(&type.args, CReader_type(self, start, open));
+    name[0] = CReader_name_at(self, open + 1, close);
+    for (int k = open + 2; k < close && CReader_is(self, k, "*"); k++)
     {
-        (type.is_ptr++);
+        type.is_ptr++;
     }
-    while ((i < last))
+    while (i < last)
     {
         int stop = CReader_find_at(self, i, last, ",");
-        int inner = (-1);
-        if ((stop < 0))
+        int inner = -1;
+        if (stop < 0)
         {
             stop = last;
         }
-        if ((((stop > i) && (!CReader_is(self, i, "..."))) && (!(((stop - i) == 1) && CReader_is(self, i, "void")))))
+        if (stop > i && !CReader_is(self, i, "...") && !(stop - i == 1 && CReader_is(self, i, "void")))
         {
-            Dynarr_push_Type((&type.args), CReader_param_type(self, i, stop, (&inner)));
+            Dynarr_push_Type(&type.args, CReader_param_type(self, i, stop, &inner));
         }
-        i = (stop + 1);
+        i = stop + 1;
     }
     return Maybe_just_Type(type);
 }
@@ -1888,26 +1910,26 @@ void CReader_typedef(CReader* self, int start, int end)
     int open = CReader_find_at(self, start, end, "{");
     int paren = CReader_find_at(self, start, end, "(");
     int after = start;
-    if (((paren >= 0) && ((open < 0) || (paren < open))))
+    if (paren >= 0 && (open < 0 || paren < open))
     {
-        int inner = (-1);
-        Maybe_Type func = CReader_func_ptr(self, start, end, (&inner));
-        if (((func.kind == MaybeKind_Just) && (inner >= 0)))
+        int inner = -1;
+        Maybe_Type func = CReader_func_ptr(self, start, end, &inner);
+        if (func.kind == MaybeKind_Just && inner >= 0)
         {
             CReader_alias(self, inner, func.value);
         }
         return;
     }
-    if ((open >= 0))
+    if (open >= 0)
     {
-        after = (CReader_closing(self, open) + 1);
+        after = CReader_closing(self, open) + 1;
     }
     int name = CReader_name_at(self, after, end);
-    if (((name < after) || (CReader_find_at(self, after, end, ",") >= 0)))
+    if (name < after || CReader_find_at(self, after, end, ",") >= 0)
     {
         return;
     }
-    if (((CReader_is(self, start, "struct") || CReader_is(self, start, "union")) && (open >= 0)))
+    if ((CReader_is(self, start, "struct") || CReader_is(self, start, "union")) && open >= 0)
     {
         CReader_typedef_body(self, start, open, name);
     }
@@ -1919,8 +1941,8 @@ void CReader_typedef(CReader* self, int start, int end)
 
 static void CReader_typedef_body(CReader* self, int start, int open, int name)
 {
-    int tag = CReader_body(self, start, (CReader_closing(self, open) + 1));
-    if ((tag >= 0))
+    int tag = CReader_body(self, start, CReader_closing(self, open) + 1);
+    if (tag >= 0)
     {
         Type type = (Type){ .name = self->decls.data[tag].name, };
         CReader_alias(self, name, type);
@@ -1928,7 +1950,7 @@ static void CReader_typedef_body(CReader* self, int start, int open, int name)
     }
     Decl decl = (Decl){ .kind = DeclKind_Struct, .name = CReader_text(self, name), .is_union = CReader_is(self, start, "union"), .file = self->tokens.data[name].file, .line = self->tokens.data[name].line, };
     CReader_add(self, decl);
-    CReader_fields(self, (open + 1), CReader_closing(self, open), (self->decls.length - 1));
+    CReader_fields(self, open + 1, CReader_closing(self, open), self->decls.length - 1);
 }
 
 static Maybe_Type C_macro_type(Dynarr_PTok body)
@@ -1937,39 +1959,39 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
     int numbers = 0;
     int strings = 0;
     int voids = 0;
-    for (int i = 0; (i < body.length); (i++))
+    for (int i = 0; i < body.length; i++)
     {
         PTok tok = body.data[i];
-        if (((tok.kind == PKind_Number) || (tok.kind == PKind_Char)))
+        if (tok.kind == PKind_Number || tok.kind == PKind_Char)
         {
-            (numbers++);
+            numbers++;
         }
-        else if ((tok.kind == PKind_Str))
+        else if (tok.kind == PKind_Str)
         {
-            (strings++);
+            strings++;
         }
         else if (String_is(tok.text, "void"))
         {
-            (voids++);
+            voids++;
         }
-        else if ((tok.kind == PKind_Ident))
+        else if (tok.kind == PKind_Ident)
         {
             return Maybe_nothing_Type();
         }
     }
-    if ((strings > 0))
+    if (strings > 0)
     {
         type = Type_named("char");
     }
-    else if ((voids > 0))
+    else if (voids > 0)
     {
         type = Type_named("void");
     }
-    else if ((numbers == 0))
+    else if (numbers == 0)
     {
         return Maybe_nothing_Type();
     }
-    if (((strings > 0) || (voids > 0)))
+    if (strings > 0 || voids > 0)
     {
         type.is_ptr = 1;
     }
@@ -1979,11 +2001,11 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
 static Dynarr_String C_params(Macro macro)
 {
     Dynarr_String params = (Dynarr_String){ 0 };
-    for (int i = 0; (i < macro.params.length); (i++))
+    for (int i = 0; i < macro.params.length; i++)
     {
-        if ((!String_is(macro.params.data[i], "__VA_ARGS__")))
+        if (!String_is(macro.params.data[i], "__VA_ARGS__"))
         {
-            Dynarr_push_String((&params), macro.params.data[i]);
+            Dynarr_push_String(&params, macro.params.data[i]);
         }
     }
     return params;
@@ -1991,16 +2013,16 @@ static Dynarr_String C_params(Macro macro)
 
 void CReader_macros(CReader* self, Pre* pre)
 {
-    for (int i = 0; (i < pre->macros.length); (i++))
+    for (int i = 0; i < pre->macros.length; i++)
     {
         Macro macro = pre->macros.data[i];
-        if (((((Pre_macro(pre, macro.name) != i) || (macro.name.data[0] == '_')) || String_is(String_from_c_string(macro.file), "<built-in>")) || (CReader_find(self, DeclKind_Var, macro.name) >= 0)))
+        if (Pre_macro(pre, macro.name) != i || macro.name.data[0] == '_' || String_is(String_from_c_string(macro.file), "<built-in>") || CReader_find(self, DeclKind_Var, macro.name) >= 0)
         {
             continue;
         }
         Decl decl = (Decl){ .kind = DeclKind_Macro, .name = macro.name, .has_params = macro.has_params, .is_variadic = macro.is_variadic, .names = C_params(macro), .file = macro.file, .line = macro.line, };
         Maybe_Type type = C_macro_type(macro.body);
-        if (((!macro.has_params) && (type.kind == MaybeKind_Just)))
+        if (!macro.has_params && type.kind == MaybeKind_Just)
         {
             decl.kind = DeclKind_Var;
             decl.type = Mem_Box_Type(type.value);
@@ -2056,7 +2078,7 @@ static void Dynarr_push_Use(Dynarr_Use* self, Use value)
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key)
 {
     int at = HashMap_find_String_CReader(self, key);
-    if ((at < 0))
+    if (at < 0)
     {
         return Maybe_nothing_CReader();
     }
@@ -2066,20 +2088,20 @@ static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, St
 static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key, CReader value)
 {
     int at = HashMap_find_String_CReader(self, key);
-    if ((at >= 0))
+    if (at >= 0)
     {
         self->values.data[at] = value;
         return;
     }
-    if (((self->keys.length * 2) >= self->heads.length))
+    if (self->keys.length * 2 >= self->heads.length)
     {
         HashMap_grow_String_CReader(self);
     }
-    int h = (String_hash(key) % self->heads.length);
-    Dynarr_push_String((&self->keys), key);
-    Dynarr_push_CReader((&self->values), value);
-    Dynarr_push_int((&self->next), self->heads.data[h]);
-    self->heads.data[h] = (self->keys.length - 1);
+    int h = String_hash(key) % self->heads.length;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_CReader(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.length - 1;
 }
 
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value)
@@ -2129,7 +2151,7 @@ static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value)
 static Maybe_int HashMap_get_String_int(HashMap_String_int* self, String key)
 {
     int at = HashMap_find_String_int(self, key);
-    if ((at < 0))
+    if (at < 0)
     {
         return Maybe_nothing_int();
     }
@@ -2150,20 +2172,20 @@ static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value)
 static void HashMap_set_String_int(HashMap_String_int* self, String key, int value)
 {
     int at = HashMap_find_String_int(self, key);
-    if ((at >= 0))
+    if (at >= 0)
     {
         self->values.data[at] = value;
         return;
     }
-    if (((self->keys.length * 2) >= self->heads.length))
+    if (self->keys.length * 2 >= self->heads.length)
     {
         HashMap_grow_String_int(self);
     }
-    int h = (String_hash(key) % self->heads.length);
-    Dynarr_push_String((&self->keys), key);
-    Dynarr_push_int((&self->values), value);
-    Dynarr_push_int((&self->next), self->heads.data[h]);
-    self->heads.data[h] = (self->keys.length - 1);
+    int h = String_hash(key) % self->heads.length;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_int(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.length - 1;
 }
 
 static void Dynarr_push_String(Dynarr_String* self, String value)
@@ -2229,18 +2251,18 @@ static Maybe_Type Maybe_just_Type(Type value)
 
 static int HashMap_find_String_CReader(HashMap_String_CReader* self, String key)
 {
-    if ((self->heads.length == 0))
+    if (self->heads.length == 0)
     {
-        return (-1);
+        return -1;
     }
-    for (int i = self->heads.data[(String_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    for (int i = self->heads.data[String_hash(key) % self->heads.length]; i >= 0; i = self->next.data[i])
     {
         if (String_eq(self->keys.data[i], key))
         {
             return i;
         }
     }
-    return (-1);
+    return -1;
 }
 
 static Maybe_CReader Maybe_nothing_CReader(void)
@@ -2255,19 +2277,19 @@ static Maybe_CReader Maybe_just_CReader(CReader value)
 
 static void HashMap_grow_String_CReader(HashMap_String_CReader* self)
 {
-    int size = (self->heads.length * 2);
-    if ((size == 0))
+    int size = self->heads.length * 2;
+    if (size == 0)
     {
         size = 16;
     }
-    Dynarr_free_int((&self->heads));
-    for (int i = 0; (i < size); (i++))
+    Dynarr_free_int(&self->heads);
+    for (int i = 0; i < size; i++)
     {
-        Dynarr_push_int((&self->heads), (-1));
+        Dynarr_push_int(&self->heads, -1);
     }
-    for (int i = 0; (i < self->keys.length); (i++))
+    for (int i = 0; i < self->keys.length; i++)
     {
-        int h = (String_hash(self->keys.data[i]) % size);
+        int h = String_hash(self->keys.data[i]) % size;
         self->next.data[i] = self->heads.data[h];
         self->heads.data[h] = i;
     }
@@ -2297,18 +2319,18 @@ static void Dynarr_push_int(Dynarr_int* self, int value)
 
 static int HashMap_find_String_int(HashMap_String_int* self, String key)
 {
-    if ((self->heads.length == 0))
+    if (self->heads.length == 0)
     {
-        return (-1);
+        return -1;
     }
-    for (int i = self->heads.data[(String_hash(key) % self->heads.length)]; (i >= 0); i = self->next.data[i])
+    for (int i = self->heads.data[String_hash(key) % self->heads.length]; i >= 0; i = self->next.data[i])
     {
         if (String_eq(self->keys.data[i], key))
         {
             return i;
         }
     }
-    return (-1);
+    return -1;
 }
 
 static Maybe_int Maybe_nothing_int(void)
@@ -2323,19 +2345,19 @@ static Maybe_int Maybe_just_int(int value)
 
 static void HashMap_grow_String_int(HashMap_String_int* self)
 {
-    int size = (self->heads.length * 2);
-    if ((size == 0))
+    int size = self->heads.length * 2;
+    if (size == 0)
     {
         size = 16;
     }
-    Dynarr_free_int((&self->heads));
-    for (int i = 0; (i < size); (i++))
+    Dynarr_free_int(&self->heads);
+    for (int i = 0; i < size; i++)
     {
-        Dynarr_push_int((&self->heads), (-1));
+        Dynarr_push_int(&self->heads, -1);
     }
-    for (int i = 0; (i < self->keys.length); (i++))
+    for (int i = 0; i < self->keys.length; i++)
     {
-        int h = (String_hash(self->keys.data[i]) % size);
+        int h = String_hash(self->keys.data[i]) % size;
         self->next.data[i] = self->heads.data[h];
         self->heads.data[h] = i;
     }

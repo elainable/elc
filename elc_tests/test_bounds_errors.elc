@@ -1,0 +1,19 @@
+#include elcl::{HashMap, HashSet, Dynarr, Slice}
+
+struct Point
+{
+    int x;
+}
+
+func main() -> int
+{
+    HashMap<Point, int> map = HashMap<Point, int> {};
+    HashSet<double>     set = HashSet<double> {};
+    Dynarr<int>         d = Dynarr::new();
+    Point               p = Point {};
+
+    Dynarr::push(&d, 1);
+    Slice::sort(Slice::of(&p, 1));
+
+    return 0;
+}

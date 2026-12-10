@@ -39,5 +39,10 @@ static func Transpiler::signature(Transpiler* self, Decl* decl)
         Buf::add_str(self.out, decl.fields.data[i].name);
     }
 
+    if (decl.is_variadic)
+    {
+        Buf::add(self.out, ", ...");
+    }
+
     Buf::add(self.out, ")");
 }

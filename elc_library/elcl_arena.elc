@@ -1,0 +1,52 @@
+#header "elcl_arena.h"
+#include <stdlib.h>
+#include elcl::{C, Dynarr}
+
+// many allocations freed at once: each is a piece of a big block.
+// Arena {} is an empty one
+struct Arena
+{
+    Dynarr<c_string>    blocks;
+    c_string            at;
+    long                left;
+}
+
+// room for count values of T, aligned for any C type
+func Arena::alloc<T>(Arena* self, int count) -> T*
+{
+    return (T*)Arena::bytes(self, sizeof(T) * count);
+}
+
+func Arena::bytes(Arena* self, long size) -> c_string
+{
+    size = (size + 15) & ~15L;
+
+    if (size > self.left)
+    {
+        long block = size > 65536 ? size : 65536;
+
+        self.at = (c_string)malloc(block);
+        self.left = block;
+        Dynarr::push(&self.blocks, self.at);
+    }
+
+    c_string start = self.at;
+
+    self.at += size;
+    self.left -= size;
+
+    return start;
+}
+
+// free every allocation at once
+func Arena::free(Arena* self)
+{
+    for (int i = 0; i < self.blocks.length; i++)
+    {
+        free(self.blocks.data[i]);
+    }
+
+    Dynarr::free(&self.blocks);
+    self.at = 0;
+    self.left = 0;
+}

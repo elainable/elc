@@ -1,0 +1,45 @@
+#header "elcl_show.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include elcl::{Buf, String}
+
+// a value as text, added to out
+trait Show<Self>
+{
+    func show(Self self, Buf* out);
+}
+
+// print a value to stdout
+func Show::print<T: Show>(T value)
+{
+    Buf out = Buf {};
+
+    T::show(value, &out);
+    fwrite(out.data, 1, out.len, stdout);
+    free(out.data);
+}
+
+impl Show for int::show(int self, Buf* out)
+{
+    Buf::addf(out, "%d", self);
+}
+
+impl Show for long::show(long self, Buf* out)
+{
+    Buf::addf(out, "%ld", self);
+}
+
+impl Show for char::show(char self, Buf* out)
+{
+    Buf::add_char(out, self);
+}
+
+impl Show for double::show(double self, Buf* out)
+{
+    Buf::addf(out, "%g", self);
+}
+
+impl Show for String::show(String self, Buf* out)
+{
+    Buf::add_str(out, self);
+}

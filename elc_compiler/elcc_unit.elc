@@ -1,5 +1,6 @@
 #header "elcc_unit.h"
 #include <stdlib.h>
+#include <sys/stat.h>
 #include elcl::{C, String, Mem, Maybe, Buf, File, Path, Dynarr, HashMap}
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
@@ -52,7 +53,30 @@ static func Unit::lib(c_string path) -> c_string
     Buf::add(&lib, Path::dir(path));
     Buf::add(&lib, "/../elc_library");
 
+    // a file outside the elc tree uses the library make install put in place
+    if (!Unit::is_dir(lib.data) && Unit::installed() != 0)
+    {
+        return Unit::installed();
+    }
+
     return lib.data;
+}
+
+// the library of make install, built in with -DELCL_DEFAULT="..."; 0 when not installed
+static func Unit::installed() -> c_string
+inline {
+#ifdef ELCL_DEFAULT
+    return ELCL_DEFAULT;
+#else
+    return 0;
+#endif
+}
+
+static func Unit::is_dir(c_string path) -> int
+inline {
+    struct stat info;
+
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
 }
 
 // the text a file was loaded from, so diag spans point into it; 0 when not loaded

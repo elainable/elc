@@ -2,6 +2,7 @@
 #define ELC_ELCC_UNIT_H
 
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <ctype.h>
 #include <string.h>
 #include <glob.h>

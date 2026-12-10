@@ -1,0 +1,41 @@
+trait Show<Self>
+{
+    func show(Self self) -> int;
+    func id(Self self) -> Self;
+}
+
+struct P
+{
+    int x;
+}
+
+impl Show for P::show(P self, int n) -> int
+{
+    return 0;
+}
+
+impl Show for P::other(P self)
+{
+}
+
+impl Nope for P::show2(P self)
+{
+}
+
+func Q::show(int self) -> int
+{
+    return 0;
+}
+
+func twice<T: Show>(T value)
+{
+    T::show(value);
+}
+
+func main() -> int
+{
+    twice::<P>(P {});
+    twice::<long>(1);
+
+    return 0;
+}

@@ -1,0 +1,8 @@
+alpha|beta|gamma|
+find 8 -1
+long 31 -42
+bad 1 1
+double 2.5
+cmp 1 1 0
+c alpha
+apple fig pear 

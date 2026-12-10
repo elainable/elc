@@ -1,0 +1,2 @@
+5: error: cannot leave a defer with `return`
+10: error: cannot leave a defer with `break`

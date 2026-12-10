@@ -1,0 +1,87 @@
+#module "./elcl_dynarr.elc"
+
+// room for at least capacity values, so pushing up to it does not move data
+func Dynarr::reserve<T>(Dynarr<T>* self, int capacity)
+inline {
+    if (capacity > self->capacity)
+    {
+        self->capacity = capacity;
+        self->data = realloc(self->data, sizeof(T) * capacity);
+    }
+}
+
+// take the last value out
+func Dynarr::pop<T>(Dynarr<T>* self) -> Maybe<T>
+{
+    if (self.length == 0)
+    {
+        return Maybe::nothing::<T>();
+    }
+
+    self.length--;
+
+    return Maybe::just(self.data[self.length]);
+}
+
+func Dynarr::last<T>(Dynarr<T>* self) -> Maybe<T>
+{
+    if (self.length == 0)
+    {
+        return Maybe::nothing::<T>();
+    }
+
+    return Maybe::just(self.data[self.length - 1]);
+}
+
+// put value at at, the values from there one place on
+func Dynarr::insert<T>(Dynarr<T>* self, int at, T value)
+{
+    Dynarr::push(self, value);
+    Dynarr::shift(self, at + 1, at, self.length - 1 - at);
+    self.data[at] = value;
+}
+
+// take the value at at out, the values after it one place back
+func Dynarr::remove<T>(Dynarr<T>* self, int at) -> T
+{
+    T value = self.data[at];
+
+    Dynarr::shift(self, at, at + 1, self.length - 1 - at);
+    self.length--;
+
+    return value;
+}
+
+// take the value at at out and put the last one there: fast, but the order changes
+func Dynarr::swap_remove<T>(Dynarr<T>* self, int at) -> T
+{
+    T value = self.data[at];
+
+    self.length--;
+    self.data[at] = self.data[self.length];
+
+    return value;
+}
+
+// add the values of a slice at the end
+func Dynarr::extend<T>(Dynarr<T>* self, Slice<T> values)
+{
+    Dynarr::reserve(self, self.length + values.len);
+
+    for (int i = 0; i < values.len; i++)
+    {
+        Dynarr::push(self, values.data[i]);
+    }
+}
+
+// no values, keeping the room
+func Dynarr::clear<T>(Dynarr<T>* self)
+{
+    self.length = 0;
+}
+
+// move count values from from to to
+static func Dynarr::shift<T>(Dynarr<T>* self, int to, int from, int count)
+inline {
+    memmove(self->data + to, self->data + from, sizeof(T) * count);
+}

@@ -1,6 +1,8 @@
 #header "elcl_string.h"
 #include <string.h>
-#include elcl::{C, Hash, Eq}
+#include elcl::{C, Hash, Eq, Ord, Maybe}
+#include "./elcl_string_find.elc"
+#include "./elcl_string_num.elc"
 
 struct String
 {
@@ -26,6 +28,19 @@ inline {
 impl Eq for String::eq(String self, String other) -> int
 inline {
     return self.len == other.len && memcmp(self.data, other.data, self.len) == 0;
+}
+
+// byte order, like strcmp; a shorter string comes before a longer one it starts
+impl Ord for String::cmp(String self, String other) -> int
+inline {
+    int order = memcmp(self.data, other.data, self.len < other.len ? self.len : other.len);
+
+    if (order != 0)
+    {
+        return order;
+    }
+
+    return (self.len > other.len) - (self.len < other.len);
 }
 
 // FNV-1a of the bytes

@@ -145,6 +145,11 @@ static func Signature::label(Decl* decl, Buf* label, Buf* params)
         i = i + 1;
     }
 
+    if (decl.is_variadic)
+    {
+        Buf::add(label, i > 0 ? ", ..." : "...");
+    }
+
     Buf::add(label, ")");
 
     if (decl.type.data != 0)

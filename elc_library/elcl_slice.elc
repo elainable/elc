@@ -1,5 +1,8 @@
 #header "elcl_slice.h"
-#include elcl::{Index}
+#include <string.h>
+#include elcl::{Index, Eq, Hash, Ord}
+#include "./elcl_slice_find.elc"
+#include "./elcl_slice_sort.elc"
 
 // len values from data, read as s[i]; it does not own them
 struct Slice<T>

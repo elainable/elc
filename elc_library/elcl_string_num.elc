@@ -1,0 +1,49 @@
+#module "./elcl_string.elc"
+#include <stdlib.h>
+#include <string.h>
+
+// a copy that ends with 0, for C funcs; free it when done
+func String::to_c(String self) -> c_string
+inline {
+    char *text = malloc(self.len + 1);
+
+    memcpy(text, self.data, self.len);
+    text[self.len] = 0;
+
+    return text;
+}
+
+// the whole string as a number: "42", "-7", "0x1f"
+func String::to_long(String self) -> Maybe<long>
+{
+    c_string    text = String::to_c(self);
+    c_string    end = 0;
+    long        value = strtol(text, &end, 0);
+    int         ok = self.len > 0 && *end == 0;
+
+    free(text);
+
+    if (!ok)
+    {
+        return Maybe::nothing::<long>();
+    }
+
+    return Maybe::just(value);
+}
+
+func String::to_double(String self) -> Maybe<double>
+{
+    c_string    text = String::to_c(self);
+    c_string    end = 0;
+    double      value = strtod(text, &end);
+    int         ok = self.len > 0 && *end == 0;
+
+    free(text);
+
+    if (!ok)
+    {
+        return Maybe::nothing::<double>();
+    }
+
+    return Maybe::just(value);
+}

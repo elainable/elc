@@ -1,0 +1,65 @@
+#module "./elcl_slice.elc"
+
+// sort by Ord, smallest first; a heap sort, so no allocation and n log n at worst
+func Slice::sort<T: Ord>(Slice<T> self)
+{
+    for (int i = self.len / 2 - 1; i >= 0; i--)
+    {
+        Slice::sift(self, i, self.len);
+    }
+
+    for (int end = self.len - 1; end > 0; end--)
+    {
+        Slice::swap(self, 0, end);
+        Slice::sift(self, 0, end);
+    }
+}
+
+// move the value at root down the heap of the values before end
+static func Slice::sift<T: Ord>(Slice<T> self, int root, int end)
+{
+    for (int child = root * 2 + 1; child < end; child = root * 2 + 1)
+    {
+        if (child + 1 < end && T::cmp(self.data[child], self.data[child + 1]) < 0)
+        {
+            child++;
+        }
+
+        if (T::cmp(self.data[root], self.data[child]) >= 0)
+        {
+            return;
+        }
+
+        Slice::swap(self, root, child);
+        root = child;
+    }
+}
+
+// the place of value in a sorted slice, or -1
+func Slice::search<T: Ord>(Slice<T> self, T value) -> int
+{
+    int low = 0;
+    int high = self.len;
+
+    while (low < high)
+    {
+        int mid = low + (high - low) / 2;
+        int order = T::cmp(self.data[mid], value);
+
+        if (order == 0)
+        {
+            return mid;
+        }
+
+        if (order < 0)
+        {
+            low = mid + 1;
+        }
+        else
+        {
+            high = mid;
+        }
+    }
+
+    return -1;
+}

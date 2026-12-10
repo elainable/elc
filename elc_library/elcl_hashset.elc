@@ -1,0 +1,28 @@
+#header "elcl_hashset.h"
+#include elcl::{HashMap, Hash, Eq}
+
+// keys without values. HashSet<K> {} is an empty one; its keys are in map.keys
+struct HashSet<K: Hash + Eq>
+{
+    HashMap<K, char> map;
+}
+
+func HashSet::add<K: Hash + Eq>(HashSet<K>* self, K key)
+{
+    HashMap::set(&self.map, key, 1);
+}
+
+func HashSet::has<K: Hash + Eq>(HashSet<K>* self, K key) -> int
+{
+    return HashMap::has(&self.map, key);
+}
+
+func HashSet::remove<K: Hash + Eq>(HashSet<K>* self, K key)
+{
+    HashMap::remove(&self.map, key);
+}
+
+func HashSet::free<K: Hash + Eq>(HashSet<K>* self)
+{
+    HashMap::free(&self.map);
+}

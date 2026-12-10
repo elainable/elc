@@ -1,0 +1,28 @@
+#include elcl::{HashMap, Dynarr, Slice, Maybe, String, Mem}
+
+func pick<T>(Dynarr<T>* d) -> T
+{
+    Maybe<T>    m = Maybe::just::<T>(d.data[0]);
+    T           v = m.value;
+
+    return v;
+}
+
+func main() -> int
+{
+    HashMap<String, int>    ages = HashMap<String, int> {};
+    Dynarr<int>             nums = Dynarr::new::<int>();
+    String                  kim = String::from_c_string("kim");
+
+    Maybe<long>     a = HashMap::get(&ages, kim);
+    Maybe<int>      b = HashMap::get(&ages, kim);
+    Slice<char>     c = Dynarr::slice(&nums);
+    Slice<int>      d = Dynarr::slice::<int>(&nums);
+    Ptr<char>       e = Mem::Alloc::<int>(3);
+    int             f = pick(&nums);
+    String          g = pick(&nums);
+    Maybe<String>   h = HashMap::get(&ages, kim);
+    Maybe<int>      i = Maybe::just(3);
+
+    return 0;
+}

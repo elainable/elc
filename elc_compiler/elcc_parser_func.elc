@@ -55,7 +55,18 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
 
     while (Parser::until(self, ")"))
     {
-        Dynarr::push::<Field>(&decl.fields, Parser::field(self));
+        // func Buf::addf(Buf* self, char* format, ...): the rest is read with <stdarg.h>
+        if (Parser::eat(self, "."))
+        {
+            Parser::expect(self, ".");
+            Parser::expect(self, ".");
+            decl.is_variadic = 1;
+        }
+        else
+        {
+            Dynarr::push::<Field>(&decl.fields, Parser::field(self));
+        }
+
         Parser::eat(self, ",");
     }
 

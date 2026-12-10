@@ -3,3 +3,5 @@ build/elcs
 build/boot/
 build/units/elcc/elcc
 build/units/elcs/elcs
+build/tests/
+build/install/

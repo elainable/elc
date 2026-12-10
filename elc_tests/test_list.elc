@@ -1,0 +1,27 @@
+#include <stdio.h>
+#include elcl::{List, Maybe}
+
+func main() -> int
+{
+    List<int> list = List::new::<int>();
+
+    List::push::<int>(&list, 2);
+    List::push::<int>(&list, 3);
+    ListNode<int>* one = List::unshift::<int>(&list, 1);
+    List::insert::<int>(&list, one, 9);
+    List::remove::<int>(&list, one);
+
+    for (ListNode<int>* n = list.head; n; n = n.next)
+    {
+        printf("%d ", n.value);
+    }
+
+    Maybe<int> last = List::pop::<int>(&list);
+    Maybe<int> first = List::shift::<int>(&list);
+
+    printf("| %d %d %d\n", last.value, first.value, list.length);
+    List::free::<int>(&list);
+    printf("%d %d\n", list.length, List::pop::<int>(&list).kind == MaybeKind::Nothing);
+
+    return 0;
+}

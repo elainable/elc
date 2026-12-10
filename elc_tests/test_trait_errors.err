@@ -1,0 +1,6 @@
+12:6: error: func does not match the trait `show`
+12:6: error: impl is missing func `id`
+17:6: error: not a func of the trait `other`
+21:6: error: unknown trait `Nope`
+37:5: error: type does not impl `Show`
+38:5: error: type does not impl `Show`

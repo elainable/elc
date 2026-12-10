@@ -1,0 +1,18 @@
+open a
+open b
+cleanup fail
+close b
+  (b done)
+close a
+= -1
+open a
+open b
+close b
+  (b done)
+close a
+= 42
+body 0
+end 0
+end 1
+end 2
+case defer

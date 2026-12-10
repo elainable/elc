@@ -1,0 +1,6 @@
+map ok=1 len=25
+remove missing 1
+cleared 0 0
+again 1
+squares 49 0
+set 0 1 1

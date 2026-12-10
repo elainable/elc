@@ -67,26 +67,26 @@ static Ptr_Decl Mem_Alloc_Decl(int count);
 Parser Parser_new(char* src)
 {
     Parser parser = (Parser){ .lexer = Lexer_new(src), };
-    parser.token = Lexer_next((&parser.lexer));
+    parser.token = Lexer_next(&parser.lexer);
     return parser;
 }
 
 void Parser_file(Parser* self, Dynarr_Decl* decls)
 {
-    while ((self->token.kind != TokenKind_End))
+    while (self->token.kind != TokenKind_End)
     {
         Dynarr_push_Decl(decls, Parser_decl(self));
-        for (int i = 0; (i < self->inner.length); (i++))
+        for (int i = 0; i < self->inner.length; i++)
         {
             Dynarr_push_Decl(decls, self->inner.data[i]);
         }
         self->inner.length = 0;
     }
-    if ((self->lexer.error != 0))
+    if (self->lexer.error != 0)
     {
         self->diags.length = 0;
         Diag diag = (Diag){ .line = self->lexer.error_line, .span = (String){ .data = self->lexer.error_at, .len = 1, }, .msg = self->lexer.error, };
-        Dynarr_push_Diag((&self->diags), diag);
+        Dynarr_push_Diag(&self->diags, diag);
     }
 }
 
@@ -102,11 +102,11 @@ void Lexer_stop(Lexer* self)
 
 void Lexer_fail(Lexer* self, char* msg)
 {
-    if ((self->error == 0))
+    if (self->error == 0)
     {
         self->error = msg;
         self->error_line = self->line;
-        self->error_at = (self->src + self->pos);
+        self->error_at = self->src + self->pos;
     }
     Lexer_stop(self);
 }
@@ -146,20 +146,20 @@ static void Lexer_skip(Lexer* self)
 {
     for (;;)
     {
-        char* s = (self->src + self->pos);
-        if ((s[0] == '\n'))
+        char* s = self->src + self->pos;
+        if (s[0] == '\n')
         {
-            (self->line++);
+            self->line++;
         }
-        if (((((s[0] == ' ') || (s[0] == '\t')) || (s[0] == '\r')) || (s[0] == '\n')))
+        if (s[0] == ' ' || s[0] == '\t' || s[0] == '\r' || s[0] == '\n')
         {
-            (self->pos++);
+            self->pos++;
         }
-        else if (((s[0] == '/') && (s[1] == '/')))
+        else if (s[0] == '/' && s[1] == '/')
         {
-            while (((self->src[self->pos] != '\n') && (self->src[self->pos] != 0)))
+            while (self->src[self->pos] != '\n' && self->src[self->pos] != 0)
             {
-                (self->pos++);
+                self->pos++;
             }
         }
         else
@@ -173,51 +173,51 @@ String Lexer_raw(Lexer* self)
 {
     int start = self->pos;
     int depth = 1;
-    while ((depth > 0))
+    while (depth > 0)
     {
         char c = self->src[self->pos];
-        if ((c == 0))
+        if (c == 0)
         {
             Lexer_fail(self, "unclosed inline block");
             return String_from_c_string("");
         }
-        if (((c == '"') || (c == '\'')))
+        if (c == '"' || c == '\'')
         {
             Lexer_skip_quoted(self);
             continue;
         }
-        if ((c == '{'))
+        if (c == '{')
         {
-            (depth++);
+            depth++;
         }
-        if ((c == '}'))
+        if (c == '}')
         {
-            (depth--);
+            depth--;
         }
-        if ((c == '\n'))
+        if (c == '\n')
         {
-            (self->line++);
+            self->line++;
         }
-        (self->pos++);
+        self->pos++;
     }
-    return (String){ .data = (self->src + start), .len = ((self->pos - 1) - start), };
+    return (String){ .data = self->src + start, .len = self->pos - 1 - start, };
 }
 
 static void Lexer_skip_quoted(Lexer* self)
 {
     char quote = self->src[self->pos];
-    (self->pos++);
-    while (((self->src[self->pos] != quote) && (self->src[self->pos] != 0)))
+    self->pos++;
+    while (self->src[self->pos] != quote && self->src[self->pos] != 0)
     {
-        if ((self->src[self->pos] == '\\'))
+        if (self->src[self->pos] == '\\')
         {
-            (self->pos++);
+            self->pos++;
         }
-        (self->pos++);
+        self->pos++;
     }
-    if ((self->src[self->pos] == quote))
+    if (self->src[self->pos] == quote)
     {
-        (self->pos++);
+        self->pos++;
     }
 }
 
@@ -247,10 +247,10 @@ String Lexer_rest(Lexer* self, Token after)
 Token Lexer_next(Lexer* self)
 {
     Lexer_skip(self);
-    char* s = (self->src + self->pos);
+    char* s = self->src + self->pos;
     int len = 1;
     TokenKind kind = TokenKind_Symbol;
-    if ((s[0] == 0))
+    if (s[0] == 0)
     {
         kind = TokenKind_End;
         len = 0;
@@ -258,44 +258,44 @@ Token Lexer_next(Lexer* self)
     else if (is_alpha(s[0]))
     {
         kind = TokenKind_Ident;
-        while ((is_alpha(s[len]) || is_digit(s[len])))
+        while (is_alpha(s[len]) || is_digit(s[len]))
         {
-            (len++);
+            len++;
         }
     }
     else if (is_digit(s[0]))
     {
         kind = TokenKind_IntLit;
-        while (((is_digit(s[len]) || is_alpha(s[len])) || (s[len] == '.')))
+        while (is_digit(s[len]) || is_alpha(s[len]) || s[len] == '.')
         {
-            if ((s[len] == '.'))
+            if (s[len] == '.')
             {
                 kind = TokenKind_FloatLit;
             }
-            (len++);
+            len++;
         }
     }
-    else if (((s[0] == '"') || (s[0] == '\'')))
+    else if (s[0] == '"' || s[0] == '\'')
     {
         kind = TokenKind_StringLit;
-        if ((s[0] == '\''))
+        if (s[0] == '\'')
         {
             kind = TokenKind_CharLit;
         }
-        while ((s[len] != s[0]))
+        while (s[len] != s[0])
         {
-            if ((s[len] == 0))
+            if (s[len] == 0)
             {
                 Lexer_fail(self, "unclosed literal");
                 return Lexer_next(self);
             }
-            if ((s[len] == '\\'))
+            if (s[len] == '\\')
             {
-                (len++);
+                len++;
             }
-            (len++);
+            len++;
         }
-        (len++);
+        len++;
     }
     else
     {
@@ -307,30 +307,30 @@ Token Lexer_next(Lexer* self)
 
 void Parser_fail(Parser* self, char* expected)
 {
-    if ((self->diags.length == 0))
+    if (self->diags.length == 0)
     {
         Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c_string(expected), .join = "but found", .other = self->token.text, };
-        Dynarr_push_Diag((&self->diags), diag);
+        Dynarr_push_Diag(&self->diags, diag);
     }
-    Lexer_stop((&self->lexer));
-    self->token = Lexer_next((&self->lexer));
+    Lexer_stop(&self->lexer);
+    self->token = Lexer_next(&self->lexer);
 }
 
 int Parser_until(Parser* self, char* text)
 {
-    if ((self->token.kind == TokenKind_End))
+    if (self->token.kind == TokenKind_End)
     {
         Parser_fail(self, text);
         return 0;
     }
-    return (!Parser_eat(self, text));
+    return !Parser_eat(self, text);
 }
 
 Token Parser_advance(Parser* self)
 {
     Token token = self->token;
     self->last = token;
-    self->token = Lexer_next((&self->lexer));
+    self->token = Lexer_next(&self->lexer);
     return token;
 }
 
@@ -343,7 +343,7 @@ String Parser_span(Parser* self, char* start)
 
 int Parser_is(Parser* self, char* text)
 {
-    if (((self->token.kind != TokenKind_Ident) && (self->token.kind != TokenKind_Symbol)))
+    if (self->token.kind != TokenKind_Ident && self->token.kind != TokenKind_Symbol)
     {
         return 0;
     }
@@ -352,7 +352,7 @@ int Parser_is(Parser* self, char* text)
 
 int Parser_eat(Parser* self, char* text)
 {
-    if ((!Parser_is(self, text)))
+    if (!Parser_is(self, text))
     {
         return 0;
     }
@@ -362,7 +362,7 @@ int Parser_eat(Parser* self, char* text)
 
 void Parser_expect(Parser* self, char* text)
 {
-    if ((!Parser_eat(self, text)))
+    if (!Parser_eat(self, text))
     {
         Parser_fail(self, text);
     }
@@ -370,7 +370,7 @@ void Parser_expect(Parser* self, char* text)
 
 String Parser_ident(Parser* self)
 {
-    if ((self->token.kind != TokenKind_Ident))
+    if (self->token.kind != TokenKind_Ident)
     {
         Parser_fail(self, "a name");
     }
@@ -379,7 +379,7 @@ String Parser_ident(Parser* self)
 
 static int Parser_is_number_word(String word)
 {
-    return (((((((String_is(word, "unsigned") || String_is(word, "signed")) || String_is(word, "short")) || String_is(word, "long")) || String_is(word, "int")) || String_is(word, "char")) || String_is(word, "float")) || String_is(word, "double"));
+    return String_is(word, "unsigned") || String_is(word, "signed") || String_is(word, "short") || String_is(word, "long") || String_is(word, "int") || String_is(word, "char") || String_is(word, "float") || String_is(word, "double");
 }
 
 static Type Parser_func_type(Parser* self)
@@ -390,17 +390,17 @@ static Type Parser_func_type(Parser* self)
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
     {
-        Dynarr_push_Type((&params), Parser_type(self));
+        Dynarr_push_Type(&params, Parser_type(self));
         Parser_eat(self, ",");
     }
     if (Parser_eat(self, "->"))
     {
         ret = Parser_type(self);
     }
-    Dynarr_push_Type((&type.args), ret);
-    for (int i = 0; (i < params.length); (i++))
+    Dynarr_push_Type(&type.args, ret);
+    for (int i = 0; i < params.length; i++)
     {
-        Dynarr_push_Type((&type.args), params.data[i]);
+        Dynarr_push_Type(&type.args, params.data[i]);
     }
     return type;
 }
@@ -419,13 +419,13 @@ Type Parser_type(Parser* self)
     }
     char* start = self->token.text.data;
     Type type = (Type){ .name = Parser_ident(self), };
-    if (((String_is(type.name, "struct") || String_is(type.name, "union")) || String_is(type.name, "enum")))
+    if (String_is(type.name, "struct") || String_is(type.name, "union") || String_is(type.name, "enum"))
     {
         Parser_ident(self);
         type.name = Parser_span(self, start);
     }
     int numeric = Parser_is_number_word(type.name);
-    while (((numeric && (self->token.kind == TokenKind_Ident)) && Parser_is_number_word(self->token.text)))
+    while (numeric && self->token.kind == TokenKind_Ident && Parser_is_number_word(self->token.text))
     {
         Parser_advance(self);
         type.name = Parser_span(self, start);
@@ -434,20 +434,20 @@ Type Parser_type(Parser* self)
     {
         while (Parser_until(self, ">"))
         {
-            Dynarr_push_Type((&type.args), Parser_type(self));
+            Dynarr_push_Type(&type.args, Parser_type(self));
             Parser_eat(self, ",");
         }
     }
     while (Parser_eat(self, "*"))
     {
-        (type.is_ptr++);
+        type.is_ptr++;
     }
     return type;
 }
 
 void Parser_names(Parser* self, Dynarr_String* list)
 {
-    if ((!Parser_eat(self, "<")))
+    if (!Parser_eat(self, "<"))
     {
         return;
     }
@@ -461,7 +461,7 @@ void Parser_names(Parser* self, Dynarr_String* list)
 static Expr Parser_ternary(Parser* self)
 {
     Expr cond = Parser_binary(self, 1);
-    if ((!Parser_is(self, "?")))
+    if (!Parser_is(self, "?"))
     {
         return cond;
     }
@@ -475,13 +475,13 @@ static Expr Parser_ternary(Parser* self)
 
 static int Parser_is_assign(Parser* self)
 {
-    return ((((((((((Parser_is(self, "=") || Parser_is(self, "+=")) || Parser_is(self, "-=")) || Parser_is(self, "*=")) || Parser_is(self, "/=")) || Parser_is(self, "%=")) || Parser_is(self, "&=")) || Parser_is(self, "|=")) || Parser_is(self, "^=")) || Parser_is(self, "<<=")) || Parser_is(self, ">>="));
+    return Parser_is(self, "=") || Parser_is(self, "+=") || Parser_is(self, "-=") || Parser_is(self, "*=") || Parser_is(self, "/=") || Parser_is(self, "%=") || Parser_is(self, "&=") || Parser_is(self, "|=") || Parser_is(self, "^=") || Parser_is(self, "<<=") || Parser_is(self, ">>=");
 }
 
 Expr Parser_expr(Parser* self)
 {
     Expr lhs = Parser_ternary(self);
-    if ((!Parser_is_assign(self)))
+    if (!Parser_is_assign(self))
     {
         return lhs;
     }
@@ -494,11 +494,11 @@ Expr Parser_expr(Parser* self)
 static int precedence(String op)
 {
     char* ops[10] = { "||", "&&", "|", "^", "&", "== !=", "< > <= >=", "<< >>", "+ -", "* / %", };
-    for (int i = 0; (i < 10); (i++))
+    for (int i = 0; i < 10; i++)
     {
         if (has_word(ops[i], op))
         {
-            return (i + 1);
+            return i + 1;
         }
     }
     return 0;
@@ -524,7 +524,7 @@ static int has_word(char* words, String op)
 static String Parser_op(Parser* self)
 {
     String text = self->token.text;
-    if ((String_is(text, ">") && (text.data[1] == '>')))
+    if (String_is(text, ">") && text.data[1] == '>')
     {
         text.len = 2;
     }
@@ -534,16 +534,16 @@ static String Parser_op(Parser* self)
 static Expr Parser_binary(Parser* self, int min)
 {
     Expr lhs = Parser_unary(self);
-    while (((self->token.kind == TokenKind_Symbol) && (precedence(Parser_op(self)) >= min)))
+    while (self->token.kind == TokenKind_Symbol && precedence(Parser_op(self)) >= min)
     {
         String text = Parser_op(self);
         Token op = Parser_advance(self);
-        if ((text.len > op.text.len))
+        if (text.len > op.text.len)
         {
             op.text = text;
             Parser_advance(self);
         }
-        Expr rhs = Parser_binary(self, (precedence(op.text) + 1));
+        Expr rhs = Parser_binary(self, precedence(op.text) + 1);
         lhs = (Expr){ .kind = ExprKind_Binary, .line = op.line, .text = op.text, .lhs = Mem_Box_Expr(lhs), .rhs = Mem_Box_Expr(rhs), };
         lhs.span = Parser_span(self, lhs.lhs.data->span.data);
     }
@@ -553,59 +553,59 @@ static Expr Parser_binary(Parser* self, int min)
 static int Parser_type_parens(Parser self)
 {
     int sure = 0;
-    if (((!Parser_eat((&self), "(")) || (self.token.kind != TokenKind_Ident)))
+    if (!Parser_eat(&self, "(") || self.token.kind != TokenKind_Ident)
     {
         return 0;
     }
-    if (Parser_eat((&self), "const"))
+    if (Parser_eat(&self, "const"))
     {
-        return ((self.token.kind == TokenKind_Ident) ? 2 : 0);
+        return self.token.kind == TokenKind_Ident ? 2 : 0;
     }
-    if (Parser_eat((&self), "func"))
+    if (Parser_eat(&self, "func"))
     {
-        return (Parser_is((&self), "(") ? 2 : 0);
+        return Parser_is(&self, "(") ? 2 : 0;
     }
-    Token first = Parser_advance((&self));
-    if (((String_is(first.text, "struct") || String_is(first.text, "union")) || String_is(first.text, "enum")))
+    Token first = Parser_advance(&self);
+    if (String_is(first.text, "struct") || String_is(first.text, "union") || String_is(first.text, "enum"))
     {
-        sure = (self.token.kind == TokenKind_Ident);
-        Parser_advance((&self));
+        sure = self.token.kind == TokenKind_Ident;
+        Parser_advance(&self);
     }
     if (Parser_is_number_word(first.text))
     {
         sure = 1;
-        while (((self.token.kind == TokenKind_Ident) && Parser_is_number_word(self.token.text)))
+        while (self.token.kind == TokenKind_Ident && Parser_is_number_word(self.token.text))
         {
-            Parser_advance((&self));
+            Parser_advance(&self);
         }
     }
-    if (Parser_is((&self), "<"))
+    if (Parser_is(&self, "<"))
     {
         int depth = 0;
         sure = 1;
         for (;;)
         {
-            depth += (Parser_is((&self), "<") - Parser_is((&self), ">"));
-            if (((self.token.kind == TokenKind_End) || Parser_is((&self), ")")))
+            depth += Parser_is(&self, "<") - Parser_is(&self, ">");
+            if (self.token.kind == TokenKind_End || Parser_is(&self, ")"))
             {
                 return 0;
             }
-            Parser_advance((&self));
-            if ((depth == 0))
+            Parser_advance(&self);
+            if (depth == 0)
             {
                 break;
             }
         }
     }
-    while (Parser_eat((&self), "*"))
+    while (Parser_eat(&self, "*"))
     {
         sure = 1;
     }
-    if ((!Parser_is((&self), ")")))
+    if (!Parser_is(&self, ")"))
     {
         return 0;
     }
-    return (sure ? 2 : 1);
+    return sure ? 2 : 1;
 }
 
 static Token Parser_after_parens(Parser self)
@@ -613,9 +613,9 @@ static Token Parser_after_parens(Parser self)
     int depth = 0;
     for (;;)
     {
-        depth += (Parser_is((&self), "(") - Parser_is((&self), ")"));
-        Parser_advance((&self));
-        if (((depth == 0) || (self.token.kind == TokenKind_End)))
+        depth += Parser_is(&self, "(") - Parser_is(&self, ")");
+        Parser_advance(&self);
+        if (depth == 0 || self.token.kind == TokenKind_End)
         {
             break;
         }
@@ -626,12 +626,12 @@ static Token Parser_after_parens(Parser self)
 static int Parser_is_cast(Parser self)
 {
     int kind = Parser_type_parens(self);
-    if ((kind != 1))
+    if (kind != 1)
     {
-        return (kind == 2);
+        return kind == 2;
     }
     Token next = Parser_after_parens(self);
-    return ((((((next.kind == TokenKind_Ident) || (next.kind == TokenKind_IntLit)) || (next.kind == TokenKind_FloatLit)) || (next.kind == TokenKind_CharLit)) || (next.kind == TokenKind_StringLit)) || String_is(next.text, "("));
+    return next.kind == TokenKind_Ident || next.kind == TokenKind_IntLit || next.kind == TokenKind_FloatLit || next.kind == TokenKind_CharLit || next.kind == TokenKind_StringLit || String_is(next.text, "(");
 }
 
 static Expr Parser_cast(Parser* self)
@@ -639,7 +639,7 @@ static Expr Parser_cast(Parser* self)
     char* start = self->token.text.data;
     Expr expr = (Expr){ .kind = ExprKind_Cast, .line = self->token.line, };
     Parser_expect(self, "(");
-    Dynarr_push_Type((&expr.types), Parser_type(self));
+    Dynarr_push_Type(&expr.types, Parser_type(self));
     Parser_expect(self, ")");
     expr.lhs = Mem_Box_Expr(Parser_unary(self));
     expr.span = Parser_span(self, start);
@@ -648,11 +648,11 @@ static Expr Parser_cast(Parser* self)
 
 static Expr Parser_unary(Parser* self)
 {
-    if ((Parser_is(self, "(") && Parser_is_cast((*self))))
+    if (Parser_is(self, "(") && Parser_is_cast(*self))
     {
         return Parser_cast(self);
     }
-    if ((((((((!Parser_is(self, "-")) && (!Parser_is(self, "!"))) && (!Parser_is(self, "*"))) && (!Parser_is(self, "&"))) && (!Parser_is(self, "~"))) && (!Parser_is(self, "++"))) && (!Parser_is(self, "--"))))
+    if (!Parser_is(self, "-") && !Parser_is(self, "!") && !Parser_is(self, "*") && !Parser_is(self, "&") && !Parser_is(self, "~") && !Parser_is(self, "++") && !Parser_is(self, "--"))
     {
         return Parser_postfix(self);
     }
@@ -675,7 +675,7 @@ static Expr Parser_postfix(Parser* self)
             next.kind = ExprKind_Call;
             while (Parser_until(self, ")"))
             {
-                Dynarr_push_Expr((&next.args), Parser_expr(self));
+                Dynarr_push_Expr(&next.args, Parser_expr(self));
                 Parser_eat(self, ",");
             }
         }
@@ -690,7 +690,7 @@ static Expr Parser_postfix(Parser* self)
             next.kind = ExprKind_Member;
             next.text = Parser_ident(self);
         }
-        else if ((Parser_is(self, "++") || Parser_is(self, "--")))
+        else if (Parser_is(self, "++") || Parser_is(self, "--"))
         {
             next.kind = ExprKind_Postfix;
             next.text = Parser_advance(self).text;
@@ -721,10 +721,10 @@ static Expr Parser_primary(Parser* self)
     if (Parser_eat(self, "sizeof"))
     {
         expr.kind = ExprKind_Sizeof;
-        if ((Parser_type_parens((*self)) == 2))
+        if (Parser_type_parens(*self) == 2)
         {
             Parser_expect(self, "(");
-            Dynarr_push_Type((&expr.types), Parser_type(self));
+            Dynarr_push_Type(&expr.types, Parser_type(self));
             Parser_expect(self, ")");
         }
         else
@@ -736,31 +736,31 @@ static Expr Parser_primary(Parser* self)
         expr.span = Parser_span(self, token.text.data);
         return expr;
     }
-    if (((token.kind == TokenKind_Ident) && Parser_is_struct_lit((*self))))
+    if (token.kind == TokenKind_Ident && Parser_is_struct_lit(*self))
     {
         return Parser_struct_lit(self);
     }
-    if ((Parser_is(self, "true") || Parser_is(self, "false")))
+    if (Parser_is(self, "true") || Parser_is(self, "false"))
     {
         expr.kind = ExprKind_BoolLit;
     }
-    else if ((token.kind == TokenKind_Ident))
+    else if (token.kind == TokenKind_Ident)
     {
         return Parser_path(self);
     }
-    else if ((token.kind == TokenKind_IntLit))
+    else if (token.kind == TokenKind_IntLit)
     {
         expr.kind = ExprKind_IntLit;
     }
-    else if ((token.kind == TokenKind_FloatLit))
+    else if (token.kind == TokenKind_FloatLit)
     {
         expr.kind = ExprKind_FloatLit;
     }
-    else if ((token.kind == TokenKind_CharLit))
+    else if (token.kind == TokenKind_CharLit)
     {
         expr.kind = ExprKind_CharLit;
     }
-    else if ((token.kind == TokenKind_StringLit))
+    else if (token.kind == TokenKind_StringLit)
     {
         expr.kind = ExprKind_StringLit;
     }
@@ -775,17 +775,17 @@ static Expr Parser_primary(Parser* self)
 static Expr Parser_path(Parser* self)
 {
     Expr expr = (Expr){ .kind = ExprKind_Path, .line = self->token.line, };
-    Dynarr_push_String((&expr.path), Parser_ident(self));
+    Dynarr_push_String(&expr.path, Parser_ident(self));
     while (Parser_eat(self, "::"))
     {
-        if ((!Parser_eat(self, "<")))
+        if (!Parser_eat(self, "<"))
         {
-            Dynarr_push_String((&expr.path), Parser_ident(self));
+            Dynarr_push_String(&expr.path, Parser_ident(self));
             continue;
         }
         while (Parser_until(self, ">"))
         {
-            Dynarr_push_Type((&expr.types), Parser_type(self));
+            Dynarr_push_Type(&expr.types, Parser_type(self));
             Parser_eat(self, ",");
         }
     }
@@ -795,11 +795,11 @@ static Expr Parser_path(Parser* self)
 Expr Parser_inline_c(Parser* self)
 {
     int line = self->token.line;
-    if ((!Parser_is(self, "{")))
+    if (!Parser_is(self, "{"))
     {
         Parser_fail(self, "`{`");
     }
-    String code = Lexer_raw((&self->lexer));
+    String code = Lexer_raw(&self->lexer);
     Parser_advance(self);
     return (Expr){ .kind = ExprKind_Inline, .line = line, .text = code, };
 }
@@ -807,34 +807,34 @@ Expr Parser_inline_c(Parser* self)
 static int Parser_is_struct_lit(Parser self)
 {
     int depth = 0;
-    if ((self.token.kind != TokenKind_Ident))
+    if (self.token.kind != TokenKind_Ident)
     {
         return 0;
     }
-    Parser_advance((&self));
-    while (((Parser_is((&self), "<") || Parser_is((&self), ">")) || ((depth > 0) && (((self.token.kind == TokenKind_Ident) || Parser_is((&self), ",")) || Parser_is((&self), "*")))))
+    Parser_advance(&self);
+    while (Parser_is(&self, "<") || Parser_is(&self, ">") || (depth > 0 && (self.token.kind == TokenKind_Ident || Parser_is(&self, ",") || Parser_is(&self, "*"))))
     {
-        if (Parser_is((&self), "<"))
+        if (Parser_is(&self, "<"))
         {
-            (depth++);
+            depth++;
         }
-        if (Parser_is((&self), ">"))
+        if (Parser_is(&self, ">"))
         {
-            (depth--);
+            depth--;
         }
-        Parser_advance((&self));
+        Parser_advance(&self);
     }
-    if (((depth != 0) || (!Parser_eat((&self), "{"))))
+    if (depth != 0 || !Parser_eat(&self, "{"))
     {
         return 0;
     }
-    return (Parser_is((&self), ".") || Parser_is((&self), "}"));
+    return Parser_is(&self, ".") || Parser_is(&self, "}");
 }
 
 static Expr Parser_struct_lit(Parser* self)
 {
     Expr expr = (Expr){ .kind = ExprKind_StructLit, .line = self->token.line, };
-    Dynarr_push_Type((&expr.types), Parser_type(self));
+    Dynarr_push_Type(&expr.types, Parser_type(self));
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
@@ -842,7 +842,7 @@ static Expr Parser_struct_lit(Parser* self)
         FieldInit field = (FieldInit){ .name = Parser_ident(self), };
         Parser_expect(self, "=");
         field.value = Mem_Box_Expr(Parser_expr(self));
-        Dynarr_push_FieldInit((&expr.fields), field);
+        Dynarr_push_FieldInit(&expr.fields, field);
         Parser_eat(self, ",");
     }
     return expr;
@@ -862,7 +862,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "switch"))
     {
         stat.kind = StatKind_Switch;
-        Parser_cond(self, (&stat));
+        Parser_cond(self, &stat);
         return stat;
     }
     if (Parser_eat(self, "case"))
@@ -887,7 +887,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "while"))
     {
         stat.kind = StatKind_While;
-        Parser_cond(self, (&stat));
+        Parser_cond(self, &stat);
         return stat;
     }
     if (Parser_is(self, "{"))
@@ -898,7 +898,7 @@ Stat Parser_stat(Parser* self)
     if (Parser_eat(self, "return"))
     {
         stat.kind = StatKind_Return;
-        if (((!Parser_is(self, ";")) && (!Parser_is(self, "}"))))
+        if (!Parser_is(self, ";") && !Parser_is(self, "}"))
         {
             stat.expr = Mem_Box_Expr(Parser_expr(self));
         }
@@ -911,14 +911,14 @@ Stat Parser_stat(Parser* self)
     {
         stat.kind = StatKind_Continue;
     }
-    else if (Parser_is_var((*self)))
+    else if (Parser_is_var(*self))
     {
         stat = Parser_var(self, stat);
     }
     else
     {
         stat.expr = Mem_Box_Expr(Parser_expr(self));
-        if ((stat.expr.data->kind == ExprKind_Inline))
+        if (stat.expr.data->kind == ExprKind_Inline)
         {
             return stat;
         }
@@ -933,10 +933,10 @@ static void Parser_end(Parser* self)
     {
         return;
     }
-    if ((self->diags.length == 0))
+    if (self->diags.length == 0)
     {
         Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_c_string(";"), .join = "after", .other = self->last.text, };
-        Dynarr_push_Diag((&self->diags), diag);
+        Dynarr_push_Diag(&self->diags, diag);
     }
     Parser_fail(self, ";");
 }
@@ -947,7 +947,7 @@ Expr Parser_block(Parser* self)
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
-        Dynarr_push_Stat((&expr.stats), Parser_stat(self));
+        Dynarr_push_Stat(&expr.stats, Parser_stat(self));
     }
     return expr;
 }
@@ -963,8 +963,8 @@ static void Parser_cond(Parser* self, Stat* stat)
 static Stat Parser_if_stat(Parser* self, Stat stat)
 {
     stat.kind = StatKind_If;
-    Parser_cond(self, (&stat));
-    if ((!Parser_eat(self, "else")))
+    Parser_cond(self, &stat);
+    if (!Parser_eat(self, "else"))
     {
         return stat;
     }
@@ -985,10 +985,10 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
 {
     stat.kind = StatKind_For;
     Parser_expect(self, "(");
-    if ((!Parser_is(self, ";")))
+    if (!Parser_is(self, ";"))
     {
         Stat init = (Stat){ .kind = StatKind_Expr, .line = self->token.line, };
-        if (Parser_is_var((*self)))
+        if (Parser_is_var(*self))
         {
             init = Parser_var(self, init);
         }
@@ -999,12 +999,12 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
         stat.init = Mem_Box_Stat(init);
     }
     Parser_expect(self, ";");
-    if ((!Parser_is(self, ";")))
+    if (!Parser_is(self, ";"))
     {
         stat.expr = Mem_Box_Expr(Parser_expr(self));
     }
     Parser_expect(self, ";");
-    if ((!Parser_is(self, ")")))
+    if (!Parser_is(self, ")"))
     {
         stat.step = Mem_Box_Expr(Parser_expr(self));
     }
@@ -1016,28 +1016,28 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
 static int Parser_is_var(Parser self)
 {
     int depth = 0;
-    if ((self.token.kind != TokenKind_Ident))
+    if (self.token.kind != TokenKind_Ident)
     {
         return 0;
     }
-    if (Parser_eat((&self), "func"))
+    if (Parser_eat(&self, "func"))
     {
-        return Parser_is((&self), "(");
+        return Parser_is(&self, "(");
     }
-    Parser_advance((&self));
-    while (((((Parser_is((&self), "<") || Parser_is((&self), ">")) || Parser_is((&self), ",")) || Parser_is((&self), "*")) || ((depth > 0) && (self.token.kind == TokenKind_Ident))))
+    Parser_advance(&self);
+    while (Parser_is(&self, "<") || Parser_is(&self, ">") || Parser_is(&self, ",") || Parser_is(&self, "*") || (depth > 0 && self.token.kind == TokenKind_Ident))
     {
-        if (Parser_is((&self), "<"))
+        if (Parser_is(&self, "<"))
         {
-            (depth++);
+            depth++;
         }
-        if (Parser_is((&self), ">"))
+        if (Parser_is(&self, ">"))
         {
-            (depth--);
+            depth--;
         }
-        Parser_advance((&self));
+        Parser_advance(&self);
     }
-    return ((depth == 0) && (self.token.kind == TokenKind_Ident));
+    return depth == 0 && self.token.kind == TokenKind_Ident;
 }
 
 static Stat Parser_var(Parser* self, Stat stat)
@@ -1045,10 +1045,10 @@ static Stat Parser_var(Parser* self, Stat stat)
     Type type = Parser_type(self);
     Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_Box_Type(type), };
     var.name = Parser_ident(self);
-    Parser_sizes(self, (&var.sizes), var.type.data);
+    Parser_sizes(self, &var.sizes, var.type.data);
     if (Parser_eat(self, "="))
     {
-        if (((var.sizes.length > 0) && Parser_is(self, "{")))
+        if (var.sizes.length > 0 && Parser_is(self, "{"))
         {
             var.body = Mem_Box_Expr(Parser_array_lit(self));
         }
@@ -1067,13 +1067,13 @@ void Parser_sizes(Parser* self, Dynarr_Expr* sizes, Type* type)
     while (Parser_eat(self, "["))
     {
         Expr size = (Expr){ .kind = ExprKind_IntLit, .line = self->token.line, };
-        if ((!Parser_is(self, "]")))
+        if (!Parser_is(self, "]"))
         {
             size = Parser_expr(self);
         }
         Parser_expect(self, "]");
         Dynarr_push_Expr(sizes, size);
-        (type->is_ptr++);
+        type->is_ptr++;
     }
 }
 
@@ -1086,11 +1086,11 @@ static Expr Parser_array_lit(Parser* self)
     {
         if (Parser_is(self, "{"))
         {
-            Dynarr_push_Expr((&lit.args), Parser_array_lit(self));
+            Dynarr_push_Expr(&lit.args, Parser_array_lit(self));
         }
         else
         {
-            Dynarr_push_Expr((&lit.args), Parser_expr(self));
+            Dynarr_push_Expr(&lit.args, Parser_expr(self));
         }
         Parser_eat(self, ",");
     }
@@ -1107,7 +1107,7 @@ Decl Parser_decl(Parser* self)
     }
     while (Parser_is(self, "["))
     {
-        Dynarr_push_Attr((&decl.attrs), Parser_attr(self));
+        Dynarr_push_Attr(&decl.attrs, Parser_attr(self));
     }
     decl.is_static = Parser_eat(self, "static");
     if (Parser_eat(self, "struct"))
@@ -1131,7 +1131,7 @@ Decl Parser_decl(Parser* self)
     {
         return Parser_impl_func(self, decl);
     }
-    if ((Parser_is(self, "func") && (!Parser_is_var((*self)))))
+    if (Parser_is(self, "func") && !Parser_is_var(*self))
     {
         Parser_advance(self);
         return Parser_func(self, decl);
@@ -1140,7 +1140,7 @@ Decl Parser_decl(Parser* self)
     {
         return Parser_typedef_decl(self, decl);
     }
-    if (Parser_is_var((*self)))
+    if (Parser_is_var(*self))
     {
         Stat stat = Parser_var(self, (Stat){ .line = decl.line, });
         Decl var = stat.decl.data[0];
@@ -1156,7 +1156,7 @@ static Field Parser_field(Parser* self)
 {
     Field field = (Field){ .line = self->token.line, .type = Parser_type(self), };
     field.name = Parser_ident(self);
-    Parser_sizes(self, (&field.sizes), (&field.type));
+    Parser_sizes(self, &field.sizes, &field.type);
     return field;
 }
 
@@ -1164,17 +1164,17 @@ static Decl Parser_struct_decl(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Struct;
     decl.name = Parser_ident(self);
-    Parser_generics(self, (&decl));
+    Parser_generics(self, &decl);
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
-        if (Parser_is_inner((*self)))
+        if (Parser_is_inner(*self))
         {
-            Dynarr_push_Field((&decl.fields), Parser_inner(self, (&decl)));
+            Dynarr_push_Field(&decl.fields, Parser_inner(self, &decl));
         }
         else
         {
-            Dynarr_push_Field((&decl.fields), Parser_field(self));
+            Dynarr_push_Field(&decl.fields, Parser_field(self));
         }
         Parser_expect(self, ";");
     }
@@ -1183,12 +1183,12 @@ static Decl Parser_struct_decl(Parser* self, Decl decl)
 
 static int Parser_is_inner(Parser self)
 {
-    if (((!Parser_is((&self), "union")) && (!Parser_is((&self), "struct"))))
+    if (!Parser_is(&self, "union") && !Parser_is(&self, "struct"))
     {
         return 0;
     }
-    Parser_advance((&self));
-    return Parser_is((&self), "{");
+    Parser_advance(&self);
+    return Parser_is(&self, "{");
 }
 
 static Field Parser_inner(Parser* self, Decl* owner)
@@ -1199,15 +1199,15 @@ static Field Parser_inner(Parser* self, Decl* owner)
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
-        Dynarr_push_Field((&inner.fields), Parser_field(self));
+        Dynarr_push_Field(&inner.fields, Parser_field(self));
         Parser_expect(self, ";");
     }
     Field field = (Field){ .line = self->token.line, };
     if (Parser_is(self, ";"))
     {
         Buf anon = (Buf){ 0 };
-        Buf_add((&anon), "anon_");
-        Buf_add_int((&anon), owner->fields.length);
+        Buf_add(&anon, "anon_");
+        Buf_add_int(&anon, owner->fields.length);
         field.name = Buf_text(anon);
         field.is_anon = 1;
     }
@@ -1215,17 +1215,17 @@ static Field Parser_inner(Parser* self, Decl* owner)
     {
         field.name = Parser_ident(self);
     }
-    Buf_add_str((&name), owner->name);
-    Buf_add((&name), "_");
-    Buf_add_str((&name), field.name);
+    Buf_add_str(&name, owner->name);
+    Buf_add(&name, "_");
+    Buf_add_str(&name, field.name);
     inner.name = Buf_text(name);
     field.type = (Type){ .name = inner.name, };
-    for (int i = 0; (i < owner->generics.length); (i++))
+    for (int i = 0; i < owner->generics.length; i++)
     {
         Type arg = (Type){ .name = owner->generics.data[i], };
-        Dynarr_push_Type((&field.type.args), arg);
+        Dynarr_push_Type(&field.type.args, arg);
     }
-    Dynarr_push_Decl((&self->inner), inner);
+    Dynarr_push_Decl(&self->inner, inner);
     return field;
 }
 
@@ -1234,7 +1234,7 @@ static Decl Parser_typedef_decl(Parser* self, Decl decl)
     decl.kind = DeclKind_Alias;
     decl.type = Mem_Box_Type(Parser_type(self));
     decl.name = Parser_ident(self);
-    Parser_names(self, (&decl.generics));
+    Parser_names(self, &decl.generics);
     Parser_expect(self, ";");
     return decl;
 }
@@ -1246,7 +1246,7 @@ static Decl Parser_enum_decl(Parser* self, Decl decl)
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
-        Dynarr_push_String((&decl.names), Parser_ident(self));
+        Dynarr_push_String(&decl.names, Parser_ident(self));
         Parser_eat(self, ",");
     }
     return decl;
@@ -1257,16 +1257,16 @@ static Attr Parser_attr(Parser* self)
     Attr attr = (Attr){ 0 };
     Parser_expect(self, "[");
     Parser_expect(self, "[");
-    Dynarr_push_String((&attr.path), Parser_ident(self));
+    Dynarr_push_String(&attr.path, Parser_ident(self));
     while (Parser_eat(self, "::"))
     {
-        Dynarr_push_String((&attr.path), Parser_ident(self));
+        Dynarr_push_String(&attr.path, Parser_ident(self));
     }
     if (Parser_eat(self, "("))
     {
         while (Parser_until(self, ")"))
         {
-            Dynarr_push_Expr((&attr.args), Parser_expr(self));
+            Dynarr_push_Expr(&attr.args, Parser_expr(self));
             Parser_eat(self, ",");
         }
     }
@@ -1285,7 +1285,7 @@ static Decl Parser_directive(Parser* self, Decl decl)
     else if (Parser_eat(self, "module"))
     {
         decl.kind = DeclKind_Module;
-        if ((self->token.kind == TokenKind_StringLit))
+        if (self->token.kind == TokenKind_StringLit)
         {
             decl.name = Parser_advance(self).text;
         }
@@ -1297,7 +1297,7 @@ static Decl Parser_directive(Parser* self, Decl decl)
     else if (Parser_eat(self, "inline"))
     {
         decl.kind = DeclKind_Inline;
-        if ((self->token.kind == TokenKind_StringLit))
+        if (self->token.kind == TokenKind_StringLit)
         {
             decl.name = Parser_advance(self).text;
         }
@@ -1317,7 +1317,7 @@ static Decl Parser_directive(Parser* self, Decl decl)
 static Decl Parser_include(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Include;
-    if ((self->token.kind == TokenKind_StringLit))
+    if (self->token.kind == TokenKind_StringLit)
     {
         decl.name = Parser_advance(self).text;
         return decl;
@@ -1332,17 +1332,17 @@ static Decl Parser_include(Parser* self, Decl decl)
         decl.name = Parser_span(self, start);
         return decl;
     }
-    Dynarr_push_String((&decl.path), Parser_ident(self));
+    Dynarr_push_String(&decl.path, Parser_ident(self));
     while (Parser_eat(self, "::"))
     {
-        if ((!Parser_eat(self, "{")))
+        if (!Parser_eat(self, "{"))
         {
-            Dynarr_push_String((&decl.path), Parser_ident(self));
+            Dynarr_push_String(&decl.path, Parser_ident(self));
             continue;
         }
         while (Parser_until(self, "}"))
         {
-            Dynarr_push_String((&decl.names), Parser_ident(self));
+            Dynarr_push_String(&decl.names, Parser_ident(self));
             Parser_eat(self, ",");
         }
     }
@@ -1353,7 +1353,7 @@ static Decl Parser_define(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Macro;
     decl.name = Parser_ident(self);
-    if ((Parser_is(self, "(") && (self->token.text.data == (decl.name.data + decl.name.len))))
+    if (Parser_is(self, "(") && self->token.text.data == decl.name.data + decl.name.len)
     {
         decl.has_params = 1;
         Parser_advance(self);
@@ -1367,26 +1367,26 @@ static Decl Parser_define(Parser* self, Decl decl)
             }
             else
             {
-                Dynarr_push_String((&decl.names), Parser_ident(self));
+                Dynarr_push_String(&decl.names, Parser_ident(self));
             }
             Parser_eat(self, ",");
         }
     }
-    decl.code = Lexer_rest((&self->lexer), self->last);
-    self->token = Lexer_next((&self->lexer));
+    decl.code = Lexer_rest(&self->lexer, self->last);
+    self->token = Lexer_next(&self->lexer);
     return decl;
 }
 
 static void Parser_generics(Parser* self, Decl* decl)
 {
-    if ((!Parser_eat(self, "<")))
+    if (!Parser_eat(self, "<"))
     {
         return;
     }
     while (Parser_until(self, ">"))
     {
         String name = Parser_ident(self);
-        Dynarr_push_String((&decl->generics), name);
+        Dynarr_push_String(&decl->generics, name);
         if (Parser_eat(self, ":"))
         {
             Parser_bound(self, decl, name);
@@ -1398,7 +1398,7 @@ static void Parser_generics(Parser* self, Decl* decl)
 static void Parser_bound(Parser* self, Decl* decl, String name)
 {
     Bound bound = (Bound){ .name = name, .trait = Parser_ident(self), };
-    Dynarr_push_Bound((&decl->bounds), bound);
+    Dynarr_push_Bound(&decl->bounds, bound);
     if (Parser_eat(self, "+"))
     {
         Parser_bound(self, decl, name);
@@ -1408,17 +1408,26 @@ static void Parser_bound(Parser* self, Decl* decl, String name)
 static Decl Parser_func(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Func;
-    Dynarr_push_String((&decl.path), Parser_ident(self));
-    Parser_generics(self, (&decl));
+    Dynarr_push_String(&decl.path, Parser_ident(self));
+    Parser_generics(self, &decl);
     while (Parser_eat(self, "::"))
     {
-        Dynarr_push_String((&decl.path), Parser_ident(self));
-        Parser_generics(self, (&decl));
+        Dynarr_push_String(&decl.path, Parser_ident(self));
+        Parser_generics(self, &decl);
     }
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
     {
-        Dynarr_push_Field((&decl.fields), Parser_field(self));
+        if (Parser_eat(self, "."))
+        {
+            Parser_expect(self, ".");
+            Parser_expect(self, ".");
+            decl.is_variadic = 1;
+        }
+        else
+        {
+            Dynarr_push_Field(&decl.fields, Parser_field(self));
+        }
         Parser_eat(self, ",");
     }
     if (Parser_eat(self, "->"))
@@ -1444,18 +1453,18 @@ static Decl Parser_trait_decl(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Trait;
     decl.name = Parser_ident(self);
-    Parser_names(self, (&decl.generics));
+    Parser_names(self, &decl.generics);
     Parser_expect(self, "{");
     while (Parser_until(self, "}"))
     {
         Decl member = (Decl){ .line = self->token.line, };
-        for (int i = 0; (i < decl.generics.length); (i++))
+        for (int i = 0; i < decl.generics.length; i++)
         {
-            Dynarr_push_String((&member.generics), decl.generics.data[i]);
+            Dynarr_push_String(&member.generics, decl.generics.data[i]);
         }
-        Dynarr_push_String((&member.path), decl.name);
+        Dynarr_push_String(&member.path, decl.name);
         Parser_expect(self, "func");
-        Dynarr_push_Decl((&self->inner), Parser_func(self, member));
+        Dynarr_push_Decl(&self->inner, Parser_func(self, member));
     }
     return decl;
 }

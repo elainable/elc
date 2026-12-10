@@ -1,0 +1,44 @@
+#include <stdio.h>
+#include elcl::{Slice, HashMap, Show}
+
+func show_ints(Slice<int> s)
+{
+    for (int i = 0; i < s.len; i++)
+    {
+        Show::print(s[i]);
+        Show::print(' ');
+    }
+
+    Show::print('\n');
+}
+
+func main() -> int
+{
+    int         nums[] = { 5, 3, 9, 1, 7, 3 };
+    Slice<int>  s = Slice::of(nums, 6);
+
+    Slice::sort(s);
+    show_ints(s);
+    printf("search 7=%d 4=%d\n", Slice::search(s, 7), Slice::search(s, 4));
+    printf("find 9=%d has 2=%d\n", Slice::find(s, 9), Slice::has(s, 2));
+    Slice::reverse(s);
+    show_ints(s);
+    Slice::fill(Slice::sub(s, 4, 6), 0);
+    show_ints(s);
+
+    int other[] = { 9, 7 };
+
+    printf("eq %d %d\n", Slice::eq(Slice::sub(s, 0, 2), Slice::of(other, 2)), Slice::eq(s, Slice::of(other, 2)));
+
+    HashMap<Slice<int>, int> by_list = HashMap<Slice<int>, int> {};
+
+    HashMap::set(&by_list, Slice::sub(s, 0, 2), 7);
+    printf("key %d\n", HashMap::get(&by_list, Slice::of(other, 2)).value);
+
+    int empty[] = { 0 };
+
+    Slice::sort(Slice::of(empty, 0));
+    printf("empty %d\n", Slice::search(Slice::of(empty, 0), 1));
+
+    return 0;
+}

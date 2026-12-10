@@ -30,7 +30,7 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
             break;
         case StatKind::While:
             Buf::add(self.out, "while (");
-            Transpiler::expr(self, stat.expr.data);
+            Transpiler::value(self, stat.expr.data);
             Buf::add(self.out, ")");
             Transpiler::newline(self);
             Transpiler::loop_body(self, stat.body.data, 1);
@@ -40,14 +40,14 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
             break;
         case StatKind::Switch:
             Buf::add(self.out, "switch (");
-            Transpiler::expr(self, stat.expr.data);
+            Transpiler::value(self, stat.expr.data);
             Buf::add(self.out, ")");
             Transpiler::newline(self);
             Transpiler::loop_body(self, stat.body.data, 0);
             break;
         case StatKind::Case:
             Buf::add(self.out, "case ");
-            Transpiler::expr(self, stat.expr.data);
+            Transpiler::value(self, stat.expr.data);
             Buf::add(self.out, ":");
             break;
         case StatKind::Default:
@@ -80,7 +80,7 @@ static func Transpiler::for_stat(Transpiler* self, Stat* stat)
     }
     else if (stat.init.data != 0)
     {
-        Transpiler::expr(self, stat.init.data.expr.data);
+        Transpiler::value(self, stat.init.data.expr.data);
         Buf::add(self.out, ";");
     }
     else
@@ -91,7 +91,7 @@ static func Transpiler::for_stat(Transpiler* self, Stat* stat)
     if (stat.expr.data != 0)
     {
         Buf::add(self.out, " ");
-        Transpiler::expr(self, stat.expr.data);
+        Transpiler::value(self, stat.expr.data);
     }
 
     Buf::add(self.out, ";");
@@ -99,7 +99,7 @@ static func Transpiler::for_stat(Transpiler* self, Stat* stat)
     if (stat.step.data != 0)
     {
         Buf::add(self.out, " ");
-        Transpiler::expr(self, stat.step.data);
+        Transpiler::value(self, stat.step.data);
     }
 
     Buf::add(self.out, ")");
@@ -122,7 +122,7 @@ static func Transpiler::expr_stat(Transpiler* self, Expr* expr)
     }
     else
     {
-        Transpiler::expr(self, expr);
+        Transpiler::value(self, expr);
         Buf::add(self.out, ";");
     }
 }
@@ -141,7 +141,7 @@ static func Transpiler::ret(Transpiler* self, Stat* stat)
     if (stat.expr.data != 0)
     {
         Buf::add(self.out, " ");
-        Transpiler::expr(self, stat.expr.data);
+        Transpiler::value(self, stat.expr.data);
     }
 
     Buf::add(self.out, ";");

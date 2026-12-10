@@ -1,5 +1,28 @@
 #module "./elcc_eval.elc"
 
+// the type of an int literal by its suffix, as in C: 1L is a long, 1u an unsigned int
+static func int_type(String text) -> c_string
+{
+    int is_unsigned = 0;
+    int longs = 0;
+
+    for (int i = text.len - 1; i > 0 && String::has(String::from_c_string("uUlL"), text.data[i]); i--)
+    {
+        if (text.data[i] == 'u' || text.data[i] == 'U')
+        {
+            is_unsigned = 1;
+        }
+        else
+        {
+            longs++;
+        }
+    }
+
+    c_string types[6] = { "int", "long", "long long", "unsigned int", "unsigned long", "unsigned long long" };
+
+    return types[is_unsigned * 3 + (longs < 2 ? longs : 2)];
+}
+
 func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
 {
     // 0 is also null, so it matches any type
@@ -11,10 +34,11 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
     switch (expr.kind)
     {
         case ExprKind::IntLit:
+            return Maybe::just::<Type>(Type::named(int_type(expr.text)));
         case ExprKind::BoolLit:
             return Maybe::just::<Type>(Type::named("int"));
         case ExprKind::FloatLit:
-            return Maybe::just::<Type>(Type::named("double"));
+            return Maybe::just::<Type>(Type::named(String::ends(expr.text, "f") || String::ends(expr.text, "F") ? "float" : "double"));
         case ExprKind::CharLit:
             return Maybe::just::<Type>(Type::named("char"));
         case ExprKind::Path:

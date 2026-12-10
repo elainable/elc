@@ -1,0 +1,52 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include elcl::{String, Dynarr, Slice, Show, Ord}
+
+func main() -> int
+{
+    String line = String::from_c_string("  alpha beta  gamma ");
+    String rest = String::trim(line);
+
+    while (rest.len > 0)
+    {
+        String word = String::next(&rest, ' ');
+
+        if (word.len > 0)
+        {
+            Show::print(word);
+            Show::print('|');
+        }
+    }
+
+    Show::print('\n');
+    printf("find %d %d\n", String::find(line, String::from_c_string("beta")), String::find(line, String::from_c_string("delta")));
+    printf("long %ld %ld\n", String::to_long(String::from_c_string("0x1f")).value, String::to_long(String::from_c_string("-42")).value);
+    printf("bad %d %d\n", String::to_long(String::from_c_string("12a")).kind == MaybeKind::Nothing,
+        String::to_long(String::from_c_string("")).kind == MaybeKind::Nothing);
+    printf("double %g\n", String::to_double(String::from_c_string("2.5")).value);
+    printf("cmp %d %d %d\n", String::cmp(String::from_c_string("abc"), String::from_c_string("abd")) < 0,
+        String::cmp(String::from_c_string("ab"), String::from_c_string("abc")) < 0,
+        String::cmp(String::from_c_string("b"), String::from_c_string("b")));
+
+    c_string copy = String::to_c(String::sub(line, 2, 7));
+
+    printf("c %s\n", copy);
+    free(copy);
+
+    Dynarr<String> words = Dynarr::new::<String>();
+
+    Dynarr::push(&words, String::from_c_string("pear"));
+    Dynarr::push(&words, String::from_c_string("apple"));
+    Dynarr::push(&words, String::from_c_string("fig"));
+    Slice::sort(Dynarr::slice(&words));
+
+    for (int i = 0; i < words.length; i++)
+    {
+        Show::print(words[i]);
+        Show::print(' ');
+    }
+
+    Show::print('\n');
+
+    return 0;
+}

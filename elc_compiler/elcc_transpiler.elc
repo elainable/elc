@@ -60,6 +60,9 @@ struct Transpiler
 
     // the call whose callee is being written: its args give the type args left out
     Expr*               call;
+
+    // the expr being written stands on its own: no parentheses around it, see value
+    int                 bare;
 }
 
 func Transpiler::new(Unit* unit) -> Transpiler

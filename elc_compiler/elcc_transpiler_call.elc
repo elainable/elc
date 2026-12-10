@@ -16,7 +16,7 @@ static func Transpiler::call(Transpiler* self, Expr* expr)
             Buf::add(self.out, ", ");
         }
 
-        Transpiler::expr(self, &expr.args.data[i]);
+        Transpiler::value(self, &expr.args.data[i]);
     }
 
     Buf::add(self.out, ")");

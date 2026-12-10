@@ -3,5 +3,9 @@
 
 
 
+int int_eq(int self, int other);
+int long_eq(long self, long other);
+int char_eq(char self, char other);
+int double_eq(double self, double other);
 
 #endif

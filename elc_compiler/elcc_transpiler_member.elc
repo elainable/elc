@@ -64,7 +64,7 @@ func Transpiler::struct_lit(Transpiler* self, Expr* expr)
         Transpiler::anon(self, Maybe::just::<Type>(type), expr.fields.data[i].name);
         Buf::add_str(self.out, expr.fields.data[i].name);
         Buf::add(self.out, " = ");
-        Transpiler::expr(self, expr.fields.data[i].value.data);
+        Transpiler::value(self, expr.fields.data[i].value.data);
         Buf::add(self.out, ", ");
     }
 

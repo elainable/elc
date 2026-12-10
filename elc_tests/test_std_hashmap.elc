@@ -1,0 +1,66 @@
+#include <stdio.h>
+#include elcl::{HashMap, HashSet, String, Buf, Maybe}
+
+func name(int i) -> String
+{
+    Buf text = Buf {};
+
+    Buf::addf(&text, "p%d", i);
+
+    return Buf::text(text);
+}
+
+func main() -> int
+{
+    HashMap<String, int> ages = HashMap<String, int> {};
+
+    for (int i = 0; i < 50; i++)
+    {
+        HashMap::set(&ages, name(i), i);
+    }
+
+    HashMap::set(&ages, name(3), 33);
+
+    for (int i = 0; i < 50; i += 2)
+    {
+        HashMap::remove(&ages, name(i));
+    }
+
+    int ok = 1;
+
+    for (int i = 0; i < 50; i++)
+    {
+        Maybe<int>  got = HashMap::get(&ages, name(i));
+        int         want = i == 3 ? 33 : i;
+
+        ok = ok && (i % 2 == 0 ? got.kind == MaybeKind::Nothing : got.value == want);
+    }
+
+    printf("map ok=%d len=%d\n", ok, ages.keys.length);
+    printf("remove missing %d\n", HashMap::remove(&ages, name(0)).kind == MaybeKind::Nothing);
+    HashMap::clear(&ages);
+    printf("cleared %d %d\n", HashMap::has(&ages, name(1)), ages.keys.length);
+    HashMap::set(&ages, name(1), 1);
+    printf("again %d\n", HashMap::get(&ages, name(1)).value);
+    HashMap::free(&ages);
+
+    HashMap<int, int> squares = HashMap<int, int> {};
+
+    for (int i = -20; i < 20; i++)
+    {
+        HashMap::set(&squares, i, i * i);
+    }
+
+    printf("squares %d %d\n", HashMap::get(&squares, -7).value, HashMap::has(&squares, 20));
+
+    HashSet<long> seen = HashSet<long> {};
+
+    HashSet::add(&seen, 10L);
+    HashSet::add(&seen, 10L);
+    HashSet::add(&seen, 20L);
+    HashSet::remove(&seen, 10L);
+    printf("set %d %d %d\n", HashSet::has(&seen, 10L), HashSet::has(&seen, 20L), seen.map.keys.length);
+    HashSet::free(&seen);
+
+    return 0;
+}

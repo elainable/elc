@@ -1,5 +1,6 @@
 #header "elcl_hashmap.h"
-#include elcl::{Dynarr, Maybe, Hash, Eq}
+#include elcl::{Dynarr, Slice, Maybe, Hash, Eq}
+#include "./elcl_hashmap_remove.elc"
 
 // keys to values; K impls Hash and Eq. keys and values share their places; next and heads
 // chain the places with the same hash. HashMap<K, V> {} is an empty one

@@ -1,6 +1,7 @@
 #header "elcl_buf.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdarg.h>
 #include elcl::{String}
 #include "./elcl_buf_json.elc"
 
@@ -52,6 +53,24 @@ inline {
 
     snprintf(digits, sizeof(digits), "%d", value);
     Buf_add(self, digits);
+}
+
+// printf into the buffer: Buf::addf(&out, "%d items", n)
+func Buf::addf(Buf* self, char* format, ...)
+inline {
+    va_list args;
+    va_list again;
+
+    va_start(args, format);
+    va_copy(again, args);
+
+    int n = vsnprintf(0, 0, format, args);
+
+    va_end(args);
+    Buf_grow(self, n);
+    vsnprintf(self->data + self->len, n + 1, format, again);
+    va_end(again);
+    self->len += n;
 }
 
 func Buf::text(Buf self) -> String

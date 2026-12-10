@@ -5,3 +5,18 @@ trait Hash<Self>
 {
     func hash(Self self) -> int;
 }
+
+impl Hash for int::hash(int self) -> int
+{
+    return self & 0x7fffffff;
+}
+
+impl Hash for long::hash(long self) -> int
+{
+    return (int)((self ^ (self >> 32)) & 0x7fffffff);
+}
+
+impl Hash for char::hash(char self) -> int
+{
+    return self & 0xff;
+}

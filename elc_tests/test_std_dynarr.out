@@ -1,0 +1,7 @@
+100 9 200 7 5 300 
+removed 9 swapped 100
+300 200 7 5 
+pop 5 last 7 length 3
+301 200 7 
+cleared 0 1
+reserved 1

@@ -1,8 +1,8 @@
 #ifndef ELC_ELCC_TRANSPILER_H
 #define ELC_ELCC_TRANSPILER_H
 
-#include <ctype.h>
 #include <string.h>
+#include <ctype.h>
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"
@@ -128,6 +128,7 @@ struct Transpiler
     int break_at;
     int continue_at;
     Expr* call;
+    int bare;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -181,6 +182,7 @@ void Transpiler_declarator(Transpiler* self, Type type, String name, Dynarr_Expr
 void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_run_defers(Transpiler* self, int from);
 void Transpiler_expr(Transpiler* self, Expr* expr);
+void Transpiler_value(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);
 void Transpiler_member(Transpiler* self, Expr* expr);
 void Transpiler_struct_lit(Transpiler* self, Expr* expr);

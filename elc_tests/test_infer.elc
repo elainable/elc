@@ -1,0 +1,46 @@
+#include <stdio.h>
+#include elcl::{HashMap, Dynarr, Slice, List, Maybe, String}
+
+func show<T: Hash>(T value) -> int
+{
+    return T::hash(value);
+}
+
+func total(Slice<int> s) -> int
+{
+    int sum = 0;
+
+    for (int i = 0; i < s.len; i++)
+    {
+        sum += s[i];
+    }
+
+    return sum;
+}
+
+func twice<K: Hash + Eq>(HashMap<K, int>* map, K key)
+{
+    HashMap::set(map, key, 2 * HashMap::get(map, key).value);
+}
+
+func main() -> int
+{
+    HashMap<String, int>    ages = HashMap<String, int> {};
+    Dynarr<int>             nums = Dynarr::new::<int>();
+    List<long>              list = List::new::<long>();
+    int                     raw[] = { 1, 2, 3 };
+    String                  kim = String::from_c_string("kim");
+
+    HashMap::set(&ages, kim, 30);
+    twice(&ages, kim);
+    Dynarr::push(&nums, 5);
+    Dynarr::push(&nums, 6);
+    List::push(&list, 7L);
+
+    Maybe<int> age = HashMap::get(&ages, kim);
+
+    printf("%d %d %d %d %ld %d\n", age.value, HashMap::has(&ages, kim), total(Dynarr::slice(&nums)),
+        total(Slice::of(raw, 3)), List::pop(&list).value, show(kim) == String::hash(kim));
+
+    return 0;
+}

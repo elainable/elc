@@ -5,3 +5,23 @@ trait Eq<Self>
 {
     func eq(Self self, Self other) -> int;
 }
+
+impl Eq for int::eq(int self, int other) -> int
+{
+    return self == other;
+}
+
+impl Eq for long::eq(long self, long other) -> int
+{
+    return self == other;
+}
+
+impl Eq for char::eq(char self, char other) -> int
+{
+    return self == other;
+}
+
+impl Eq for double::eq(double self, double other) -> int
+{
+    return self == other;
+}

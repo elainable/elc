@@ -49,7 +49,7 @@ static func Transpiler::ret_defers(Transpiler* self, Stat* stat)
         Transpiler::newline(self);
         Transpiler::declarator(self, self.eval.current.type.data[0], String::from_c_string("elc_ret"), Dynarr<Expr> {});
         Buf::add(self.out, " = ");
-        Transpiler::expr(self, stat.expr.data);
+        Transpiler::value(self, stat.expr.data);
         Buf::add(self.out, ";");
     }
 

@@ -4,26 +4,26 @@
 String Diag_message(Diag self)
 {
     Buf msg = (Buf){ 0 };
-    Buf_add((&msg), self.msg);
-    if ((self.name.len > 0))
+    Buf_add(&msg, self.msg);
+    if (self.name.len > 0)
     {
-        Buf_add((&msg), " `");
-        Buf_add_str((&msg), self.name);
-        Buf_add((&msg), "`");
+        Buf_add(&msg, " `");
+        Buf_add_str(&msg, self.name);
+        Buf_add(&msg, "`");
     }
-    if (((self.join != 0) && (self.other.len > 0)))
+    if (self.join != 0 && self.other.len > 0)
     {
-        Buf_add((&msg), " ");
-        Buf_add((&msg), self.join);
-        Buf_add((&msg), " `");
-        Buf_add_str((&msg), self.other);
-        Buf_add((&msg), "`");
+        Buf_add(&msg, " ");
+        Buf_add(&msg, self.join);
+        Buf_add(&msg, " `");
+        Buf_add_str(&msg, self.other);
+        Buf_add(&msg, "`");
     }
-    else if ((self.join != 0))
+    else if (self.join != 0)
     {
-        Buf_add((&msg), " ");
-        Buf_add((&msg), self.join);
-        Buf_add((&msg), " the end of the file");
+        Buf_add(&msg, " ");
+        Buf_add(&msg, self.join);
+        Buf_add(&msg, " the end of the file");
     }
     return (String){ .data = msg.data, .len = msg.len, };
 }
@@ -51,7 +51,7 @@ int Diag_column(Diag self, char* text)
 {
     int line = 0;
     int column = 0;
-    if (((!Diag_where(text, self.span.data, (&line), (&column))) || (line != self.line)))
+    if (!Diag_where(text, self.span.data, &line, &column) || line != self.line)
     {
         return 0;
     }

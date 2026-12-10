@@ -1,0 +1,80 @@
+#module "./elcl_slice.elc"
+
+// the place of the first value equal to value, or -1
+func Slice::find<T: Eq>(Slice<T> self, T value) -> int
+{
+    for (int i = 0; i < self.len; i++)
+    {
+        if (T::eq(self.data[i], value))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+func Slice::has<T: Eq>(Slice<T> self, T value) -> int
+{
+    return Slice::find(self, value) >= 0;
+}
+
+impl Eq for Slice::eq<T: Eq>(Slice<T> self, Slice<T> other) -> int
+{
+    if (self.len != other.len)
+    {
+        return 0;
+    }
+
+    for (int i = 0; i < self.len; i++)
+    {
+        if (!T::eq(self.data[i], other.data[i]))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+impl Hash for Slice::hash<T: Hash>(Slice<T> self) -> int
+{
+    unsigned h = 17u;
+
+    for (int i = 0; i < self.len; i++)
+    {
+        h = h * 31u + (unsigned)T::hash(self.data[i]);
+    }
+
+    return (int)(h & 0x7fffffffu);
+}
+
+func Slice::fill<T>(Slice<T> self, T value)
+{
+    for (int i = 0; i < self.len; i++)
+    {
+        self.data[i] = value;
+    }
+}
+
+func Slice::reverse<T>(Slice<T> self)
+{
+    for (int i = 0; i < self.len / 2; i++)
+    {
+        Slice::swap(self, i, self.len - 1 - i);
+    }
+}
+
+func Slice::swap<T>(Slice<T> self, int a, int b)
+{
+    T value = self.data[a];
+
+    self.data[a] = self.data[b];
+    self.data[b] = value;
+}
+
+// copy the values of from into the start of self, as many as fit; they may overlap
+func Slice::copy<T>(Slice<T> self, Slice<T> from)
+inline {
+    memmove(self.data, from.data, sizeof(T) * (self.len < from.len ? self.len : from.len));
+}

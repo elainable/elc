@@ -3,5 +3,8 @@
 
 
 
+int int_hash(int self);
+int long_hash(long self);
+int char_hash(char self);
 
 #endif

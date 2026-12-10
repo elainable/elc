@@ -1,0 +1,8 @@
+10:5: error: type does not impl `Hash`
+10:5: error: type does not impl `Eq`
+10:31: error: type does not impl `Hash`
+10:31: error: type does not impl `Eq`
+11:5: error: type does not impl `Hash`
+11:31: error: type does not impl `Hash`
+12:29: error: cannot find the type arg, write ::<...> for `T`
+16:5: error: type does not impl `Ord`

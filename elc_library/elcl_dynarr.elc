@@ -1,6 +1,8 @@
 #header "elcl_dynarr.h"
 #include <stdlib.h>
-#include elcl::{Index, Slice}
+#include <string.h>
+#include elcl::{Index, Slice, Maybe}
+#include "./elcl_dynarr_edit.elc"
 
 // a list that grows: data[0] to data[length - 1], with room for capacity.
 // Dynarr<T> {} is an empty one

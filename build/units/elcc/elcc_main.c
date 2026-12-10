@@ -22,35 +22,40 @@ static void print_diag(Unit* unit, Diag diag)
 
 int main(int argc, char** argv)
 {
-    int lines = ((argc == 4) && String_is(String_from_c_string(argv[1]), "-g"));
-    char** args = (argv + lines);
-    if (((argc - lines) != 3))
+    if (argc == 2 && String_is(String_from_c_string(argv[1]), "--version"))
+    {
+        printf("elcc %s\n", ELC_VERSION);
+        return 0;
+    }
+    int lines = argc == 4 && String_is(String_from_c_string(argv[1]), "-g");
+    char** args = argv + lines;
+    if (argc - lines != 3)
     {
         print_usage();
         return 1;
     }
     char* text = File_read(args[1]);
-    if ((text == 0))
+    if (text == 0)
     {
         print_usage();
         return 1;
     }
     Unit unit = Unit_check(args[1], text);
-    for (int i = 0; (i < unit.diags.length); (i++))
+    for (int i = 0; i < unit.diags.length; i++)
     {
-        print_diag((&unit), unit.diags.data[i]);
+        print_diag(&unit, unit.diags.data[i]);
     }
-    if ((unit.diags.length > 0))
+    if (unit.diags.length > 0)
     {
         return 1;
     }
     if (String_ends(String_from_c_string(args[2]), "/"))
     {
-        return write_units((&unit), args[2], lines);
+        return write_units(&unit, args[2], lines);
     }
-    Transpiler transpiler = Transpiler_new((&unit));
+    Transpiler transpiler = Transpiler_new(&unit);
     transpiler.lines = lines;
-    if ((!File_write(args[2], Transpiler_run((&transpiler)))))
+    if (!File_write(args[2], Transpiler_run(&transpiler)))
     {
         print_usage();
         return 1;
@@ -81,15 +86,15 @@ static int write_units(Unit* unit, char* dir, int lines)
     {
         mkdir(dir, 0777);
     }
-    for (int i = 0; (i < names.length); (i++))
+    for (int i = 0; i < names.length; i++)
     {
         Transpiler transpiler = Transpiler_new(unit);
         char* name = names.data[i];
         transpiler.unit = name;
         transpiler.lines = lines;
         transpiler.deps = Unit_deps(unit, name);
-        Transpiler_write((&transpiler));
-        if (((!File_write(Path_join(dir, String_from_c_string(name)), Transpiler_header((&transpiler)))) || (!File_write(Path_join(dir, source_name(name)), Transpiler_source((&transpiler))))))
+        Transpiler_write(&transpiler);
+        if (!File_write(Path_join(dir, String_from_c_string(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
         {
             print_usage();
             return 1;
@@ -100,6 +105,7 @@ static int write_units(Unit* unit, char* dir, int lines)
 
 static void print_usage(void)
 {
-    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n");
+    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n"
+        "       elcc --version\n");
 }
 

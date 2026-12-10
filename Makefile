@@ -2,7 +2,11 @@ CC = tcc
 CFLAGS = -std=c99 -D_XOPEN_SOURCE=700 -Wall -Wno-unused-function -Wno-unused-variable
 BOOT = build/boot
 
-.PHONY: all elcc lsp units clean
+# make install PREFIX=~/.local; DESTDIR for packaging
+PREFIX = /usr/local
+SHARE = $(PREFIX)/share/elc
+
+.PHONY: all elcc lsp units test install uninstall clean
 
 all: elcc lsp
 
@@ -39,6 +43,25 @@ units: elcc
 	$(CC) $(CFLAGS) build/units/elcs/*.c -o build/units/elcs/elcs
 	@echo "units: same as the seed"
 
+# elc_tests/x.elc must print x.out, or fail with the errors in x.err; see elc_tests/run.sh
+test: elcc
+	CC="$(CC)" CFLAGS="$(CFLAGS)" sh elc_tests/run.sh
+
+# built from the seeds, so no bootstrap runs as root; the installed elcc and elcs find
+# the library in SHARE when a file has no elc_library next to its folder
+install:
+	mkdir -p build/install
+	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcc.c -o build/install/elcc
+	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcs.c -o build/install/elcs
+	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_library $(DESTDIR)$(SHARE)/vim
+	cp build/install/elcc build/install/elcs $(DESTDIR)$(PREFIX)/bin/
+	cp elc_library/*.elc $(DESTDIR)$(SHARE)/elc_library/
+	cp -R elc_vim/. $(DESTDIR)$(SHARE)/vim/
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/elcc $(DESTDIR)$(PREFIX)/bin/elcs
+	rm -rf $(DESTDIR)$(SHARE)
+
 clean:
 	rm -f build/elcc build/elcs build/elcs.c
-	rm -rf $(BOOT) build/units
+	rm -rf $(BOOT) build/units build/tests build/install

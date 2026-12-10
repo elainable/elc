@@ -25,12 +25,12 @@ char* Path_join(char* dir, String name)
     Buf path = (Buf){ 0 };
     if (String_starts(name, String_from_c_string("./")))
     {
-        name.data = (name.data + 2);
-        name.len = (name.len - 2);
+        name.data = name.data + 2;
+        name.len = name.len - 2;
     }
-    Buf_add((&path), dir);
-    Buf_add((&path), "/");
-    Buf_add_str((&path), name);
+    Buf_add(&path, dir);
+    Buf_add(&path, "/");
+    Buf_add_str(&path, name);
     return path.data;
 }
 

@@ -1,0 +1,70 @@
+#module "./elcl_string.elc"
+
+// the place where part starts in self, or -1
+func String::find(String self, String part) -> int
+{
+    for (int i = 0; i + part.len <= self.len; i++)
+    {
+        if (String::eq(String::sub(self, i, i + part.len), part))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+// the bytes from start up to end, without end
+func String::sub(String self, int start, int end) -> String
+{
+    return String {
+        .data = self.data + start,
+        .len = end - start,
+    };
+}
+
+// without the spaces, tabs and newlines at both ends
+func String::trim(String self) -> String
+{
+    while (self.len > 0 && String::is_space(self.data[0]))
+    {
+        self.data++;
+        self.len--;
+    }
+
+    while (self.len > 0 && String::is_space(self.data[self.len - 1]))
+    {
+        self.len--;
+    }
+
+    return self;
+}
+
+static func String::is_space(char c) -> int
+{
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
+}
+
+// the part of rest before the first sep, and rest goes on after it:
+// while (rest.len > 0) { String word = String::next(&rest, ' '); ... }
+func String::next(String* rest, char sep) -> String
+{
+    int i = 0;
+
+    while (i < rest.len && rest.data[i] != sep)
+    {
+        i++;
+    }
+
+    String part = String::sub(*rest, 0, i);
+
+    if (i < rest.len)
+    {
+        i++;
+    }
+
+    rest.data += i;
+    rest.len -= i;
+
+    return part;
+}

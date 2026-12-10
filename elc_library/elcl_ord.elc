@@ -1,0 +1,27 @@
+#header "elcl_ord.h"
+
+// the order of two values: below 0 when self comes first, 0 when equal, above 0 after
+trait Ord<Self>
+{
+    func cmp(Self self, Self other) -> int;
+}
+
+impl Ord for int::cmp(int self, int other) -> int
+{
+    return (self > other) - (self < other);
+}
+
+impl Ord for long::cmp(long self, long other) -> int
+{
+    return (self > other) - (self < other);
+}
+
+impl Ord for char::cmp(char self, char other) -> int
+{
+    return (self > other) - (self < other);
+}
+
+impl Ord for double::cmp(double self, double other) -> int
+{
+    return (self > other) - (self < other);
+}

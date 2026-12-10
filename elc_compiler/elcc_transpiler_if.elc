@@ -3,7 +3,7 @@
 static func Transpiler::if_stat(Transpiler* self, Stat* stat)
 {
     Buf::add(self.out, "if (");
-    Transpiler::expr(self, stat.expr.data);
+    Transpiler::value(self, stat.expr.data);
     Buf::add(self.out, ")");
     Transpiler::newline(self);
     Transpiler::block(self, stat.body.data);

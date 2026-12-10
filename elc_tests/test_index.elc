@@ -1,0 +1,42 @@
+#include <stdio.h>
+#include elcl::{Dynarr, Slice}
+
+func sum(Slice<int> s) -> int
+{
+    int total = 0;
+
+    for (int i = 0; i < s.len; i++)
+    {
+        total += s[i];
+    }
+
+    return total;
+}
+
+func first<T>(Dynarr<T> d) -> T
+{
+    return d[0];
+}
+
+func main() -> int
+{
+    int         nums[] = { 1, 2, 3, 4, 5 };
+    Slice<int>  all = Slice::of::<int>(nums, 5);
+    Slice<int>  mid = Slice::sub::<int>(all, 1, 4);
+    Dynarr<int> list = Dynarr::new::<int>();
+
+    for (int i = 0; i < 4; i++)
+    {
+        Dynarr::push::<int>(&list, i * 10);
+    }
+
+    list[1] = 99;
+    mid[0] += 100;
+
+    int* p = &list[2];
+
+    printf("%d %d %d %d %d\n", sum(all), sum(mid), list[1], *p, nums[1]);
+    printf("%d %d\n", sum(Dynarr::slice::<int>(&list)), first::<int>(list));
+
+    return 0;
+}

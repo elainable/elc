@@ -1,4 +1,5 @@
 #module "./elcc_transpiler.elc"
+#include <string.h>
 
 static func Transpiler::bool_lit(Transpiler* self, Expr* expr)
 {
@@ -12,24 +13,170 @@ static func Transpiler::bool_lit(Transpiler* self, Expr* expr)
     }
 }
 
+// an expr on its own, as a condition, a value to return or assign, or an arg: written
+// without parentheses around it, `if (a == b)`; the exprs inside it keep theirs
+func Transpiler::value(Transpiler* self, Expr* expr)
+{
+    self.bare = expr.kind == ExprKind::Binary || expr.kind == ExprKind::Cond || expr.kind == ExprKind::Unary
+        || expr.kind == ExprKind::Postfix || expr.kind == ExprKind::Cast;
+    Transpiler::expr(self, expr);
+}
+
+// ( before an operator expr, unless it stands on its own; gives whether it was written
+static func Transpiler::open(Transpiler* self) -> int
+{
+    int parens = !self.bare;
+
+    self.bare = 0;
+
+    if (parens)
+    {
+        Buf::add(self.out, "(");
+    }
+
+    return parens;
+}
+
+static func Transpiler::close(Transpiler* self, int parens)
+{
+    if (parens)
+    {
+        Buf::add(self.out, ")");
+    }
+}
+
 static func Transpiler::cond(Transpiler* self, Expr* expr)
 {
-    Buf::add(self.out, "(");
-    Transpiler::expr(self, expr.lhs.data);
+    int parens = Transpiler::open(self);
+
+    Transpiler::operand(self, expr.lhs.data, 0, 0);
     Buf::add(self.out, " ? ");
-    Transpiler::expr(self, expr.rhs.data);
+    Transpiler::operand(self, expr.rhs.data, 0, 0);
     Buf::add(self.out, " : ");
-    Transpiler::expr(self, expr.other.data);
-    Buf::add(self.out, ")");
+    Transpiler::operand(self, expr.other.data, 0, 0);
+    Transpiler::close(self, parens);
 }
 
 static func Transpiler::binary(Transpiler* self, Expr* expr)
 {
-    Buf::add(self.out, "(");
-    Transpiler::expr(self, expr.lhs.data);
+    int parens = Transpiler::open(self);
+    int level = op_level(expr.text);
+
+    Transpiler::operand(self, expr.lhs.data, level, 0);
     Buf::add(self.out, " ");
     Buf::add_str(self.out, expr.text);
     Buf::add(self.out, " ");
-    Transpiler::expr(self, expr.rhs.data);
+    Transpiler::operand(self, expr.rhs.data, level, 1);
+    Transpiler::close(self, parens);
+}
+
+// a side of a binary (level is its op's) or of a ?: (level 0), without parentheses where C
+// reads it the same and no one would misread it: a == 1 && b < c, a + b * c, -x + 1
+static func Transpiler::operand(Transpiler* self, Expr* expr, int level, int is_right)
+{
+    if (expr.kind == ExprKind::Unary || expr.kind == ExprKind::Postfix || expr.kind == ExprKind::Cast)
+    {
+        self.bare = 1;
+    }
+    else if (expr.kind == ExprKind::Binary)
+    {
+        self.bare = is_plain(op_level(expr.text), level, is_right);
+    }
+
+    Transpiler::expr(self, expr);
+}
+
+// ops by how tight they bind, as in C: 1 || 2 && 3 | 4 ^ 5 & 6 == 7 < 8 << 9 + 10 *
+static func op_level(String op) -> int
+{
+    c_string ops[10] = { "||", "&&", "|", "^", "&", "==", "<", "<<", "+", "*" };
+    c_string same[10] = { "", "", "", "", "", "!=", "> <= >=", ">>", "-", "/ %" };
+
+    for (int i = 0; i < 10; i++)
+    {
+        if (String::is(op, ops[i]) || is_op_in(same[i], op))
+        {
+            return i + 1;
+        }
+    }
+
+    return 0;
+}
+
+// an op of level inside one of outer (0 for ?:) needs no parentheses: comparisons and sums
+// in && and ||, sums in comparisons, products in sums, and a + b + c; not the mixes gcc
+// warns about, like a & b == c or a || b && c
+static func is_plain(int level, int outer, int is_right) -> int
+{
+    if (level == 0)
+    {
+        return 0;
+    }
+
+    if (level == outer)
+    {
+        return !is_right && (level <= 2 || level >= 9);
+    }
+
+    if (outer <= 2)
+    {
+        return level >= 6 && level != 8;
+    }
+
+    if (outer == 6 || outer == 7)
+    {
+        return level >= 9;
+    }
+
+    return outer == 9 && level == 10;
+}
+
+// -x, *p, !ok
+static func Transpiler::unary(Transpiler* self, Expr* expr)
+{
+    int parens = Transpiler::open(self);
+
+    Buf::add_str(self.out, expr.text);
+    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::close(self, parens);
+}
+
+// i++
+static func Transpiler::postfix(Transpiler* self, Expr* expr)
+{
+    int parens = Transpiler::open(self);
+
+    Transpiler::expr(self, expr.lhs.data);
+    Buf::add_str(self.out, expr.text);
+    Transpiler::close(self, parens);
+}
+
+// (int)x
+static func Transpiler::cast(Transpiler* self, Expr* expr)
+{
+    int parens = Transpiler::open(self);
+
+    Buf::add(self.out, "(");
+    Transpiler::type(self, expr.types.data[0]);
     Buf::add(self.out, ")");
+    Transpiler::expr(self, expr.lhs.data);
+    Transpiler::close(self, parens);
+}
+
+// op is one of the words of "a b c"
+static func is_op_in(c_string words, String op) -> int
+inline {
+    for (const char *at = words; *at; )
+    {
+        size_t len = strcspn(at, " ");
+
+        if (len > 0 && len == (size_t)op.len && strncmp(at, op.data, len) == 0)
+        {
+            return 1;
+        }
+
+        at += len + (at[len] == ' ');
+    }
+
+    return 0;
 }

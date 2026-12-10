@@ -1,0 +1,79 @@
+#module "./elcl_hashmap.elc"
+
+// take key out; the last place moves into its place, so keys and values stay packed
+func HashMap::remove<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
+{
+    int at = HashMap::find(self, key);
+
+    if (at < 0)
+    {
+        return Maybe::nothing::<V>();
+    }
+
+    V   value = self.values.data[at];
+    int last = self.keys.length - 1;
+
+    HashMap::unlink(self, at);
+
+    if (at != last)
+    {
+        HashMap::unlink(self, last);
+        self.keys.data[at] = self.keys.data[last];
+        self.values.data[at] = self.values.data[last];
+        HashMap::link(self, at);
+    }
+
+    self.keys.length--;
+    self.values.length--;
+    self.next.length--;
+
+    return Maybe::just(value);
+}
+
+// take the place at out of the chain of its hash
+static func HashMap::unlink<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
+{
+    int h = K::hash(self.keys.data[at]) % self.heads.length;
+
+    if (self.heads.data[h] == at)
+    {
+        self.heads.data[h] = self.next.data[at];
+
+        return;
+    }
+
+    int i = self.heads.data[h];
+
+    while (self.next.data[i] != at)
+    {
+        i = self.next.data[i];
+    }
+
+    self.next.data[i] = self.next.data[at];
+}
+
+// put the place at first in the chain of its hash
+static func HashMap::link<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
+{
+    int h = K::hash(self.keys.data[at]) % self.heads.length;
+
+    self.next.data[at] = self.heads.data[h];
+    self.heads.data[h] = at;
+}
+
+// no keys, keeping the room
+func HashMap::clear<K: Hash + Eq, V>(HashMap<K, V>* self)
+{
+    self.keys.length = 0;
+    self.values.length = 0;
+    self.next.length = 0;
+    Slice::fill(Dynarr::slice(&self.heads), -1);
+}
+
+func HashMap::free<K: Hash + Eq, V>(HashMap<K, V>* self)
+{
+    Dynarr::free(&self.keys);
+    Dynarr::free(&self.values);
+    Dynarr::free(&self.next);
+    Dynarr::free(&self.heads);
+}

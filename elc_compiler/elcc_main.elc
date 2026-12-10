@@ -23,9 +23,18 @@ inline {
     }
 }
 
+#define ELC_VERSION "0.1.0"
+
 // elcc [-g] file.elc out.c, or out/
 func main(int argc, c_string* argv) -> int
 {
+    if (argc == 2 && String::is(String::from_c_string(argv[1]), "--version"))
+    {
+        printf("elcc %s\n", ELC_VERSION);
+
+        return 0;
+    }
+
     int         lines = argc == 4 && String::is(String::from_c_string(argv[1]), "-g");
     c_string*   args = argv + lines;
 
@@ -127,5 +136,6 @@ static func write_units(Unit* unit, c_string dir, int lines) -> int
 
 static func print_usage()
 inline {
-    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n");
+    fprintf(stderr, "usage: elcc [-g] file.elc out.c, or out/ for a .c and .h per #header; -g adds #line\n"
+        "       elcc --version\n");
 }

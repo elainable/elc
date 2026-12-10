@@ -1,0 +1,56 @@
+#include <stdio.h>
+#include elcl::{String}
+
+trait Show<Self>
+{
+    func show(Self self);
+    func id(Self self) -> Self;
+}
+
+struct Point
+{
+    int x;
+    int y;
+}
+
+impl Show for Point::show(Point self)
+{
+    printf("(%d, %d)\n", self.x, self.y);
+}
+
+impl Show for Point::id(Point self) -> Point
+{
+    return self;
+}
+
+impl Show for int::show(int self)
+{
+    printf("%d\n", self);
+}
+
+impl Show for int::id(int self) -> int
+{
+    return self;
+}
+
+
+func twice<T: Show>(T value)
+{
+    T same = T::id(value);
+
+    T::show(same);
+    T::show(value);
+}
+
+func outer<T: Show>(T value)
+{
+    twice::<T>(value);
+}
+
+func main() -> int
+{
+    outer::<Point>(Point { .x = 1, .y = 2 });
+    twice::<int>(7);
+
+    return 0;
+}

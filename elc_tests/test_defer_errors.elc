@@ -1,0 +1,21 @@
+func f() -> int
+{
+    defer
+    {
+        return 1;
+    }
+
+    while (1)
+    {
+        defer break;
+        defer
+        {
+            while (1)
+            {
+                break;
+            }
+        }
+    }
+
+    return 0;
+}
