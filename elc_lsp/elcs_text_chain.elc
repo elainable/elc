@@ -46,3 +46,77 @@ func Text::part(String self, int index) -> String
         .len = 0,
     };
 }
+
+// The expression before the end, with its [i] and (args): "x = list[i].in" -> "list[i].in".
+// Stops at anything else, so "if (pp" gives "pp".
+func Text::receiver(String self) -> String
+{
+    int start = self.len;
+
+    while (start > 0)
+    {
+        char c = self.data[start - 1];
+
+        if (Text::is_word(c) || c == '.')
+        {
+            start = start - 1;
+        }
+        else if (c == ':' && start >= 2 && self.data[start - 2] == ':')
+        {
+            start = start - 2;
+        }
+        else if (c == ']' || c == ')')
+        {
+            start = Text::open_of(self, start - 1);
+
+            if (start < 0)
+            {
+                return String {
+                    .data = self.data,
+                    .len = 0,
+                };
+            }
+        }
+        else
+        {
+            break;
+        }
+    }
+
+    return String {
+        .data = self.data + start,
+        .len = self.len - start,
+    };
+}
+
+// Where the bracket that closes at close opens, or -1 when it doesn't.
+static func Text::open_of(String self, int close) -> int
+{
+    char    closer = self.data[close];
+    char    opener = '(';
+    int     depth = 0;
+
+    if (closer == ']')
+    {
+        opener = '[';
+    }
+
+    for (int i = close; i >= 0; i--)
+    {
+        if (self.data[i] == closer)
+        {
+            depth = depth + 1;
+        }
+        else if (self.data[i] == opener)
+        {
+            depth = depth - 1;
+
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+    }
+
+    return -1;
+}

@@ -2,14 +2,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-// Running pkg-config for #pkg.
-
-// pkg-config's output for each package name asked so far; 0 when there is no such package.
-// The language server loads the same files again on every change, and pkg-config takes a
-// few milliseconds, so each package is asked only once.
+// by package name, 0 when there is none: the language server reloads on every change
 static HashMap<String, c_string> pkg_outputs;
 
-// What `pkg-config --cflags --libs name` prints, on one line, or 0 when it fails.
 static func Unit::pkg_config(String name) -> c_string
 {
     Maybe<c_string> cached = HashMap::get(&pkg_outputs, name);
@@ -21,14 +16,13 @@ static func Unit::pkg_config(String name) -> c_string
 
     c_string output = Unit::run_pkg_config(name);
 
-    // the key is copied: name points into the source text of a file
+    // copied: name points into a file's text
     HashMap::set(&pkg_outputs, String::from_cstr(String::to_c(name)), output);
 
     return output;
 }
 
-// Only letters, digits and - _ . + are allowed in a #link or #pkg name. The name is put
-// into a shell command by Unit::run_pkg_config, so quotes, spaces and ; must not get in.
+// letters, digits, - _ . + only: the name goes into a shell command
 static func Unit::plain_name(String name) -> int
 {
     if (name.len == 0)
@@ -51,8 +45,7 @@ static func Unit::plain_name(String name) -> int
     return 1;
 }
 
-// Runs pkg-config through the shell (popen). name must be a plain_name.
-// Its errors are hidden: a missing package is reported by Unit::link instead.
+// stderr hidden: Unit::link reports a missing package itself
 static func Unit::run_pkg_config(String name) -> c_string
 inline {
     char cmd[512];
@@ -77,7 +70,7 @@ inline {
         return 0;
     }
 
-    // one line, words split by spaces only, so Unit::add_pkg_flags can split it simply
+    // spaces only, so Unit::add_pkg_flags can split on ' '
     for (size_t i = 0; i < n; i++)
     {
         if (output[i] == '\n' || output[i] == '\t')

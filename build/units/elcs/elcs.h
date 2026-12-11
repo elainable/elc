@@ -52,9 +52,17 @@ typedef struct Place Place;
 #define ELC_TYPEDEF_Dynarr_Place
 typedef struct Dynarr_Place Dynarr_Place;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Var
+#define ELC_TYPEDEF_Dynarr_Var
+typedef struct Dynarr_Var Dynarr_Var;
+#endif
 #ifndef ELC_TYPEDEF_Slice_String
 #define ELC_TYPEDEF_Slice_String
 typedef struct Slice_String Slice_String;
+#endif
+#ifndef ELC_TYPEDEF_Slice_Var
+#define ELC_TYPEDEF_Slice_Var
+typedef struct Slice_Var Slice_Var;
 #endif
 
 #ifndef ELC_STRUCT_Dynarr_Doc
@@ -168,11 +176,31 @@ struct Dynarr_Place
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_Var
+#define ELC_STRUCT_Dynarr_Var
+struct Dynarr_Var
+{
+    Var* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Slice_String
 #define ELC_STRUCT_Slice_String
 struct Slice_String
 {
     String* data;
+    int len;
+};
+#endif
+
+#ifndef ELC_STRUCT_Slice_Var
+#define ELC_STRUCT_Slice_Var
+struct Slice_Var
+{
+    Var* data;
     int len;
 };
 #endif
@@ -191,12 +219,12 @@ int Text_word_start(String self, int column);
 int Text_word_end(String self, int column);
 String Text_chain(String self);
 String Text_part(String self, int index);
+String Text_receiver(String self);
 Doc* Server_doc(Server* self, String uri);
 Doc Server_file(Server* self, char* path);
 Eval Look_eval(Doc* doc, int line);
 int Look_var(Eval* eval, String name);
-Maybe_Type Look_chain(Eval* eval, String chain);
-Decl* Look_struct_of(Eval* eval, String chain);
+Decl* Look_struct_of(Eval* eval, String text);
 Buf Complete_run(Doc* doc, int line, int column);
 void Complete_files(Doc* doc, char* prefix, Buf* out);
 void Complete_headers(Doc* doc, char* prefix, Buf* out);
@@ -208,7 +236,7 @@ void Define_location(Buf* out, char* path, int line, int start, int end);
 String Define_name(Doc* doc, int line, int column);
 int Define_spot(Doc* doc, int line, int column, Spot* spot);
 Buf Define_run(Doc* doc, int line, int column);
-int Define_member(Eval* eval, String chain, String name, Spot* spot);
+int Define_member(Eval* eval, String receiver, String name, Spot* spot);
 int Define_scoped(Eval* eval, String scope, String name, Spot* spot);
 int Define_word(Eval* eval, Doc* doc, String name, Spot* spot);
 Buf Hover_run(Doc* doc, int line, int column);

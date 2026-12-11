@@ -1,0 +1,11 @@
+#define _POSIX_C_SOURCE 200809L
+#include <signal.h>
+
+func main() -> int
+{
+    struct sigaction sa;
+
+    sa.sa_hanlder = 0;
+
+    return 0;
+}

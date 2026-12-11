@@ -57,7 +57,7 @@ static func Parser::directive(Parser* self, Decl decl) -> Decl
     return decl;
 }
 
-// The "name" after #link and #pkg, quotes and all; an error when there is none.
+// with its quotes
 static func Parser::quoted(Parser* self) -> String
 {
     if (self.token.kind != TokenKind::StringLit)

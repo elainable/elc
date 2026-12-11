@@ -27,9 +27,7 @@ inline {
 
 #define ELC_VERSION "0.1.0"
 
-// elcc [-g] [-I dir] [-D name[=value]] file.elc out.c    one C file
-// elcc ... file.elc out/                                   a .c and .h per #header
-// elcc run [flags] file.elc [args]                         see elcc_main_run.elc
+// elcc [-g] [-I dir] [-D x] file.elc out.c, or out/; elcc run file.elc
 func main(int argc, c_string* argv) -> int
 {
     if (argc == 2 && String::is(String::from_cstr(argv[1]), "--version"))

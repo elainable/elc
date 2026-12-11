@@ -10,9 +10,11 @@
 #include "./elcc_c_split.elc"
 #include "./elcc_c_type.elc"
 #include "./elcc_c_decl.elc"
+#include "./elcc_c_field.elc"
 #include "./elcc_c_func.elc"
 #include "./elcc_c_typedef.elc"
 #include "./elcc_c_macro.elc"
+#include "./elcc_c_macro_field.elc"
 
 // a token of a C header after the preprocessor, and where it came from
 struct CToken
@@ -50,6 +52,7 @@ func CReader::header(String name) -> CReader
     reader.tokens = pre.out;
     CReader::read(&reader);
     CReader::macros(&reader, &pre);
+    CReader::macro_fields(&reader, &pre);
     // one not found yet may be found once compile_flags.txt has its folder
     if (reader.found)
     {

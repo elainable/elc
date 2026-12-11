@@ -1,15 +1,10 @@
 #module "./elcc_unit.elc"
 
-// Macros from outside the files: elcc -D, compile_flags.txt and #pkg.
-//
-// A C compiler defines a -D macro before it reads any header, so a header can check it
-// with #ifdef. elc reads C headers too, so it does the same: the macros are kept here as
-// "#define" lines, and Pre::new reads them right after the built-in ones.
-
-// "#define NAME value\n" for each macro, in the order they were given
+// -D macros (elcc, compile_flags.txt, #pkg), kept as #define lines. Pre::new reads them
+// before any header, as cc does, so #ifdef in headers sees them.
 static Buf command_defines;
 
-// -D NAME=value adds "#define NAME value"; -D NAME alone is "#define NAME 1", as in cc
+// NAME alone is 1, as in cc
 func Pre::add_define(c_string def)
 {
     int i = 0;
@@ -36,14 +31,12 @@ func Pre::add_define(c_string def)
     Buf::add_char(&command_defines, '\n');
 }
 
-// Forgets every macro added so far. The language server calls it when it reads another
-// compile_flags.txt, so the macros of one project don't leak into the next.
+// for the language server, so one project's macros don't leak into the next
 func Pre::clear_defines()
 {
     Buf::clear(&command_defines);
 }
 
-// Reads the added macros into pre, as if they were a header named "<command line>".
 static func Pre::command_line(Pre* self)
 {
     if (command_defines.len == 0)

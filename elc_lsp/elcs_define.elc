@@ -86,7 +86,7 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
     {
         before.len = before.len - 1;
 
-        return Define::member(&eval, Text::chain(before), name, spot);
+        return Define::member(&eval, Text::receiver(before), name, spot);
     }
 
     if (String::ends(before, "::"))

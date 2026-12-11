@@ -7,12 +7,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-// The parts of elcc run that talk to the OS: the temporary folder, finding the C compiler,
-// and running a program. They are in C (inline) because they use POSIX calls and macros
-// (mkdtemp, sigaction, WEXITSTATUS) that elc can't read yet.
+// In C: fork, the wait status macros and errno are plainer there.
 
-// Makes a new, empty folder: $TMPDIR/elcc-run-XXXXXX, or /tmp/... when $TMPDIR is unset.
-// Returns its path, or 0 when it can't be made.
+// $TMPDIR/elcc-run-XXXXXX, or 0
 static func Run::temp_dir() -> c_string
 inline {
     const char *base = getenv("TMPDIR");
@@ -35,8 +32,6 @@ inline {
     return dir;
 }
 
-// Removes what Run::main made in the temporary folder, then the folder.
-// A file that was never made is fine: unlink just fails.
 static func Run::clean(c_string dir, c_string source, c_string program)
 inline {
     unlink(program);
@@ -44,8 +39,7 @@ inline {
     rmdir(dir);
 }
 
-// The C compiler to use: $CC when it is set, else tcc when it is in $PATH (it compiles
-// fastest), else cc.
+// $CC, else tcc (fastest to compile), else cc
 static func Run::compiler() -> c_string
 inline {
     const char *cc = getenv("CC");
@@ -69,7 +63,7 @@ inline {
     {
         char tcc[4096];
 
-        // an empty entry in $PATH means the current folder
+        // an empty $PATH entry is the current folder
         snprintf(tcc, sizeof(tcc), "%s/tcc", *dir ? dir : ".");
         found = access(tcc, X_OK) == 0;
     }
@@ -79,15 +73,8 @@ inline {
     return found ? "tcc" : "cc";
 }
 
-// Runs a program and waits for it to end. argv ends with 0, and path is looked up in
-// $PATH like a shell does.
-//
-// Returns its exit code, 128 + the signal number when a signal ended it (as shells do),
-// or 127 when it could not start.
-//
-// While it runs, elcc ignores Ctrl-C (SIGINT) and SIGQUIT. The terminal sends Ctrl-C to
-// both elcc and the program; the program gets to handle it, and elcc stays alive to
-// remove the temporary folder after.
+// Exit code, 128 + signal (as shells do), or 127 when it can't start.
+// elcc ignores Ctrl-C meanwhile, so it lives to remove the temporary folder.
 static func Run::spawn(c_string path, c_string* argv) -> int
 inline {
     struct sigaction ignore, old_int, old_quit;
@@ -101,7 +88,6 @@ inline {
 
     if (pid == 0)
     {
-        // the child: Ctrl-C works again as before, then it becomes the program
         sigaction(SIGINT, &old_int, 0);
         sigaction(SIGQUIT, &old_quit, 0);
         execvp(path, argv);
@@ -114,7 +100,6 @@ inline {
 
     if (pid > 0)
     {
-        // waitpid stops early with EINTR when a signal comes in; then wait again
         do
         {
             waited = waitpid(pid, &status, 0) == pid;

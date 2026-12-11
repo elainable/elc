@@ -13,6 +13,9 @@ func Look::eval(Doc* doc, int line) -> Eval
     eval.current = Look::func_at(&eval, doc.path, line + 1);
     eval.args.len = 0;
 
+    // run() leaves no locals; put back the ones at line, so Eval::expr can type with them
+    eval.vars = Dynarr::clone(&eval.seen);
+
     return eval;
 }
 
@@ -48,39 +51,35 @@ func Look::var(Eval* eval, String name) -> int
     return i;
 }
 
-// the type of a.b.c
-func Look::chain(Eval* eval, String chain) -> Maybe<Type>
+// The struct of the expression text ("list[0].in", "make()"), or 0. The compiler types
+// it, so whatever an expression can be works here too.
+func Look::struct_of(Eval* eval, String text) -> Decl*
 {
-    int index = Look::var(eval, Text::part(chain, 0));
-    int i = 1;
-
-    if (index < 0)
+    if (text.len == 0)
     {
-        return Maybe::nothing::<Type>();
+        return 0;
     }
 
-    Maybe<Type> type = eval.seen.data[index].type;
+    Parser  parser = Parser::new(String::to_c(text));
+    Expr    expr = Parser::expr(&parser);
 
-    while (type.kind == MaybeKind::Just && Text::part(chain, i).len > 0)
+    if (parser.diags.len > 0 || parser.token.kind != TokenKind::End)
     {
-        type = Eval::field_type(eval, type.value, Text::part(chain, i), 0);
-        i = i + 1;
+        return 0;
     }
 
-    return type;
-}
+    // its errors are not the file's
+    int         errors = eval.diags.len;
+    Maybe<Type> type = Eval::expr(eval, &expr);
 
-// the struct of a.b.c, or 0
-func Look::struct_of(Eval* eval, String chain) -> Decl*
-{
-    Maybe<Type> type = Look::chain(eval, chain);
+    eval.diags.len = errors;
 
     if (type.kind == MaybeKind::Nothing)
     {
         return 0;
     }
 
-    int index = Eval::find(eval, DeclKind::Struct, type.value.name);
+    int index = Eval::find(eval, DeclKind::Struct, Eval::unalias(eval, type.value).name);
 
     if (index < 0)
     {

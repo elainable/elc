@@ -3,28 +3,14 @@
 #include elcl::{String, Path, Dynarr}
 #include "./elcc_main_run_proc.elc"
 
-// elcc run: compile a .elc file and run it right away, like `go run`.
-//
-//   elcc run [flags] file.elc [args]
-//
-// Steps:
-//   1. Run::flags     split the flags before file.elc from the program's own args
-//   2. load           read and check file.elc (errors are printed here)
-//   3. Run::build     write C into a new temporary folder and compile it
-//   4. Run::spawn     run the program with args, and return its exit code
-//
-// The temporary folder is removed at the end, also when a step fails.
+// elcc run [flags] file.elc [args]
 
-// What the flags before file.elc are for. -I and -D are read by elcc (for the C headers it
-// reads) and also given to the C compiler. Every other flag (-O2, -lm, -pthread, the output
-// of pkg-config) is given to the C compiler only.
 struct RunFlags
 {
-    Dynarr<c_string>    cc;
-    int                 file;    // index of file.elc in argv, or -1 when there is none
+    Dynarr<c_string>    cc;      // all flags before file.elc go to the C compiler too
+    int                 file;    // -1 when missing
 }
 
-// argc and argv start after "run"
 func Run::main(int argc, c_string* argv) -> int
 {
     RunFlags flags = Run::flags(argc, argv);
@@ -44,10 +30,8 @@ func Run::main(int argc, c_string* argv) -> int
         return 1;
     }
 
-    // The errors above name the file as the user wrote it. For the C, load it once more
-    // by its full path: the #line comments then hold full paths, and the C compiler's
-    // errors point at the right file. (tcc reads a relative #line path from the folder
-    // of the .c file, which here is the temporary folder.)
+    // Again by full path for #line: tcc reads a relative #line from the .c's folder,
+    // which is the temporary one. The first load keeps errors short.
     if (file[0] != '/' && !load(Path::real(file), &unit))
     {
         return 1;
@@ -74,7 +58,6 @@ func Run::main(int argc, c_string* argv) -> int
         return status;
     }
 
-    // The program gets file.elc as its own name (argv[0]), then the args after it.
     Dynarr<c_string> args = Dynarr<c_string> {};
 
     for (int i = flags.file; i < argc; i++)
@@ -87,8 +70,6 @@ func Run::main(int argc, c_string* argv) -> int
     return Run::spawn(program, args.data);
 }
 
-// Reads the flags up to the first arg that is not a flag: that one is file.elc.
-// file is -1 when file.elc is missing, or when -I or -D has no value after it.
 static func Run::flags(int argc, c_string* argv) -> RunFlags
 {
     RunFlags    flags = RunFlags {
@@ -98,14 +79,13 @@ static func Run::flags(int argc, c_string* argv) -> RunFlags
 
     while (i < argc && argv[i][0] == '-')
     {
-        // -g is always on for run, so it is skipped
+        // always on for run
         if (String::is(String::from_cstr(argv[i]), "-g"))
         {
             i++;
             continue;
         }
 
-        // 1 or 2 args for -I and -D, 0 for a flag that is only for the C compiler
         int used = take_flag(argc, argv, i);
 
         if (used < 0)
@@ -134,8 +114,7 @@ static func Run::flags(int argc, c_string* argv) -> RunFlags
     return flags;
 }
 
-// Writes the C of unit to source and compiles it into program.
-// Returns 0, or the C compiler's exit code when it fails (it prints its own errors).
+// 0, or the C compiler's exit code
 static func Run::build(Unit* unit, c_string source, c_string program, Dynarr<c_string> flags) -> int
 {
     Transpiler transpiler = Transpiler::new(unit);
@@ -149,9 +128,8 @@ static func Run::build(Unit* unit, c_string source, c_string program, Dynarr<c_s
         return 1;
     }
 
-    // cc main.c -o main [flags] [flags of #link and #pkg] -lm
-    // The flags come after the source: a C linker only takes from a -l library what the
-    // files before it need. -lm is always there, since math.h is easy to forget.
+    // flags after the source: the linker only takes from -l what the files before need.
+    // -lm always, since it's easy to forget
     Dynarr<c_string> cc = Dynarr<c_string> {};
     Dynarr<c_string> links = Unit::link_flags();
 

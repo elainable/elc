@@ -338,7 +338,7 @@ static char* Run_compiler(void)
     {
         char tcc[4096];
 
-        // an empty entry in $PATH means the current folder
+        // an empty $PATH entry is the current folder
         snprintf(tcc, sizeof(tcc), "%s/tcc", *dir ? dir : ".");
         found = access(tcc, X_OK) == 0;
     }
@@ -361,7 +361,6 @@ static int Run_spawn(char* path, char** argv)
 
     if (pid == 0)
     {
-        // the child: Ctrl-C works again as before, then it becomes the program
         sigaction(SIGINT, &old_int, 0);
         sigaction(SIGQUIT, &old_quit, 0);
         execvp(path, argv);
@@ -374,7 +373,6 @@ static int Run_spawn(char* path, char** argv)
 
     if (pid > 0)
     {
-        // waitpid stops early with EINTR when a signal comes in; then wait again
         do
         {
             waited = waitpid(pid, &status, 0) == pid;

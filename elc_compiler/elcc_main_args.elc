@@ -2,15 +2,8 @@
 #include <stdio.h>
 #include elcl::{String, File}
 
-// What elcc and elcc run both do with their args.
-
-// Takes -I and -D from argv[i], the same way a C compiler does:
-//
-//   -I dir   -Idir              a folder to look for C headers in, before the usual ones
-//   -D name  -Dname=value       a macro the C headers see (name alone is 1)
-//
-// Returns how many args it used (1, or 2 when the value is the next arg), 0 when argv[i]
-// is some other flag, and -1 when the value is missing at the end of argv.
+// -I dir, -Idir, -D x, -Dx as in cc. Args used: 1 or 2, 0 for another flag,
+// -1 when the value is missing
 static func take_flag(int argc, c_string* argv, int i) -> int
 {
     String  arg = String::from_cstr(argv[i]);
@@ -22,7 +15,6 @@ static func take_flag(int argc, c_string* argv, int i) -> int
         return 0;
     }
 
-    // -Idir: the value is right after the flag; -I dir: it is the next arg
     c_string    value = argv[i] + 2;
     int         used = 1;
 
@@ -49,8 +41,7 @@ static func take_flag(int argc, c_string* argv, int i) -> int
     return used;
 }
 
-// Reads the file at path and checks it, with everything it includes, into unit.
-// Prints every error found. Returns 1 when there were none, else 0.
+// prints the errors; 0 when there are any
 static func load(c_string path, Unit* unit) -> int
 {
     c_string text = File::read(path);

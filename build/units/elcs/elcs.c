@@ -4,12 +4,13 @@ static char* Json_find(char* json, char* key, int* len);
 static void Publish_position(Buf* out, int line, int column);
 static void Publish_range(Buf* out, Diag diag, char* text);
 static void Publish_diag(Buf* out, Diag diag, char* text);
+static int Text_open_of(String self, int close);
 static Decl* Look_func_at(Eval* eval, char* file, int line);
 static void Complete_open(Buf* out, String label, int kind);
 static void Complete_item(Buf* out, String label, int kind);
 static int Complete_directive(Doc* doc, String before, Buf* out);
 static void Complete_items(Doc* doc, int line, String before, Buf* out);
-static void Complete_members(Eval* eval, String chain, Buf* out);
+static void Complete_members(Eval* eval, String receiver, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
 static void Complete_scoped(Eval* eval, String name, Buf* out);
 static void Complete_bound(Eval* eval, String name, Buf* out);
@@ -61,7 +62,7 @@ static Maybe_String Maybe_nothing_String(void);
 static Maybe_String Maybe_just_String(String value);
 static Maybe_Unit Maybe_nothing_Unit(void);
 static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value);
-static Maybe_Type Maybe_nothing_Type(void);
+static Dynarr_Var Dynarr_clone_Var(Dynarr_Var* self);
 static int Slice_has_String(Slice_String self, String value);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static void Dynarr_push_String(Dynarr_String* self, String value);
@@ -70,10 +71,15 @@ static void Dynarr_push_Place(Dynarr_Place* self, Place value);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static Maybe_Unit Maybe_just_Unit(Unit value);
 static int is_number(String name);
+static void Dynarr_extend_Var(Dynarr_Var* self, Slice_Var values);
+static Slice_Var Dynarr_slice_Var(Dynarr_Var* self);
 static int Slice_find_String(Slice_String self, String value);
 static Slice_String Slice_of_String(String* data, int len);
 static int Unit_is_dir(char* path);
 static char* Unit_installed(void);
+static void Dynarr_reserve_Var(Dynarr_Var* self, int cap);
+static void Dynarr_push_Var(Dynarr_Var* self, Var value);
+static Slice_Var Slice_of_Var(Var* data, int len);
 
 int main(void)
 {
@@ -423,6 +429,63 @@ String Text_part(String self, int index)
     return (String){ .data = self.data, .len = 0, };
 }
 
+String Text_receiver(String self)
+{
+    int start = self.len;
+    while (start > 0)
+    {
+        char c = self.data[start - 1];
+        if (Text_is_word(c) || c == '.')
+        {
+            start = start - 1;
+        }
+        else if (c == ':' && start >= 2 && self.data[start - 2] == ':')
+        {
+            start = start - 2;
+        }
+        else if (c == ']' || c == ')')
+        {
+            start = Text_open_of(self, start - 1);
+            if (start < 0)
+            {
+                return (String){ .data = self.data, .len = 0, };
+            }
+        }
+        else
+        {
+            break;
+        }
+    }
+    return (String){ .data = self.data + start, .len = self.len - start, };
+}
+
+static int Text_open_of(String self, int close)
+{
+    char closer = self.data[close];
+    char opener = '(';
+    int depth = 0;
+    if (closer == ']')
+    {
+        opener = '[';
+    }
+    for (int i = close; i >= 0; i--)
+    {
+        if (self.data[i] == closer)
+        {
+            depth = depth + 1;
+        }
+        else if (self.data[i] == opener)
+        {
+            depth = depth - 1;
+            if (depth == 0)
+            {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
 Doc* Server_doc(Server* self, String uri)
 {
     int i = 0;
@@ -459,6 +522,7 @@ Eval Look_eval(Doc* doc, int line)
     Eval_run(&eval);
     eval.current = Look_func_at(&eval, doc->path, line + 1);
     eval.args.len = 0;
+    eval.vars = Dynarr_clone_Var(&eval.seen);
     return eval;
 }
 
@@ -486,31 +550,26 @@ int Look_var(Eval* eval, String name)
     return i;
 }
 
-Maybe_Type Look_chain(Eval* eval, String chain)
+Decl* Look_struct_of(Eval* eval, String text)
 {
-    int index = Look_var(eval, Text_part(chain, 0));
-    int i = 1;
-    if (index < 0)
+    if (text.len == 0)
     {
-        return Maybe_nothing_Type();
+        return 0;
     }
-    Maybe_Type type = eval->seen.data[index].type;
-    while (type.kind == MaybeKind_Just && Text_part(chain, i).len > 0)
+    Parser parser = Parser_new(String_to_c(text));
+    Expr expr = Parser_expr(&parser);
+    if (parser.diags.len > 0 || parser.token.kind != TokenKind_End)
     {
-        type = Eval_field_type(eval, type.value, Text_part(chain, i), 0);
-        i = i + 1;
+        return 0;
     }
-    return type;
-}
-
-Decl* Look_struct_of(Eval* eval, String chain)
-{
-    Maybe_Type type = Look_chain(eval, chain);
+    int errors = eval->diags.len;
+    Maybe_Type type = Eval_expr(eval, &expr);
+    eval->diags.len = errors;
     if (type.kind == MaybeKind_Nothing)
     {
         return 0;
     }
-    int index = Eval_find(eval, DeclKind_Struct, type.value.name);
+    int index = Eval_find(eval, DeclKind_Struct, Eval_unalias(eval, type.value).name);
     if (index < 0)
     {
         return 0;
@@ -601,7 +660,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     if (String_ends(before, "."))
     {
         before.len = before.len - 1;
-        Complete_members(&eval, Text_chain(before), out);
+        Complete_members(&eval, Text_receiver(before), out);
     }
     else if (String_ends(before, "::"))
     {
@@ -624,9 +683,9 @@ Buf Complete_run(Doc* doc, int line, int column)
     return out;
 }
 
-static void Complete_members(Eval* eval, String chain, Buf* out)
+static void Complete_members(Eval* eval, String receiver, Buf* out)
 {
-    Decl* decl = Look_struct_of(eval, chain);
+    Decl* decl = Look_struct_of(eval, receiver);
     int i = 0;
     while (decl != 0 && i < decl->fields.len)
     {
@@ -636,7 +695,7 @@ static void Complete_members(Eval* eval, String chain, Buf* out)
         {
             Complete_fields(&eval->decls.data[inner], out);
         }
-        else
+        else if (!String_starts(field.name, String_from_cstr("__")))
         {
             Complete_item(out, field.name, 5);
         }
@@ -913,7 +972,7 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     if (String_ends(before, "."))
     {
         before.len = before.len - 1;
-        return Define_member(&eval, Text_chain(before), name, spot);
+        return Define_member(&eval, Text_receiver(before), name, spot);
     }
     if (String_ends(before, "::"))
     {
@@ -993,9 +1052,9 @@ Buf Define_run(Doc* doc, int line, int column)
     return out;
 }
 
-int Define_member(Eval* eval, String chain, String name, Spot* spot)
+int Define_member(Eval* eval, String receiver, String name, Spot* spot)
 {
-    Decl* decl = Look_struct_of(eval, chain);
+    Decl* decl = Look_struct_of(eval, receiver);
     int i = 0;
     if (decl != 0 && Eval_anon_of(eval, decl, name) >= 0)
     {
@@ -2096,9 +2155,11 @@ static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value)
     self->data[self->len++] = value;
 }
 
-static Maybe_Type Maybe_nothing_Type(void)
+static Dynarr_Var Dynarr_clone_Var(Dynarr_Var* self)
 {
-    return (Maybe_Type){ .kind = MaybeKind_Nothing, };
+    Dynarr_Var copy = (Dynarr_Var){ .alloc = self->alloc, };
+    Dynarr_extend_Var(&copy, Dynarr_slice_Var(self));
+    return copy;
 }
 
 static int Slice_has_String(Slice_String self, String value)
@@ -2190,6 +2251,20 @@ static int is_number(String name)
     return 1;
 }
 
+static void Dynarr_extend_Var(Dynarr_Var* self, Slice_Var values)
+{
+    Dynarr_reserve_Var(self, self->len + values.len);
+    for (int i = 0; i < values.len; i++)
+    {
+        Dynarr_push_Var(self, values.data[i]);
+    }
+}
+
+static Slice_Var Dynarr_slice_Var(Dynarr_Var* self)
+{
+    return Slice_of_Var(self->data, self->len);
+}
+
 static int Slice_find_String(Slice_String self, String value)
 {
     for (int i = 0; i < self.len; i++)
@@ -2221,5 +2296,32 @@ static char* Unit_installed(void)
 #else
     return 0;
 #endif
+}
+
+static void Dynarr_reserve_Var(Dynarr_Var* self, int cap)
+{
+    if (cap > self->cap)
+    {
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Var) * self->cap, sizeof(Var) * cap);
+        self->cap = cap;
+    }
+}
+
+static void Dynarr_push_Var(Dynarr_Var* self, Var value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Var) * self->cap, sizeof(Var) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static Slice_Var Slice_of_Var(Var* data, int len)
+{
+    return (Slice_Var){ .data = data, .len = len, };
 }
 

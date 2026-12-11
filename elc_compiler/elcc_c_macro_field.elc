@@ -1,0 +1,105 @@
+#module "./elcc_unit.elc"
+
+// #define sa_handler __sigaction_handler.sa_handler: glibc names a field inside a union
+// this way. Such a macro becomes a field of each struct where the path a.b works, so
+// sa.sa_handler checks in elc; the C it turns into is the same text, and C expands it.
+func CReader::macro_fields(CReader* self, Pre* pre)
+{
+    for (int i = 0; i < pre.macros.len; i++)
+    {
+        Macro macro = pre.macros.data[i];
+
+        if (macro.gone || macro.has_params || !CReader::is_path(macro.body))
+        {
+            continue;
+        }
+
+        for (int d = 0; d < self.decls.len; d++)
+        {
+            if (self.decls.data[d].kind != DeclKind::Struct
+                || CReader::field_type(&self.decls.data[d], macro.name).kind == MaybeKind::Just)
+            {
+                continue;
+            }
+
+            Maybe<Type> type = CReader::path_type(self, d, macro.body);
+
+            if (type.kind == MaybeKind::Nothing)
+            {
+                continue;
+            }
+
+            Field field = Field {
+                .type = type.value,
+                .name = macro.name,
+                .line = macro.line,
+            };
+
+            Dynarr::push(&self.decls.data[d].fields, field);
+        }
+    }
+}
+
+// a.b or a.b.c: names with . between, and nothing else
+static func CReader::is_path(Dynarr<PTok> body) -> int
+{
+    if (body.len < 3 || body.len % 2 == 0)
+    {
+        return 0;
+    }
+
+    for (int i = 0; i < body.len; i++)
+    {
+        int want_name = i % 2 == 0;
+
+        if (want_name && body.data[i].kind != PKind::Ident)
+        {
+            return 0;
+        }
+
+        if (!want_name && !String::is(body.data[i].text, "."))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+// the type of path a.b.c from the struct decls[index], or nothing when a part is missing
+static func CReader::path_type(CReader* self, int index, Dynarr<PTok> path) -> Maybe<Type>
+{
+    Maybe<Type> type = Maybe::nothing::<Type>();
+
+    for (int i = 0; i < path.len; i += 2)
+    {
+        if (index < 0)
+        {
+            return Maybe::nothing::<Type>();
+        }
+
+        type = CReader::field_type(&self.decls.data[index], path.data[i].text);
+
+        if (type.kind == MaybeKind::Nothing)
+        {
+            return type;
+        }
+
+        index = CReader::find(self, DeclKind::Struct, type.value.name);
+    }
+
+    return type;
+}
+
+static func CReader::field_type(Decl* decl, String name) -> Maybe<Type>
+{
+    for (int i = 0; i < decl.fields.len; i++)
+    {
+        if (String::eq(decl.fields.data[i].name, name))
+        {
+            return Maybe::just(decl.fields.data[i].type);
+        }
+    }
+
+    return Maybe::nothing::<Type>();
+}

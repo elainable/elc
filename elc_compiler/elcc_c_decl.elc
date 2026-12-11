@@ -91,67 +91,6 @@ func CReader::global(CReader* self, int name, Type type)
     CReader::add(self, decl);
 }
 
-// the fields of a struct body into decls[index]
-func CReader::fields(CReader* self, int start, int end, int index)
-{
-    int i = start;
-
-    while (i < end)
-    {
-        int stop = CReader::find_at(self, i, end, ";");
-
-        if (stop < 0)
-        {
-            return;
-        }
-
-        CReader::field(self, i, stop, index);
-        i = stop + 1;
-    }
-}
-
-// `int x;` and `int (*f)(int);`; bodies, bitfields and `int a, b;` are skipped
-static func CReader::field(CReader* self, int start, int end, int index)
-{
-    int         name = -1;
-    Maybe<Type> func = CReader::func_ptr(self, start, end, &name);
-
-    if (func.kind == MaybeKind::Just && name >= 0)
-    {
-        Field field = Field {
-            .type = func.value,
-            .name = CReader::text(self, name),
-            .line = self.tokens.data[name].line,
-        };
-
-        Dynarr::push(&self.decls.data[index].fields, field);
-
-        return;
-    }
-
-    name = CReader::name_at(self, start, end);
-
-    if (name <= start || CReader::find_at(self, start, end, "{") >= 0
-        || CReader::find_at(self, start, end, ":") >= 0 || CReader::find_at(self, start, end, "(") >= 0
-        || CReader::find_at(self, start, end, ",") >= 0)
-    {
-        return;
-    }
-
-    Field field = Field {
-        .type = CReader::type(self, start, name),
-        .name = CReader::text(self, name),
-        .line = self.tokens.data[name].line,
-    };
-
-    if (CReader::find_at(self, name, end, "[") >= 0)
-    {
-        field.type.is_ptr++;
-    }
-
-    Dynarr::push(&self.decls.data[index].fields, field);
-}
-
 // a global variable: extern FILE *stdin;
 static func CReader::var(CReader* self, int start, int end)
 {

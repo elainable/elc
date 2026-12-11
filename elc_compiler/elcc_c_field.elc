@@ -1,0 +1,148 @@
+#module "./elcc_unit.elc"
+
+// The fields of a struct body in [start, end) into decls[index]. A ; inside a nested
+// { } is not the end of a field: union { int a; int b; } u; is one field.
+func CReader::fields(CReader* self, int start, int end, int index)
+{
+    int i = start;
+
+    while (i < end)
+    {
+        int stop = CReader::field_end(self, i, end);
+
+        if (stop < 0)
+        {
+            return;
+        }
+
+        if (CReader::find_at(self, i, stop, "{") >= 0)
+        {
+            CReader::nested(self, i, stop, index);
+        }
+        else
+        {
+            CReader::field(self, i, stop, index);
+        }
+
+        i = stop + 1;
+    }
+}
+
+// the ; that ends the field at start, or -1
+static func CReader::field_end(CReader* self, int start, int end) -> int
+{
+    for (int i = start; i < end; i++)
+    {
+        if (CReader::is(self, i, "{"))
+        {
+            i = CReader::closing(self, i);
+        }
+        else if (CReader::is(self, i, ";"))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+// union { ... } name; or struct { ... }; with no name (its fields read as the owner's).
+// The body becomes its own struct, named as elc names them: owner_name
+static func CReader::nested(CReader* self, int start, int end, int index)
+{
+    int open = CReader::find_at(self, start, end, "{");
+    int close = CReader::closing(self, open);
+
+    // only `union {` or `struct {`, or with a tag; not a func pointer or such
+    if (!C::is_tag_word(CReader::text(self, start)) || close < 0 || close >= end)
+    {
+        return;
+    }
+
+    Field field = Field {
+        .line = self.tokens.data[open].line,
+    };
+
+    if (close + 1 == end)
+    {
+        Buf anon = Buf {};
+
+        Buf::add(&anon, "anon_");
+        Buf::add_int(&anon, self.decls.data[index].fields.len);
+        field.name = Buf::text(anon);
+        field.is_anon = 1;
+    }
+    else if (close + 2 == end && CReader::is_ident(self, close + 1))
+    {
+        field.name = CReader::text(self, close + 1);
+    }
+    else
+    {
+        return;    // arrays and bitfields of a body: rare, skipped
+    }
+
+    Buf name = Buf {};
+
+    Buf::add_str(&name, self.decls.data[index].name);
+    Buf::add(&name, "_");
+    Buf::add_str(&name, field.name);
+
+    Decl inner = Decl {
+        .kind = DeclKind::Struct,
+        .name = Buf::text(name),
+        .is_union = CReader::is(self, start, "union"),
+        .file = self.tokens.data[open].file,
+        .line = field.line,
+    };
+
+    CReader::add(self, inner);
+
+    int inner_index = self.decls.len - 1;
+
+    CReader::fields(self, open + 1, close, inner_index);
+    field.type = Type {
+        .name = inner.name,
+    };
+    Dynarr::push(&self.decls.data[index].fields, field);
+}
+
+// `int x;` and `int (*f)(int);`; bitfields and `int a, b;` are skipped
+static func CReader::field(CReader* self, int start, int end, int index)
+{
+    int         name = -1;
+    Maybe<Type> func = CReader::func_ptr(self, start, end, &name);
+
+    if (func.kind == MaybeKind::Just && name >= 0)
+    {
+        Field field = Field {
+            .type = func.value,
+            .name = CReader::text(self, name),
+            .line = self.tokens.data[name].line,
+        };
+
+        Dynarr::push(&self.decls.data[index].fields, field);
+
+        return;
+    }
+
+    name = CReader::name_at(self, start, end);
+
+    if (name <= start || CReader::find_at(self, start, end, ":") >= 0 || CReader::find_at(self, start, end, "(") >= 0
+        || CReader::find_at(self, start, end, ",") >= 0)
+    {
+        return;
+    }
+
+    Field field = Field {
+        .type = CReader::type(self, start, name),
+        .name = CReader::text(self, name),
+        .line = self.tokens.data[name].line,
+    };
+
+    if (CReader::find_at(self, name, end, "[") >= 0)
+    {
+        field.type.is_ptr++;
+    }
+
+    Dynarr::push(&self.decls.data[index].fields, field);
+}

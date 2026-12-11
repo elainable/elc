@@ -100,7 +100,7 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
     if (String::ends(before, "."))
     {
         before.len = before.len - 1;
-        Complete::members(&eval, Text::chain(before), out);
+        Complete::members(&eval, Text::receiver(before), out);
     }
     else if (String::ends(before, "::"))
     {

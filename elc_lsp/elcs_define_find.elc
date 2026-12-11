@@ -1,9 +1,9 @@
 #module "./elcs.elc"
 
 // a.b: the field b in the struct of a
-func Define::member(Eval* eval, String chain, String name, Spot* spot) -> int
+func Define::member(Eval* eval, String receiver, String name, Spot* spot) -> int
 {
-    Decl*   decl = Look::struct_of(eval, chain);
+    Decl*   decl = Look::struct_of(eval, receiver);
     int     i = 0;
 
     // a field of a nameless union in it

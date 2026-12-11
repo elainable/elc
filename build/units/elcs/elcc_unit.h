@@ -563,5 +563,6 @@ Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name);
 void CReader_alias(CReader* self, int name, Type type);
 void CReader_typedef(CReader* self, int start, int end);
 void CReader_macros(CReader* self, Pre* pre);
+void CReader_macro_fields(CReader* self, Pre* pre);
 
 #endif

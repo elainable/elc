@@ -1,9 +1,9 @@
 #module "./elcs.elc"
 
-// self.eval. -> the fields of Eval
-static func Complete::members(Eval* eval, String chain, Buf* out)
+// list[0]. -> the fields of the element type
+static func Complete::members(Eval* eval, String receiver, Buf* out)
 {
-    Decl*   decl = Look::struct_of(eval, chain);
+    Decl*   decl = Look::struct_of(eval, receiver);
     int     i = 0;
 
     while (decl != 0 && i < decl.fields.len)
@@ -16,8 +16,9 @@ static func Complete::members(Eval* eval, String chain, Buf* out)
         {
             Complete::fields(&eval.decls.data[inner], out);
         }
-        else
+        else if (!String::starts(field.name, String::from_cstr("__")))
         {
+            // __ names are C library insides, like glibc's __sigaction_handler
             Complete::item(out, field.name, 5);
         }
 
