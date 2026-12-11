@@ -1,0 +1,126 @@
+#header "elcl_utf8.h"
+#include elcl::{String, Buf}
+
+// the first code point of *rest, and *rest moves past it, like String::next.
+// A bad sequence is -1 and moves one byte, so a loop always ends
+func Utf8::next(String* rest) -> int
+{
+    if (rest.len == 0)
+    {
+        return -1;
+    }
+
+    int c = (int)(unsigned char)rest.data[0];
+    int n = 0;
+    int min = 0;
+
+    if (c < 0x80)
+    {
+        rest.data++;
+        rest.len--;
+
+        return c;
+    }
+
+    if ((c & 0xE0) == 0xC0)
+    {
+        c &= 0x1F;
+        n = 1;
+        min = 0x80;
+    }
+    else if ((c & 0xF0) == 0xE0)
+    {
+        c &= 0x0F;
+        n = 2;
+        min = 0x800;
+    }
+    else if ((c & 0xF8) == 0xF0)
+    {
+        c &= 0x07;
+        n = 3;
+        min = 0x10000;
+    }
+
+    if (n == 0 || rest.len <= n)
+    {
+        rest.data++;
+        rest.len--;
+
+        return -1;
+    }
+
+    for (int i = 1; i <= n; i++)
+    {
+        int b = (int)(unsigned char)rest.data[i];
+
+        if ((b & 0xC0) != 0x80)
+        {
+            rest.data++;
+            rest.len--;
+
+            return -1;
+        }
+
+        c = (c << 6) | (b & 0x3F);
+    }
+
+    // overlong forms and surrogates would let one character have two spellings
+    if (c < min || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+    {
+        rest.data++;
+        rest.len--;
+
+        return -1;
+    }
+
+    rest.data += n + 1;
+    rest.len -= n + 1;
+
+    return c;
+}
+
+// c as 1 to 4 bytes; a c that is not a code point is U+FFFD
+func Utf8::add(Buf* out, int c)
+{
+    if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+    {
+        c = 0xFFFD;
+    }
+
+    if (c < 0x80)
+    {
+        Buf::add_char(out, (char)c);
+    }
+    else if (c < 0x800)
+    {
+        Buf::add_char(out, (char)(0xC0 | c >> 6));
+        Buf::add_char(out, (char)(0x80 | c & 0x3F));
+    }
+    else if (c < 0x10000)
+    {
+        Buf::add_char(out, (char)(0xE0 | c >> 12));
+        Buf::add_char(out, (char)(0x80 | c >> 6 & 0x3F));
+        Buf::add_char(out, (char)(0x80 | c & 0x3F));
+    }
+    else
+    {
+        Buf::add_char(out, (char)(0xF0 | c >> 18));
+        Buf::add_char(out, (char)(0x80 | c >> 12 & 0x3F));
+        Buf::add_char(out, (char)(0x80 | c >> 6 & 0x3F));
+        Buf::add_char(out, (char)(0x80 | c & 0x3F));
+    }
+}
+
+// code points in s; a bad byte counts as one
+func Utf8::count(String s) -> int
+{
+    int n = 0;
+
+    while (s.len > 0)
+    {
+        Utf8::next(&s);
+        n++;
+    }
+
+    return n;
+}

@@ -99,6 +99,7 @@ func main() -> int
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
 | `String` | `find`, `sub`, `trim`, `next`, `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
 | `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
+| `Utf8` | `next` (a code point off a `String`, -1 if bad), `add` (to a `Buf`), `count` |
 | `Mem` | `alloc`, `box`, `free` (malloc) |
 | `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
 | `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |

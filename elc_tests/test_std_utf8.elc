@@ -1,0 +1,41 @@
+#include <stdio.h>
+#include elcl::{String, Buf, Utf8}
+
+func main() -> int
+{
+    String rest = String::from_cstr("a한😀");
+
+    while (rest.len > 0)
+    {
+        printf("%x ", Utf8::next(&rest));
+    }
+
+    printf("\n");
+
+    // truncated, overlong '/', surrogate, stray continuation
+    String bad = String::from_cstr("\xED\x95 \xC0\xAF \xED\xA0\x80 \x80");
+
+    while (bad.len > 0)
+    {
+        printf("%d ", Utf8::next(&bad));
+    }
+
+    printf("\n");
+    printf("count %d\n", Utf8::count(String::from_cstr("안녕 hi")));
+
+    Buf out = Buf {};
+
+    defer Buf::free(&out);
+
+    Utf8::add(&out, 0x41);
+    Utf8::add(&out, 0xE9);
+    Utf8::add(&out, 0xD55C);
+    Utf8::add(&out, 0x1F600);
+    Utf8::add(&out, 0xD800);
+
+    String text = Buf::text(out);
+
+    printf("%.*s %d\n", text.len, text.data, text.len);
+
+    return 0;
+}
