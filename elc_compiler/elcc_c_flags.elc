@@ -1,14 +1,20 @@
 #module "./elcc_unit.elc"
 
-// the -I folders and -D macros of the compile_flags.txt nearest to path, in its folder or one
-// above, as clangd reads it: one flag per line, -Idir or -I then dir (a relative dir is from
-// that folder), -DNAME=value or -D then NAME=value. They take the place of the ones before
+// For the language server: finds the compile_flags.txt nearest to path (in its folder, or the
+// one above, and so on) and uses its -I folders and -D macros in place of the ones before.
+//
+// The file is read the way clangd reads it, one flag per line:
+//
+//   -Idir    or  -I  then dir on the next line     (a relative dir is from that file's folder)
+//   -DX=1    or  -D  then X=1 on the next line
+//
+// Other flags are skipped.
 func Pre::flags(c_string path)
 {
     c_string dir = Path::real(Path::dir(path));
 
     include_dirs.len = 0;
-    Buf::clear(&command_defines);
+    Pre::clear_defines();
 
     for (;;)
     {
@@ -32,6 +38,7 @@ func Pre::flags(c_string path)
 
 static func Pre::add_flags(c_string dir, String text)
 {
+    // set when the line was "-I" or "-D" alone: the value is on the next line
     int next_is_dir = 0;
     int next_is_define = 0;
 

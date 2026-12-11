@@ -4,6 +4,7 @@
 #include "./elcc_c_flags.elc"
 #include "./elcc_c_pre.elc"
 #include "./elcc_c_define.elc"
+#include "./elcc_c_define_args.elc"
 #include "./elcc_c_expand.elc"
 #include "./elcc_c_if.elc"
 #include "./elcc_c_split.elc"

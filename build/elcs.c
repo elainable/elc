@@ -1151,6 +1151,7 @@ int Pre_macro(Pre* self, String name);
 void Pre_undef(Pre* self, String name);
 void Pre_define(Pre* self, Dynarr_PTok line, char* file);
 void Pre_add_define(char* def);
+void Pre_clear_defines(void);
 Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active);
 int Pre_eval(Pre* self, Dynarr_PTok line);
 long If_cond(Dynarr_PTok toks, int* at);
@@ -1312,10 +1313,11 @@ static void Unit_include(Unit* self, char* from, Decl* decl);
 static char* Unit_module(Unit* self, char* from, Decl* decl);
 static int Unit_has(Dynarr_charp list, char* name);
 static void Unit_link(Unit* self, char* from, Decl* decl);
-static void Unit_link_error(Unit* self, char* from, Decl* decl, char* msg);
-static int Unit_plain_name(String name);
+static void Unit_add_pkg_flags(String output);
 static void Unit_add_link_flag(char* flag);
+static void Unit_link_error(Unit* self, char* from, Decl* decl, char* msg);
 static char* Unit_pkg_config(String name);
+static int Unit_plain_name(String name);
 static char* Unit_run_pkg_config(String name);
 static void CLex_push(Dynarr_PTok* toks, PTok tok);
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text);
@@ -1337,8 +1339,8 @@ static int Pre_is_wrapper(String word);
 static TokenKind Pre_token_kind(PTok tok);
 static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file);
 static void Pre_add(Pre* self, Macro macro);
-static void Pre_command_line(Pre* self);
 static void Pre_builtins(Pre* self);
+static void Pre_command_line(Pre* self);
 static int Pre_has(Dynarr_String names, String name);
 static Dynarr_String Pre_with(Dynarr_String names, String name);
 static Dynarr_PTok Pre_at_line(Dynarr_PTok body, int line);
@@ -5362,16 +5364,20 @@ static void Unit_link(Unit* self, char* from, Decl* decl)
         Unit_add_link_flag(String_to_c(Buf_text(flag)));
         return;
     }
-    char* out = Unit_pkg_config(name);
-    if (out == 0)
+    char* output = Unit_pkg_config(name);
+    if (output == 0)
     {
         Unit_link_error(self, from, decl, "no such pkg-config package");
         return;
     }
-    String text = String_from_cstr(out);
-    while (text.len > 0)
+    Unit_add_pkg_flags(String_from_cstr(output));
+}
+
+static void Unit_add_pkg_flags(String output)
+{
+    while (output.len > 0)
     {
-        String word = String_trim(String_next(&text, ' '));
+        String word = String_trim(String_next(&output, ' '));
         if (word.len == 0)
         {
             continue;
@@ -5389,30 +5395,6 @@ static void Unit_link(Unit* self, char* from, Decl* decl)
     }
 }
 
-static void Unit_link_error(Unit* self, char* from, Decl* decl, char* msg)
-{
-    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = msg, .name = decl->name, };
-    Dynarr_push_Diag(&self->diags, diag);
-}
-
-static int Unit_plain_name(String name)
-{
-    if (name.len == 0)
-    {
-        return 0;
-    }
-    for (int i = 0; i < name.len; i++)
-    {
-        char c = name.data[i];
-        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '+';
-        if (!ok)
-        {
-            return 0;
-        }
-    }
-    return 1;
-}
-
 static void Unit_add_link_flag(char* flag)
 {
     for (int i = 0; i < link_flags.len; i++)
@@ -5425,6 +5407,12 @@ static void Unit_add_link_flag(char* flag)
     Dynarr_push_charp(&link_flags, flag);
 }
 
+static void Unit_link_error(Unit* self, char* from, Decl* decl, char* msg)
+{
+    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = msg, .name = decl->name, };
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
 static char* Unit_pkg_config(String name)
 {
     Maybe_charp cached = HashMap_get_String_charp(&pkg_outputs, name);
@@ -5432,9 +5420,28 @@ static char* Unit_pkg_config(String name)
     {
         return cached.value;
     }
-    char* out = Unit_run_pkg_config(name);
-    HashMap_set_String_charp(&pkg_outputs, String_from_cstr(String_to_c(name)), out);
-    return out;
+    char* output = Unit_run_pkg_config(name);
+    HashMap_set_String_charp(&pkg_outputs, String_from_cstr(String_to_c(name)), output);
+    return output;
+}
+
+static int Unit_plain_name(String name)
+{
+    if (name.len == 0)
+    {
+        return 0;
+    }
+    for (int i = 0; i < name.len; i++)
+    {
+        char c = name.data[i];
+        int letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+        int digit = c >= '0' && c <= '9';
+        if (!letter && !digit && c != '-' && c != '_' && c != '.' && c != '+')
+        {
+            return 0;
+        }
+    }
+    return 1;
 }
 
 static char* Unit_run_pkg_config(String name)
@@ -5450,26 +5457,27 @@ static char* Unit_run_pkg_config(String name)
         return 0;
     }
 
-    char    *out = malloc(8192);
-    size_t  n = fread(out, 1, 8191, p);
+    char    *output = malloc(8192);
+    size_t  n = fread(output, 1, 8191, p);
 
-    out[n] = 0;
+    output[n] = 0;
 
     if (pclose(p) != 0)
     {
-        free(out);
+        free(output);
         return 0;
     }
 
+    // one line, words split by spaces only, so Unit::add_pkg_flags can split it simply
     for (size_t i = 0; i < n; i++)
     {
-        if (out[i] == '\n' || out[i] == '\t')
+        if (output[i] == '\n' || output[i] == '\t')
         {
-            out[i] = ' ';
+            output[i] = ' ';
         }
     }
 
-    return out;
+    return output;
 }
 
 CReader CReader_header(String name)
@@ -5701,7 +5709,7 @@ void Pre_flags(char* path)
 {
     char* dir = Path_real(Path_dir(path));
     include_dirs.len = 0;
-    Buf_clear(&command_defines);
+    Pre_clear_defines();
     for (;;)
     {
         char* text = File_read(Path_join(dir, String_from_cstr("compile_flags.txt")));
@@ -6138,38 +6146,6 @@ void Pre_define(Pre* self, Dynarr_PTok line, char* file)
     Pre_add(self, macro);
 }
 
-void Pre_add_define(char* def)
-{
-    int i = 0;
-    Buf_add(&command_defines, "#define ");
-    while (def[i] != 0 && def[i] != '=')
-    {
-        Buf_add_char(&command_defines, def[i]);
-        i++;
-    }
-    Buf_add_char(&command_defines, ' ');
-    if (def[i] == '=')
-    {
-        Buf_add(&command_defines, def + i + 1);
-    }
-    else
-    {
-        Buf_add(&command_defines, "1");
-    }
-    Buf_add_char(&command_defines, '\n');
-}
-
-static void Pre_command_line(Pre* self)
-{
-    if (command_defines.len == 0)
-    {
-        return;
-    }
-    CFile file = (CFile){ .path = "<command line>", .dir = -1, .toks = CLex_all(String_to_c(Buf_text(command_defines))), };
-    Dynarr_push_CFile(&self->files, file);
-    Pre_run(self, self->files.len - 1);
-}
-
 static void Pre_builtins(Pre* self)
 {
     CFile file = (CFile){ .path = "<built-in>", .dir = -1, .toks = CLex_all(("#define __STDC__ 1\n"
@@ -6213,6 +6189,43 @@ static void Pre_builtins(Pre* self)
             "#define __ORDER_LITTLE_ENDIAN__ 1234\n"
             "#define __ORDER_BIG_ENDIAN__ 4321\n"
             "#define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__\n")), };
+    Dynarr_push_CFile(&self->files, file);
+    Pre_run(self, self->files.len - 1);
+}
+
+void Pre_add_define(char* def)
+{
+    int i = 0;
+    Buf_add(&command_defines, "#define ");
+    while (def[i] != 0 && def[i] != '=')
+    {
+        Buf_add_char(&command_defines, def[i]);
+        i++;
+    }
+    Buf_add_char(&command_defines, ' ');
+    if (def[i] == '=')
+    {
+        Buf_add(&command_defines, def + i + 1);
+    }
+    else
+    {
+        Buf_add(&command_defines, "1");
+    }
+    Buf_add_char(&command_defines, '\n');
+}
+
+void Pre_clear_defines(void)
+{
+    Buf_clear(&command_defines);
+}
+
+static void Pre_command_line(Pre* self)
+{
+    if (command_defines.len == 0)
+    {
+        return;
+    }
+    CFile file = (CFile){ .path = "<command line>", .dir = -1, .toks = CLex_all(String_to_c(Buf_text(command_defines))), };
     Dynarr_push_CFile(&self->files, file);
     Pre_run(self, self->files.len - 1);
 }

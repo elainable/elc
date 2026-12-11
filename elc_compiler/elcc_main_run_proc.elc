@@ -1,0 +1,138 @@
+#module "./elcc_main.elc"
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+// The parts of elcc run that talk to the OS: the temporary folder, finding the C compiler,
+// and running a program. They are in C (inline) because they use POSIX calls and macros
+// (mkdtemp, sigaction, WEXITSTATUS) that elc can't read yet.
+
+// Makes a new, empty folder: $TMPDIR/elcc-run-XXXXXX, or /tmp/... when $TMPDIR is unset.
+// Returns its path, or 0 when it can't be made.
+static func Run::temp_dir() -> c_string
+inline {
+    const char *base = getenv("TMPDIR");
+
+    if (!base || !*base)
+    {
+        base = "/tmp";
+    }
+
+    char *dir = malloc(strlen(base) + sizeof("/elcc-run-XXXXXX"));
+
+    sprintf(dir, "%s/elcc-run-XXXXXX", base);
+
+    if (!mkdtemp(dir))
+    {
+        free(dir);
+        return 0;
+    }
+
+    return dir;
+}
+
+// Removes what Run::main made in the temporary folder, then the folder.
+// A file that was never made is fine: unlink just fails.
+static func Run::clean(c_string dir, c_string source, c_string program)
+inline {
+    unlink(program);
+    unlink(source);
+    rmdir(dir);
+}
+
+// The C compiler to use: $CC when it is set, else tcc when it is in $PATH (it compiles
+// fastest), else cc.
+static func Run::compiler() -> c_string
+inline {
+    const char *cc = getenv("CC");
+
+    if (cc && *cc)
+    {
+        return (char *)cc;
+    }
+
+    const char *path = getenv("PATH");
+
+    if (!path)
+    {
+        return "cc";
+    }
+
+    char *dirs = strdup(path);
+    int  found = 0;
+
+    for (char *dir = strtok(dirs, ":"); dir && !found; dir = strtok(0, ":"))
+    {
+        char tcc[4096];
+
+        // an empty entry in $PATH means the current folder
+        snprintf(tcc, sizeof(tcc), "%s/tcc", *dir ? dir : ".");
+        found = access(tcc, X_OK) == 0;
+    }
+
+    free(dirs);
+
+    return found ? "tcc" : "cc";
+}
+
+// Runs a program and waits for it to end. argv ends with 0, and path is looked up in
+// $PATH like a shell does.
+//
+// Returns its exit code, 128 + the signal number when a signal ended it (as shells do),
+// or 127 when it could not start.
+//
+// While it runs, elcc ignores Ctrl-C (SIGINT) and SIGQUIT. The terminal sends Ctrl-C to
+// both elcc and the program; the program gets to handle it, and elcc stays alive to
+// remove the temporary folder after.
+static func Run::spawn(c_string path, c_string* argv) -> int
+inline {
+    struct sigaction ignore, old_int, old_quit;
+
+    memset(&ignore, 0, sizeof(ignore));
+    ignore.sa_handler = SIG_IGN;
+    sigaction(SIGINT, &ignore, &old_int);
+    sigaction(SIGQUIT, &ignore, &old_quit);
+
+    pid_t pid = fork();
+
+    if (pid == 0)
+    {
+        // the child: Ctrl-C works again as before, then it becomes the program
+        sigaction(SIGINT, &old_int, 0);
+        sigaction(SIGQUIT, &old_quit, 0);
+        execvp(path, argv);
+        fprintf(stderr, "elcc run: can't run %s\n", path);
+        _exit(127);
+    }
+
+    int status = 0;
+    int waited = 0;
+
+    if (pid > 0)
+    {
+        // waitpid stops early with EINTR when a signal comes in; then wait again
+        do
+        {
+            waited = waitpid(pid, &status, 0) == pid;
+        } while (!waited && errno == EINTR);
+    }
+
+    sigaction(SIGINT, &old_int, 0);
+    sigaction(SIGQUIT, &old_quit, 0);
+
+    if (!waited)
+    {
+        return 127;
+    }
+
+    if (WIFSIGNALED(status))
+    {
+        return 128 + WTERMSIG(status);
+    }
+
+    return WEXITSTATUS(status);
+}

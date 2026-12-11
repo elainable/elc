@@ -1,11 +1,13 @@
 #include "elcc_main.h"
 
 static void print_diag(Unit* unit, Diag diag);
-static int take_flag(int argc, char** argv, int i);
-static int load(char* path, Unit* unit);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
+static int take_flag(int argc, char** argv, int i);
+static int load(char* path, Unit* unit);
+static RunFlags Run_flags(int argc, char** argv);
+static int Run_build(Unit* unit, char* source, char* program, Dynarr_charp flags);
 static char* Run_temp_dir(void);
 static void Run_clean(char* dir, char* source, char* program);
 static char* Run_compiler(void);
@@ -29,53 +31,6 @@ static void print_diag(Unit* unit, Diag diag)
     {
         fprintf(stderr, "%s:%d: error: %.*s\n", diag.file, diag.line, msg.len, msg.data);
     }
-}
-
-static int take_flag(int argc, char** argv, int i)
-{
-    String arg = String_from_cstr(argv[i]);
-    int dir = String_starts(arg, String_from_cstr("-I"));
-    int define = String_starts(arg, String_from_cstr("-D"));
-    if (!dir && !define)
-    {
-        return 0;
-    }
-    char* value = argv[i] + 2;
-    int used = 1;
-    if (arg.len == 2)
-    {
-        if (i + 1 >= argc)
-        {
-            return -1;
-        }
-        value = argv[i + 1];
-        used = 2;
-    }
-    if (dir)
-    {
-        Pre_add_dir(value);
-    }
-    else
-    {
-        Pre_add_define(value);
-    }
-    return used;
-}
-
-static int load(char* path, Unit* unit)
-{
-    char* text = File_read(path);
-    if (text == 0)
-    {
-        fprintf(stderr, "elcc: can't read %s\n", path);
-        return 0;
-    }
-    (*unit) = Unit_check(path, text);
-    for (int i = 0; i < unit->diags.len; i++)
-    {
-        print_diag(unit, unit->diags.data[i]);
-    }
-    return unit->diags.len == 0;
 }
 
 int main(int argc, char** argv)
@@ -181,44 +136,62 @@ static void print_usage(void)
         "       elcc --version\n");
 }
 
+static int take_flag(int argc, char** argv, int i)
+{
+    String arg = String_from_cstr(argv[i]);
+    int is_dir = String_starts(arg, String_from_cstr("-I"));
+    int is_define = String_starts(arg, String_from_cstr("-D"));
+    if (!is_dir && !is_define)
+    {
+        return 0;
+    }
+    char* value = argv[i] + 2;
+    int used = 1;
+    if (arg.len == 2)
+    {
+        if (i + 1 >= argc)
+        {
+            return -1;
+        }
+        value = argv[i + 1];
+        used = 2;
+    }
+    if (is_dir)
+    {
+        Pre_add_dir(value);
+    }
+    else
+    {
+        Pre_add_define(value);
+    }
+    return used;
+}
+
+static int load(char* path, Unit* unit)
+{
+    char* text = File_read(path);
+    if (text == 0)
+    {
+        fprintf(stderr, "elcc: can't read %s\n", path);
+        return 0;
+    }
+    (*unit) = Unit_check(path, text);
+    for (int i = 0; i < unit->diags.len; i++)
+    {
+        print_diag(unit, unit->diags.data[i]);
+    }
+    return unit->diags.len == 0;
+}
+
 int Run_main(int argc, char** argv)
 {
-    Dynarr_charp flags = (Dynarr_charp){ 0 };
-    int i = 0;
-    while (i < argc)
-    {
-        String arg = String_from_cstr(argv[i]);
-        if (!String_starts(arg, String_from_cstr("-")))
-        {
-            break;
-        }
-        if (String_is(arg, "-g"))
-        {
-            i++;
-            continue;
-        }
-        int used = take_flag(argc, argv, i);
-        if (used < 0)
-        {
-            print_usage();
-            return 1;
-        }
-        if (used == 0)
-        {
-            used = 1;
-        }
-        for (int k = 0; k < used; k++)
-        {
-            Dynarr_push_charp(&flags, argv[i + k]);
-        }
-        i += used;
-    }
-    if (i >= argc)
+    RunFlags flags = Run_flags(argc, argv);
+    if (flags.file < 0)
     {
         print_usage();
         return 1;
     }
-    char* file = argv[i];
+    char* file = argv[flags.file];
     Unit unit = (Unit){ 0 };
     if (!load(file, &unit))
     {
@@ -228,8 +201,6 @@ int Run_main(int argc, char** argv)
     {
         return 1;
     }
-    Transpiler transpiler = Transpiler_new(&unit);
-    transpiler.lines = 1;
     char* dir = Run_temp_dir();
     if (dir == 0)
     {
@@ -238,26 +209,7 @@ int Run_main(int argc, char** argv)
     }
     char* source = Path_join(dir, String_from_cstr("main.c"));
     char* program = Path_join(dir, String_from_cstr("main"));
-    if (!File_write(source, Transpiler_run(&transpiler)))
-    {
-        fprintf(stderr, "elcc run: can't write %s\n", source);
-        {
-            int elc_ret = 1;
-            Run_clean(dir, source, program);
-            return elc_ret;
-        }
-    }
-    Dynarr_charp cc = (Dynarr_charp){ 0 };
-    Dynarr_push_charp(&cc, Run_compiler());
-    Dynarr_push_charp(&cc, source);
-    Dynarr_push_charp(&cc, "-o");
-    Dynarr_push_charp(&cc, program);
-    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&flags));
-    Dynarr_charp links = Unit_link_flags();
-    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&links));
-    Dynarr_push_charp(&cc, "-lm");
-    Dynarr_push_charp(&cc, 0);
-    int status = Run_spawn(cc.data[0], cc.data);
+    int status = Run_build(&unit, source, program, flags.cc);
     if (status != 0)
     {
         {
@@ -267,10 +219,9 @@ int Run_main(int argc, char** argv)
         }
     }
     Dynarr_charp args = (Dynarr_charp){ 0 };
-    Dynarr_push_charp(&args, file);
-    for (int k = i + 1; k < argc; k++)
+    for (int i = flags.file; i < argc; i++)
     {
-        Dynarr_push_charp(&args, argv[k]);
+        Dynarr_push_charp(&args, argv[i]);
     }
     Dynarr_push_charp(&args, 0);
     {
@@ -278,6 +229,61 @@ int Run_main(int argc, char** argv)
         Run_clean(dir, source, program);
         return elc_ret;
     }
+}
+
+static RunFlags Run_flags(int argc, char** argv)
+{
+    RunFlags flags = (RunFlags){ .file = -1, };
+    int i = 0;
+    while (i < argc && argv[i][0] == '-')
+    {
+        if (String_is(String_from_cstr(argv[i]), "-g"))
+        {
+            i++;
+            continue;
+        }
+        int used = take_flag(argc, argv, i);
+        if (used < 0)
+        {
+            return flags;
+        }
+        if (used == 0)
+        {
+            used = 1;
+        }
+        for (int k = 0; k < used; k++)
+        {
+            Dynarr_push_charp(&flags.cc, argv[i + k]);
+        }
+        i += used;
+    }
+    if (i < argc)
+    {
+        flags.file = i;
+    }
+    return flags;
+}
+
+static int Run_build(Unit* unit, char* source, char* program, Dynarr_charp flags)
+{
+    Transpiler transpiler = Transpiler_new(unit);
+    transpiler.lines = 1;
+    if (!File_write(source, Transpiler_run(&transpiler)))
+    {
+        fprintf(stderr, "elcc run: can't write %s\n", source);
+        return 1;
+    }
+    Dynarr_charp cc = (Dynarr_charp){ 0 };
+    Dynarr_charp links = Unit_link_flags();
+    Dynarr_push_charp(&cc, Run_compiler());
+    Dynarr_push_charp(&cc, source);
+    Dynarr_push_charp(&cc, "-o");
+    Dynarr_push_charp(&cc, program);
+    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&flags));
+    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&links));
+    Dynarr_push_charp(&cc, "-lm");
+    Dynarr_push_charp(&cc, 0);
+    return Run_spawn(cc.data[0], cc.data);
 }
 
 static char* Run_temp_dir(void)
@@ -289,7 +295,7 @@ static char* Run_temp_dir(void)
         base = "/tmp";
     }
 
-    char *dir = malloc(strlen(base) + 32);
+    char *dir = malloc(strlen(base) + sizeof("/elcc-run-XXXXXX"));
 
     sprintf(dir, "%s/elcc-run-XXXXXX", base);
 
@@ -320,27 +326,26 @@ static char* Run_compiler(void)
 
     const char *path = getenv("PATH");
 
-    if (path)
+    if (!path)
     {
-        char *dirs = strdup(path);
-
-        for (char *d = strtok(dirs, ":"); d; d = strtok(0, ":"))
-        {
-            char tcc[4096];
-
-            snprintf(tcc, sizeof(tcc), "%s/tcc", *d ? d : ".");
-
-            if (access(tcc, X_OK) == 0)
-            {
-                free(dirs);
-                return "tcc";
-            }
-        }
-
-        free(dirs);
+        return "cc";
     }
 
-    return "cc";
+    char *dirs = strdup(path);
+    int  found = 0;
+
+    for (char *dir = strtok(dirs, ":"); dir && !found; dir = strtok(0, ":"))
+    {
+        char tcc[4096];
+
+        // an empty entry in $PATH means the current folder
+        snprintf(tcc, sizeof(tcc), "%s/tcc", *dir ? dir : ".");
+        found = access(tcc, X_OK) == 0;
+    }
+
+    free(dirs);
+
+    return found ? "tcc" : "cc";
 }
 
 static int Run_spawn(char* path, char** argv)
@@ -356,6 +361,7 @@ static int Run_spawn(char* path, char** argv)
 
     if (pid == 0)
     {
+        // the child: Ctrl-C works again as before, then it becomes the program
         sigaction(SIGINT, &old_int, 0);
         sigaction(SIGQUIT, &old_quit, 0);
         execvp(path, argv);
@@ -363,19 +369,22 @@ static int Run_spawn(char* path, char** argv)
         _exit(127);
     }
 
-    int status = 127;
+    int status = 0;
+    int waited = 0;
 
     if (pid > 0)
     {
-        while (waitpid(pid, &status, 0) < 0)
+        // waitpid stops early with EINTR when a signal comes in; then wait again
+        do
         {
-        }
+            waited = waitpid(pid, &status, 0) == pid;
+        } while (!waited && errno == EINTR);
     }
 
     sigaction(SIGINT, &old_int, 0);
     sigaction(SIGQUIT, &old_quit, 0);
 
-    if (pid < 0)
+    if (!waited)
     {
         return 127;
     }

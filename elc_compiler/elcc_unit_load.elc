@@ -77,7 +77,8 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
         self.main_len = self.decls.len;
     }
 
-    // before the includes, so the C headers are found in the folders of #pkg
+    // #link and #pkg first, before the #includes below: a C header may only be found
+    // in a folder that #pkg adds (see elcc_unit_link.elc)
     i = 0;
 
     while (i < decls.len)

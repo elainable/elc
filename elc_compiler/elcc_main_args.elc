@@ -1,0 +1,73 @@
+#module "./elcc_main.elc"
+#include <stdio.h>
+#include elcl::{String, File}
+
+// What elcc and elcc run both do with their args.
+
+// Takes -I and -D from argv[i], the same way a C compiler does:
+//
+//   -I dir   -Idir              a folder to look for C headers in, before the usual ones
+//   -D name  -Dname=value       a macro the C headers see (name alone is 1)
+//
+// Returns how many args it used (1, or 2 when the value is the next arg), 0 when argv[i]
+// is some other flag, and -1 when the value is missing at the end of argv.
+static func take_flag(int argc, c_string* argv, int i) -> int
+{
+    String  arg = String::from_cstr(argv[i]);
+    int     is_dir = String::starts(arg, String::from_cstr("-I"));
+    int     is_define = String::starts(arg, String::from_cstr("-D"));
+
+    if (!is_dir && !is_define)
+    {
+        return 0;
+    }
+
+    // -Idir: the value is right after the flag; -I dir: it is the next arg
+    c_string    value = argv[i] + 2;
+    int         used = 1;
+
+    if (arg.len == 2)
+    {
+        if (i + 1 >= argc)
+        {
+            return -1;
+        }
+
+        value = argv[i + 1];
+        used = 2;
+    }
+
+    if (is_dir)
+    {
+        Pre::add_dir(value);
+    }
+    else
+    {
+        Pre::add_define(value);
+    }
+
+    return used;
+}
+
+// Reads the file at path and checks it, with everything it includes, into unit.
+// Prints every error found. Returns 1 when there were none, else 0.
+static func load(c_string path, Unit* unit) -> int
+{
+    c_string text = File::read(path);
+
+    if (text == 0)
+    {
+        fprintf(stderr, "elcc: can't read %s\n", path);
+
+        return 0;
+    }
+
+    *unit = Unit::check(path, text);
+
+    for (int i = 0; i < unit.diags.len; i++)
+    {
+        print_diag(unit, unit.diags.data[i]);
+    }
+
+    return unit.diags.len == 0;
+}

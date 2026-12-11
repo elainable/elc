@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #define ELC_VERSION "0.1.0"
+#include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@
 #define ELC_TYPEDEF_Dynarr_charp
 typedef struct Dynarr_charp Dynarr_charp;
 #endif
+typedef struct RunFlags RunFlags;
 #ifndef ELC_TYPEDEF_Slice_charp
 #define ELC_TYPEDEF_Slice_charp
 typedef struct Slice_charp Slice_charp;
@@ -39,6 +41,12 @@ struct Dynarr_charp
     Alloc alloc;
 };
 #endif
+
+struct RunFlags
+{
+    Dynarr_charp cc;
+    int file;
+};
 
 #ifndef ELC_STRUCT_Slice_charp
 #define ELC_STRUCT_Slice_charp

@@ -1,69 +1,42 @@
 #module "./elcc_main.elc"
-#include <signal.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
 #include elcl::{String, Path, Dynarr}
+#include "./elcc_main_run_proc.elc"
 
-// elcc run [flags] file.elc [args]: file.elc to C with #line in a new temporary folder,
-// built with $CC (else tcc, else cc) and run with args; its exit code is elcc's.
-// -I and -D are read by elcc and given to the C compiler too; other flags (-lm, -O2,
-// -pthread, $(pkg-config --cflags --libs x)) go to the C compiler only. The flags of
-// #link and #pkg in the files come after them
+// elcc run: compile a .elc file and run it right away, like `go run`.
+//
+//   elcc run [flags] file.elc [args]
+//
+// Steps:
+//   1. Run::flags     split the flags before file.elc from the program's own args
+//   2. load           read and check file.elc (errors are printed here)
+//   3. Run::build     write C into a new temporary folder and compile it
+//   4. Run::spawn     run the program with args, and return its exit code
+//
+// The temporary folder is removed at the end, also when a step fails.
+
+// What the flags before file.elc are for. -I and -D are read by elcc (for the C headers it
+// reads) and also given to the C compiler. Every other flag (-O2, -lm, -pthread, the output
+// of pkg-config) is given to the C compiler only.
+struct RunFlags
+{
+    Dynarr<c_string>    cc;
+    int                 file;    // index of file.elc in argv, or -1 when there is none
+}
+
+// argc and argv start after "run"
 func Run::main(int argc, c_string* argv) -> int
 {
-    Dynarr<c_string>    flags = Dynarr<c_string> {};
-    int                 i = 0;
+    RunFlags flags = Run::flags(argc, argv);
 
-    while (i < argc)
-    {
-        String arg = String::from_cstr(argv[i]);
-
-        if (!String::starts(arg, String::from_cstr("-")))
-        {
-            break;
-        }
-
-        if (String::is(arg, "-g"))
-        {
-            i++;
-            continue;    // always on: C errors show .elc lines
-        }
-
-        int used = take_flag(argc, argv, i);
-
-        if (used < 0)
-        {
-            print_usage();
-
-            return 1;
-        }
-
-        // -I and -D are given on as they are; any other flag is the C compiler's alone
-        if (used == 0)
-        {
-            used = 1;
-        }
-
-        for (int k = 0; k < used; k++)
-        {
-            Dynarr::push(&flags, argv[i + k]);
-        }
-
-        i += used;
-    }
-
-    if (i >= argc)
+    if (flags.file < 0)
     {
         print_usage();
 
         return 1;
     }
 
-    c_string    file = argv[i];
+    c_string    file = argv[flags.file];
     Unit        unit = Unit {};
 
     if (!load(file, &unit))
@@ -71,16 +44,14 @@ func Run::main(int argc, c_string* argv) -> int
         return 1;
     }
 
-    // errors above show the path as given; the C gets the full one, since tcc reads a
-    // relative #line from the folder of the .c, which is the temporary one
+    // The errors above name the file as the user wrote it. For the C, load it once more
+    // by its full path: the #line comments then hold full paths, and the C compiler's
+    // errors point at the right file. (tcc reads a relative #line path from the folder
+    // of the .c file, which here is the temporary folder.)
     if (file[0] != '/' && !load(Path::real(file), &unit))
     {
         return 1;
     }
-
-    Transpiler transpiler = Transpiler::new(&unit);
-
-    transpiler.lines = 1;
 
     c_string dir = Run::temp_dir();
 
@@ -96,43 +67,19 @@ func Run::main(int argc, c_string* argv) -> int
 
     defer Run::clean(dir, source, program);
 
-    if (!File::write(source, Transpiler::run(&transpiler)))
-    {
-        fprintf(stderr, "elcc run: can't write %s\n", source);
-
-        return 1;
-    }
-
-    // flags after the source, so -l finds what it uses
-    Dynarr<c_string> cc = Dynarr<c_string> {};
-
-    Dynarr::push(&cc, Run::compiler());
-    Dynarr::push(&cc, source);
-    Dynarr::push(&cc, "-o");
-    Dynarr::push(&cc, program);
-    Dynarr::extend(&cc, Dynarr::slice(&flags));
-
-    Dynarr<c_string> links = Unit::link_flags();
-
-    Dynarr::extend(&cc, Dynarr::slice(&links));
-    Dynarr::push(&cc, "-lm");
-    Dynarr::push(&cc, 0);
-
-    int status = Run::spawn(cc.data[0], cc.data);
+    int status = Run::build(&unit, source, program, flags.cc);
 
     if (status != 0)
     {
         return status;
     }
 
-    // the program sees file.elc as its name
+    // The program gets file.elc as its own name (argv[0]), then the args after it.
     Dynarr<c_string> args = Dynarr<c_string> {};
 
-    Dynarr::push(&args, file);
-
-    for (int k = i + 1; k < argc; k++)
+    for (int i = flags.file; i < argc; i++)
     {
-        Dynarr::push(&args, argv[k]);
+        Dynarr::push(&args, argv[i]);
     }
 
     Dynarr::push(&args, 0);
@@ -140,114 +87,82 @@ func Run::main(int argc, c_string* argv) -> int
     return Run::spawn(program, args.data);
 }
 
-// $TMPDIR/elcc-run-XXXXXX, or 0
-static func Run::temp_dir() -> c_string
-inline {
-    const char *base = getenv("TMPDIR");
+// Reads the flags up to the first arg that is not a flag: that one is file.elc.
+// file is -1 when file.elc is missing, or when -I or -D has no value after it.
+static func Run::flags(int argc, c_string* argv) -> RunFlags
+{
+    RunFlags    flags = RunFlags {
+        .file = -1,
+    };
+    int         i = 0;
 
-    if (!base || !*base)
+    while (i < argc && argv[i][0] == '-')
     {
-        base = "/tmp";
-    }
-
-    char *dir = malloc(strlen(base) + 32);
-
-    sprintf(dir, "%s/elcc-run-XXXXXX", base);
-
-    if (!mkdtemp(dir))
-    {
-        free(dir);
-        return 0;
-    }
-
-    return dir;
-}
-
-static func Run::clean(c_string dir, c_string source, c_string program)
-inline {
-    unlink(program);
-    unlink(source);
-    rmdir(dir);
-}
-
-// $CC, else tcc when it is in $PATH, else cc
-static func Run::compiler() -> c_string
-inline {
-    const char *cc = getenv("CC");
-
-    if (cc && *cc)
-    {
-        return (char *)cc;
-    }
-
-    const char *path = getenv("PATH");
-
-    if (path)
-    {
-        char *dirs = strdup(path);
-
-        for (char *d = strtok(dirs, ":"); d; d = strtok(0, ":"))
+        // -g is always on for run, so it is skipped
+        if (String::is(String::from_cstr(argv[i]), "-g"))
         {
-            char tcc[4096];
-
-            snprintf(tcc, sizeof(tcc), "%s/tcc", *d ? d : ".");
-
-            if (access(tcc, X_OK) == 0)
-            {
-                free(dirs);
-                return "tcc";
-            }
+            i++;
+            continue;
         }
 
-        free(dirs);
+        // 1 or 2 args for -I and -D, 0 for a flag that is only for the C compiler
+        int used = take_flag(argc, argv, i);
+
+        if (used < 0)
+        {
+            return flags;
+        }
+
+        if (used == 0)
+        {
+            used = 1;
+        }
+
+        for (int k = 0; k < used; k++)
+        {
+            Dynarr::push(&flags.cc, argv[i + k]);
+        }
+
+        i += used;
     }
 
-    return "cc";
+    if (i < argc)
+    {
+        flags.file = i;
+    }
+
+    return flags;
 }
 
-// runs argv (0 at the end) and waits: its exit code, 128 + the signal that ended it,
-// or 127 when it can't start. Ctrl-C goes to the child; elcc waits, then cleans up
-static func Run::spawn(c_string path, c_string* argv) -> int
-inline {
-    struct sigaction ignore, old_int, old_quit;
+// Writes the C of unit to source and compiles it into program.
+// Returns 0, or the C compiler's exit code when it fails (it prints its own errors).
+static func Run::build(Unit* unit, c_string source, c_string program, Dynarr<c_string> flags) -> int
+{
+    Transpiler transpiler = Transpiler::new(unit);
 
-    memset(&ignore, 0, sizeof(ignore));
-    ignore.sa_handler = SIG_IGN;
-    sigaction(SIGINT, &ignore, &old_int);
-    sigaction(SIGQUIT, &ignore, &old_quit);
+    transpiler.lines = 1;
 
-    pid_t pid = fork();
-
-    if (pid == 0)
+    if (!File::write(source, Transpiler::run(&transpiler)))
     {
-        sigaction(SIGINT, &old_int, 0);
-        sigaction(SIGQUIT, &old_quit, 0);
-        execvp(path, argv);
-        fprintf(stderr, "elcc run: can't run %s\n", path);
-        _exit(127);
+        fprintf(stderr, "elcc run: can't write %s\n", source);
+
+        return 1;
     }
 
-    int status = 127;
+    // cc main.c -o main [flags] [flags of #link and #pkg] -lm
+    // The flags come after the source: a C linker only takes from a -l library what the
+    // files before it need. -lm is always there, since math.h is easy to forget.
+    Dynarr<c_string> cc = Dynarr<c_string> {};
+    Dynarr<c_string> links = Unit::link_flags();
 
-    if (pid > 0)
-    {
-        while (waitpid(pid, &status, 0) < 0)
-        {
-        }
-    }
+    Dynarr::push(&cc, Run::compiler());
+    Dynarr::push(&cc, source);
+    Dynarr::push(&cc, "-o");
+    Dynarr::push(&cc, program);
+    Dynarr::extend(&cc, Dynarr::slice(&flags));
+    Dynarr::extend(&cc, Dynarr::slice(&links));
+    Dynarr::push(&cc, "-lm");
+    Dynarr::push(&cc, 0);
 
-    sigaction(SIGINT, &old_int, 0);
-    sigaction(SIGQUIT, &old_quit, 0);
-
-    if (pid < 0)
-    {
-        return 127;
-    }
-
-    if (WIFSIGNALED(status))
-    {
-        return 128 + WTERMSIG(status);
-    }
-
-    return WEXITSTATUS(status);
+    return Run::spawn(cc.data[0], cc.data);
 }

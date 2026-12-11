@@ -6,6 +6,7 @@
 #include elcl::{C, String, Mem, Maybe, Buf, File, Dynarr}
 #include "./elcc_unit.elc"
 #include "./elcc_transpiler.elc"
+#include "./elcc_main_args.elc"
 #include "./elcc_main_run.elc"
 
 // file:line:column: error: msg, without the column when it is not known
@@ -24,70 +25,11 @@ inline {
     }
 }
 
-// -I dir, -Idir, -D x, -Dx: how many args it takes from argv[i], 0 when it is not one
-// of those, -1 when its value is missing
-static func take_flag(int argc, c_string* argv, int i) -> int
-{
-    String  arg = String::from_cstr(argv[i]);
-    int     dir = String::starts(arg, String::from_cstr("-I"));
-    int     define = String::starts(arg, String::from_cstr("-D"));
-
-    if (!dir && !define)
-    {
-        return 0;
-    }
-
-    c_string    value = argv[i] + 2;
-    int         used = 1;
-
-    if (arg.len == 2)
-    {
-        if (i + 1 >= argc)
-        {
-            return -1;
-        }
-
-        value = argv[i + 1];
-        used = 2;
-    }
-
-    if (dir)
-    {
-        Pre::add_dir(value);
-    }
-    else
-    {
-        Pre::add_define(value);
-    }
-
-    return used;
-}
-
-// reads and checks path into unit; prints the errors, 0 when there are any
-static func load(c_string path, Unit* unit) -> int
-{
-    c_string text = File::read(path);
-
-    if (text == 0)
-    {
-        fprintf(stderr, "elcc: can't read %s\n", path);
-
-        return 0;
-    }
-
-    *unit = Unit::check(path, text);
-
-    for (int i = 0; i < unit.diags.len; i++)
-    {
-        print_diag(unit, unit.diags.data[i]);
-    }
-
-    return unit.diags.len == 0;
-}
-
 #define ELC_VERSION "0.1.0"
 
-// elcc [-g] [-I dir] [-D x] file.elc out.c, or out/; elcc run file.elc
+// elcc [-g] [-I dir] [-D name[=value]] file.elc out.c    one C file
+// elcc ... file.elc out/                                   a .c and .h per #header
+// elcc run [flags] file.elc [args]                         see elcc_main_run.elc
 func main(int argc, c_string* argv) -> int
 {
     if (argc == 2 && String::is(String::from_cstr(argv[1]), "--version"))

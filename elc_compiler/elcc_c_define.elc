@@ -82,54 +82,6 @@ func Pre::define(Pre* self, Dynarr<PTok> line, c_string file)
     Pre::add(self, macro);
 }
 
-// the macros of elcc -D, as #define lines, in the order they are given
-static Buf command_defines;
-
-// elcc -D NAME or -D NAME=value: as cc -D, NAME alone is 1
-func Pre::add_define(c_string def)
-{
-    int i = 0;
-
-    Buf::add(&command_defines, "#define ");
-
-    while (def[i] != 0 && def[i] != '=')
-    {
-        Buf::add_char(&command_defines, def[i]);
-        i++;
-    }
-
-    Buf::add_char(&command_defines, ' ');
-
-    if (def[i] == '=')
-    {
-        Buf::add(&command_defines, def + i + 1);
-    }
-    else
-    {
-        Buf::add(&command_defines, "1");
-    }
-
-    Buf::add_char(&command_defines, '\n');
-}
-
-// the -D macros, read after the built-ins and before any header
-static func Pre::command_line(Pre* self)
-{
-    if (command_defines.len == 0)
-    {
-        return;
-    }
-
-    CFile file = CFile {
-        .path = "<command line>",
-        .dir = -1,
-        .toks = CLex::all(String::to_c(Buf::text(command_defines))),
-    };
-
-    Dynarr::push(&self.files, file);
-    Pre::run(self, self.files.len - 1);
-}
-
 // what a C compiler defines before any header: C99 on 64-bit Linux. __GNUC__ is left out,
 // so glibc gives plain C declarations without GNU extensions
 static func Pre::builtins(Pre* self)

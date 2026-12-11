@@ -539,6 +539,7 @@ int Pre_macro(Pre* self, String name);
 void Pre_undef(Pre* self, String name);
 void Pre_define(Pre* self, Dynarr_PTok line, char* file);
 void Pre_add_define(char* def);
+void Pre_clear_defines(void);
 Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active);
 int Pre_eval(Pre* self, Dynarr_PTok line);
 long If_cond(Dynarr_PTok toks, int* at);

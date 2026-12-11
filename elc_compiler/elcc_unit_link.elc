@@ -1,32 +1,39 @@
 #module "./elcc_unit.elc"
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
+#include "./elcc_unit_link_pkg.elc"
 
-// the C compiler flags of #link and #pkg, each once, in the order they are found:
-// -lasound, -I/usr/include/x, -DX
+// #link and #pkg: the C libraries a file needs.
+//
+//   #link "m"        the C compiler gets -lm
+//   #pkg "alsa"      the C compiler gets what `pkg-config --cflags --libs alsa` prints;
+//                    its -I folders and -D macros are also used for the C headers elc reads
+//
+// Unit::load handles them before the file's #includes, so a header like
+// <alsa/asoundlib.h> is found in the folders #pkg "alsa" gave.
+//
+// elcc run gives the flags to the C compiler (see Unit::link_flags). elcc file.elc out.c
+// only uses the -I and -D: building out.c is up to the user.
+
+// The C compiler flags from every #link and #pkg seen so far, each one once, in the order
+// they were found: -lasound, -I/usr/include/foo, -DFOO, ...
 static Dynarr<c_string> link_flags;
 
-// pkg-config output by package name, 0 when there is no such package: the language
-// server loads the same files again and again
-static HashMap<String, c_string> pkg_outputs;
-
-// the flags elcc run gives the C compiler after the source
 func Unit::link_flags() -> Dynarr<c_string>
 {
     return link_flags;
 }
 
-// #link "asound" adds -lasound. #pkg "alsa" adds what pkg-config --cflags --libs alsa
-// prints, and reads its -I and -D as elcc's own, for the C headers included after
+// Handles one #link or #pkg decl of the file at from. A bad name or an unknown package
+// is an error on that line.
 static func Unit::link(Unit* self, c_string from, Decl* decl)
 {
-    // no "name": the parser has said so
+    // #pkg with no "name" at all: the parser has already given an error for it
     if (decl.name.len < 2)
     {
         return;
     }
 
+    // the name without its quotes
     String name = String::sub(decl.name, 1, decl.name.len - 1);
 
     if (!Unit::plain_name(name))
@@ -47,20 +54,25 @@ static func Unit::link(Unit* self, c_string from, Decl* decl)
         return;
     }
 
-    c_string out = Unit::pkg_config(name);
+    c_string output = Unit::pkg_config(name);
 
-    if (out == 0)
+    if (output == 0)
     {
         Unit::link_error(self, from, decl, "no such pkg-config package");
 
         return;
     }
 
-    String text = String::from_cstr(out);
+    Unit::add_pkg_flags(String::from_cstr(output));
+}
 
-    while (text.len > 0)
+// Splits pkg-config's output ("-I/usr/include/alsa -lasound") into flags. Every flag goes
+// to the C compiler; -I and -D are also given to elc's own C header reader.
+static func Unit::add_pkg_flags(String output)
+{
+    while (output.len > 0)
     {
-        String word = String::trim(String::next(&text, ' '));
+        String word = String::trim(String::next(&output, ' '));
 
         if (word.len == 0)
         {
@@ -69,7 +81,8 @@ static func Unit::link(Unit* self, c_string from, Decl* decl)
 
         c_string flag = String::to_c(word);
 
-        // every time: the language server clears the folders and macros before a load
+        // Given to the reader every time, even when the flag was seen before: the
+        // language server clears the folders and macros before it loads a file again.
         if (word.len > 2 && String::starts(word, String::from_cstr("-I")))
         {
             Pre::add_dir(flag + 2);
@@ -83,41 +96,7 @@ static func Unit::link(Unit* self, c_string from, Decl* decl)
     }
 }
 
-static func Unit::link_error(Unit* self, c_string from, Decl* decl, c_string msg)
-{
-    Diag diag = Diag {
-        .file = from,
-        .line = decl.line,
-        .msg = msg,
-        .name = decl.name,
-    };
-
-    Dynarr::push(&self.diags, diag);
-}
-
-// letters, digits and - _ . + only: the name goes into a shell command
-static func Unit::plain_name(String name) -> int
-{
-    if (name.len == 0)
-    {
-        return 0;
-    }
-
-    for (int i = 0; i < name.len; i++)
-    {
-        char c = name.data[i];
-        int  ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
-            || c == '-' || c == '_' || c == '.' || c == '+';
-
-        if (!ok)
-        {
-            return 0;
-        }
-    }
-
-    return 1;
-}
-
+// Adds flag to link_flags, unless it is there already.
 static func Unit::add_link_flag(c_string flag)
 {
     for (int i = 0; i < link_flags.len; i++)
@@ -131,54 +110,14 @@ static func Unit::add_link_flag(c_string flag)
     Dynarr::push(&link_flags, flag);
 }
 
-static func Unit::pkg_config(String name) -> c_string
+static func Unit::link_error(Unit* self, c_string from, Decl* decl, c_string msg)
 {
-    Maybe<c_string> cached = HashMap::get(&pkg_outputs, name);
+    Diag diag = Diag {
+        .file = from,
+        .line = decl.line,
+        .msg = msg,
+        .name = decl.name,
+    };
 
-    if (cached.kind == MaybeKind::Just)
-    {
-        return cached.value;
-    }
-
-    c_string out = Unit::run_pkg_config(name);
-
-    HashMap::set(&pkg_outputs, String::from_cstr(String::to_c(name)), out);
-
-    return out;
-}
-
-// pkg-config --cflags --libs name, on one line; 0 when it fails
-static func Unit::run_pkg_config(String name) -> c_string
-inline {
-    char cmd[512];
-
-    snprintf(cmd, sizeof(cmd), "pkg-config --cflags --libs '%.*s' 2>/dev/null", name.len, name.data);
-
-    FILE *p = popen(cmd, "r");
-
-    if (!p)
-    {
-        return 0;
-    }
-
-    char    *out = malloc(8192);
-    size_t  n = fread(out, 1, 8191, p);
-
-    out[n] = 0;
-
-    if (pclose(p) != 0)
-    {
-        free(out);
-        return 0;
-    }
-
-    for (size_t i = 0; i < n; i++)
-    {
-        if (out[i] == '\n' || out[i] == '\t')
-        {
-            out[i] = ' ';
-        }
-    }
-
-    return out;
+    Dynarr::push(&self.diags, diag);
 }
