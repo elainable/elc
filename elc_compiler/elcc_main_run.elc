@@ -11,7 +11,8 @@
 // elcc run [flags] file.elc [args]: file.elc to C with #line in a new temporary folder,
 // built with $CC (else tcc, else cc) and run with args; its exit code is elcc's.
 // -I and -D are read by elcc and given to the C compiler too; other flags (-lm, -O2,
-// -pthread, $(pkg-config --cflags --libs x)) go to the C compiler only
+// -pthread, $(pkg-config --cflags --libs x)) go to the C compiler only. The flags of
+// #link and #pkg in the files come after them
 func Run::main(int argc, c_string* argv) -> int
 {
     Dynarr<c_string>    flags = Dynarr<c_string> {};
@@ -110,6 +111,10 @@ func Run::main(int argc, c_string* argv) -> int
     Dynarr::push(&cc, "-o");
     Dynarr::push(&cc, program);
     Dynarr::extend(&cc, Dynarr::slice(&flags));
+
+    Dynarr<c_string> links = Unit::link_flags();
+
+    Dynarr::extend(&cc, Dynarr::slice(&links));
     Dynarr::push(&cc, "-lm");
     Dynarr::push(&cc, 0);
 

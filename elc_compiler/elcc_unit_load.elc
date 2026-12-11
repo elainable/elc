@@ -77,6 +77,19 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
         self.main_len = self.decls.len;
     }
 
+    // before the includes, so the C headers are found in the folders of #pkg
+    i = 0;
+
+    while (i < decls.len)
+    {
+        if (decls.data[i].kind == DeclKind::Link || decls.data[i].kind == DeclKind::Pkg)
+        {
+            Unit::link(self, path, &decls.data[i]);
+        }
+
+        i++;
+    }
+
     i = 0;
 
     while (i < decls.len)

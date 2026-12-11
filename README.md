@@ -28,7 +28,7 @@ elcc run $(pkg-config --cflags --libs x) file.elc
 elcc --version
 ```
 
-`elcc run` builds with `$CC`, else tcc, else cc, and exits with the program's code. `-I` and `-D` before the file are read by elcc and given to the C compiler; other flags (`-lm`, `-O2`, `-pthread`) go to the C compiler only.
+`elcc run` builds with `$CC`, else tcc, else cc, and exits with the program's code. `-I` and `-D` before the file are read by elcc and given to the C compiler; other flags (`-lm`, `-O2`, `-pthread`) go to the C compiler only, and the flags of `#link` and `#pkg` after them.
 
 Library: `ELCL_PATH`, else `../elc_library`, else the installed one.
 Language server: `-I` lines of the nearest `compile_flags.txt`, as clangd reads them.
@@ -69,6 +69,7 @@ func main() -> int
 |---|---|
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value |
+| Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |
 | Types | `struct`, `union`, `enum`, `typedef T Name;`, `const`, `int a[3]`, `func(int) -> int f` |
 | Funcs | `func Point::add(Point a, Point b) -> Point`, `static func`, `func f(char* fmt, ...)` |
 | Generics | `func Dynarr::push<T>(...)`, `struct Pair<A, B>`, `Dynarr::push(&d, 1)` (type args found) |

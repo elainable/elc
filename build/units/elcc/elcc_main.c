@@ -253,6 +253,8 @@ int Run_main(int argc, char** argv)
     Dynarr_push_charp(&cc, "-o");
     Dynarr_push_charp(&cc, program);
     Dynarr_extend_charp(&cc, Dynarr_slice_charp(&flags));
+    Dynarr_charp links = Unit_link_flags();
+    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&links));
     Dynarr_push_charp(&cc, "-lm");
     Dynarr_push_charp(&cc, 0);
     int status = Run_spawn(cc.data[0], cc.data);

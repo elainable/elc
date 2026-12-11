@@ -37,6 +37,7 @@ static Decl Parser_typedef_decl(Parser* self, Decl decl);
 static Decl Parser_enum_decl(Parser* self, Decl decl);
 static Attr Parser_attr(Parser* self);
 static Decl Parser_directive(Parser* self, Decl decl);
+static String Parser_quoted(Parser* self);
 static Decl Parser_include(Parser* self, Decl decl);
 static Decl Parser_define(Parser* self, Decl decl);
 static void Parser_generics(Parser* self, Decl* decl);
@@ -1289,11 +1290,31 @@ static Decl Parser_directive(Parser* self, Decl decl)
     {
         decl = Parser_define(self, decl);
     }
+    else if (Parser_eat(self, "link"))
+    {
+        decl.kind = DeclKind_Link;
+        decl.name = Parser_quoted(self);
+    }
+    else if (Parser_eat(self, "pkg"))
+    {
+        decl.kind = DeclKind_Pkg;
+        decl.name = Parser_quoted(self);
+    }
     else
     {
         Parser_fail(self, "a directive");
     }
     return decl;
+}
+
+static String Parser_quoted(Parser* self)
+{
+    if (self->token.kind != TokenKind_StringLit)
+    {
+        Parser_fail(self, "a \"name\"");
+        return (String){ 0 };
+    }
+    return Parser_advance(self).text;
 }
 
 static Decl Parser_include(Parser* self, Decl decl)

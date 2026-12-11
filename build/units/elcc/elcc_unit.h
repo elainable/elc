@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <ctype.h>
 #include <string.h>
+#include <stdio.h>
 #include <glob.h>
 #include <unistd.h>
 #include "elcl_c.h"
@@ -59,6 +60,14 @@ typedef struct CReader CReader;
 typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
+#ifndef ELC_TYPEDEF_HashMap_String_charp
+#define ELC_TYPEDEF_HashMap_String_charp
+typedef struct HashMap_String_charp HashMap_String_charp;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_charp
+#define ELC_TYPEDEF_Maybe_charp
+typedef struct Maybe_charp Maybe_charp;
+#endif
 #ifndef ELC_TYPEDEF_HashMap_String_CReader
 #define ELC_TYPEDEF_HashMap_String_CReader
 typedef struct HashMap_String_CReader HashMap_String_CReader;
@@ -273,6 +282,27 @@ struct CReader
     Dynarr_Decl decls;
     int found;
 };
+
+#ifndef ELC_STRUCT_HashMap_String_charp
+#define ELC_STRUCT_HashMap_String_charp
+struct HashMap_String_charp
+{
+    Dynarr_String keys;
+    Dynarr_charp values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_charp
+#define ELC_STRUCT_Maybe_charp
+struct Maybe_charp
+{
+    MaybeKind kind;
+    char* value;
+};
+#endif
 
 struct CToken
 {
@@ -493,6 +523,7 @@ void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
+Dynarr_charp Unit_link_flags(void);
 CReader CReader_header(String name);
 void CReader_add(CReader* self, Decl decl);
 int CReader_find(CReader* self, DeclKind kind, String name);

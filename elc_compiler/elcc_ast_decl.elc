@@ -13,6 +13,8 @@ enum DeclKind
     Alias,
     Macro,
     Trait,
+    Link,
+    Pkg,
 }
 
 // <K: Hash>: generic K must impl trait Hash

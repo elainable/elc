@@ -1,6 +1,6 @@
 #module "./elcc_parser.elc"
 
-// #header, #module, #include, #inline, #define
+// #header, #module, #include, #inline, #define, #link, #pkg
 static func Parser::directive(Parser* self, Decl decl) -> Decl
 {
     if (Parser::eat(self, "header"))
@@ -37,12 +37,37 @@ static func Parser::directive(Parser* self, Decl decl) -> Decl
     {
         decl = Parser::define(self, decl);
     }
+    else if (Parser::eat(self, "link"))
+    {
+        // #link "asound": cc -lasound
+        decl.kind = DeclKind::Link;
+        decl.name = Parser::quoted(self);
+    }
+    else if (Parser::eat(self, "pkg"))
+    {
+        // #pkg "alsa": pkg-config --cflags --libs alsa
+        decl.kind = DeclKind::Pkg;
+        decl.name = Parser::quoted(self);
+    }
     else
     {
         Parser::fail(self, "a directive");
     }
 
     return decl;
+}
+
+// "name" of #link and #pkg, with its quotes
+static func Parser::quoted(Parser* self) -> String
+{
+    if (self.token.kind != TokenKind::StringLit)
+    {
+        Parser::fail(self, "a \"name\"");
+
+        return String {};
+    }
+
+    return Parser::advance(self).text;
 }
 
 // #include "./file.elc", #include elcl::{Mem, String} or #include <stdio.h>

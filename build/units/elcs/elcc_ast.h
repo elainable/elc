@@ -24,6 +24,8 @@ typedef enum
     DeclKind_Alias,
     DeclKind_Macro,
     DeclKind_Trait,
+    DeclKind_Link,
+    DeclKind_Pkg,
 } DeclKind;
 
 typedef struct Bound Bound;

@@ -109,6 +109,8 @@ typedef enum
     DeclKind_Alias,
     DeclKind_Macro,
     DeclKind_Trait,
+    DeclKind_Link,
+    DeclKind_Pkg,
 } DeclKind;
 
 typedef struct Bound Bound;
@@ -201,6 +203,14 @@ typedef struct CReader CReader;
 typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
+#ifndef ELC_TYPEDEF_HashMap_String_charp
+#define ELC_TYPEDEF_HashMap_String_charp
+typedef struct HashMap_String_charp HashMap_String_charp;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_charp
+#define ELC_TYPEDEF_Maybe_charp
+typedef struct Maybe_charp Maybe_charp;
+#endif
 #ifndef ELC_TYPEDEF_HashMap_String_CReader
 #define ELC_TYPEDEF_HashMap_String_CReader
 typedef struct HashMap_String_CReader HashMap_String_CReader;
@@ -740,6 +750,27 @@ struct CReader
     int found;
 };
 
+#ifndef ELC_STRUCT_HashMap_String_charp
+#define ELC_STRUCT_HashMap_String_charp
+struct HashMap_String_charp
+{
+    Dynarr_String keys;
+    Dynarr_charp values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_charp
+#define ELC_STRUCT_Maybe_charp
+struct Maybe_charp
+{
+    MaybeKind kind;
+    char* value;
+};
+#endif
+
 struct CToken
 {
     Token token;
@@ -1067,6 +1098,7 @@ void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
+Dynarr_charp Unit_link_flags(void);
 CReader CReader_header(String name);
 void CReader_add(CReader* self, Decl decl);
 int CReader_find(CReader* self, DeclKind kind, String name);
@@ -1182,6 +1214,7 @@ static Decl Parser_typedef_decl(Parser* self, Decl decl);
 static Decl Parser_enum_decl(Parser* self, Decl decl);
 static Attr Parser_attr(Parser* self);
 static Decl Parser_directive(Parser* self, Decl decl);
+static String Parser_quoted(Parser* self);
 static Decl Parser_include(Parser* self, Decl decl);
 static Decl Parser_define(Parser* self, Decl decl);
 static void Parser_generics(Parser* self, Decl* decl);
@@ -1235,6 +1268,12 @@ static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
 static void Unit_include(Unit* self, char* from, Decl* decl);
 static char* Unit_module(Unit* self, char* from, Decl* decl);
 static int Unit_has(Dynarr_charp list, char* name);
+static void Unit_link(Unit* self, char* from, Decl* decl);
+static void Unit_link_error(Unit* self, char* from, Decl* decl, char* msg);
+static int Unit_plain_name(String name);
+static void Unit_add_link_flag(char* flag);
+static char* Unit_pkg_config(String name);
+static char* Unit_run_pkg_config(String name);
 static void CLex_push(Dynarr_PTok* toks, PTok tok);
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text);
 static char* Pre_gcc_dir(void);
@@ -1360,6 +1399,8 @@ static int Slice_has_String(Slice_String self, String value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
+static Maybe_charp HashMap_get_String_charp(HashMap_String_charp* self, String key);
+static void HashMap_set_String_charp(HashMap_String_charp* self, String key, char* value);
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key);
 static void HashMap_set_String_CReader(HashMap_String_CReader* self, String key, CReader value);
 static void Dynarr_push_PTok(Dynarr_PTok* self, PTok value);
@@ -1385,6 +1426,10 @@ static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
 static Slice_String Slice_of_String(String* data, int len);
 static int Slice_find_String(Slice_String self, String value);
+static int HashMap_find_String_charp(HashMap_String_charp* self, String key);
+static Maybe_charp Maybe_nothing_charp(void);
+static Maybe_charp Maybe_just_charp(char* value);
+static void HashMap_grow_String_charp(HashMap_String_charp* self);
 static int HashMap_find_String_CReader(HashMap_String_CReader* self, String key);
 static Maybe_CReader Maybe_nothing_CReader(void);
 static Maybe_CReader Maybe_just_CReader(CReader value);
@@ -1402,6 +1447,8 @@ static void Dynarr_reserve_charp(Dynarr_charp* self, int cap);
 static Slice_charp Slice_of_charp(char** data, int len);
 static void Dynarr_free_int(Dynarr_int* self);
 
+static Dynarr_charp link_flags;
+static HashMap_String_charp pkg_outputs;
 static HashMap_String_CReader readers;
 static Dynarr_charp include_dirs;
 static Buf command_defines;
@@ -3436,11 +3483,31 @@ static Decl Parser_directive(Parser* self, Decl decl)
     {
         decl = Parser_define(self, decl);
     }
+    else if (Parser_eat(self, "link"))
+    {
+        decl.kind = DeclKind_Link;
+        decl.name = Parser_quoted(self);
+    }
+    else if (Parser_eat(self, "pkg"))
+    {
+        decl.kind = DeclKind_Pkg;
+        decl.name = Parser_quoted(self);
+    }
     else
     {
         Parser_fail(self, "a directive");
     }
     return decl;
+}
+
+static String Parser_quoted(Parser* self)
+{
+    if (self->token.kind != TokenKind_StringLit)
+    {
+        Parser_fail(self, "a \"name\"");
+        return (String){ 0 };
+    }
+    return Parser_advance(self).text;
 }
 
 static Decl Parser_include(Parser* self, Decl decl)
@@ -5184,6 +5251,15 @@ void Unit_load(Unit* self, char* path, char* text, int is_main)
     i = 0;
     while (i < decls.len)
     {
+        if (decls.data[i].kind == DeclKind_Link || decls.data[i].kind == DeclKind_Pkg)
+        {
+            Unit_link(self, path, &decls.data[i]);
+        }
+        i++;
+    }
+    i = 0;
+    while (i < decls.len)
+    {
         if (decls.data[i].kind == DeclKind_Include)
         {
             Unit_include(self, path, &decls.data[i]);
@@ -5349,6 +5425,141 @@ Dynarr_charp Unit_deps(Unit* self, char* unit)
         }
     }
     return deps;
+}
+
+Dynarr_charp Unit_link_flags(void)
+{
+    return link_flags;
+}
+
+static void Unit_link(Unit* self, char* from, Decl* decl)
+{
+    if (decl->name.len < 2)
+    {
+        return;
+    }
+    String name = String_sub(decl->name, 1, decl->name.len - 1);
+    if (!Unit_plain_name(name))
+    {
+        Unit_link_error(self, from, decl, "not a library name");
+        return;
+    }
+    if (decl->kind == DeclKind_Link)
+    {
+        Buf flag = (Buf){ 0 };
+        Buf_add(&flag, "-l");
+        Buf_add_str(&flag, name);
+        Unit_add_link_flag(String_to_c(Buf_text(flag)));
+        return;
+    }
+    char* out = Unit_pkg_config(name);
+    if (out == 0)
+    {
+        Unit_link_error(self, from, decl, "no such pkg-config package");
+        return;
+    }
+    String text = String_from_cstr(out);
+    while (text.len > 0)
+    {
+        String word = String_trim(String_next(&text, ' '));
+        if (word.len == 0)
+        {
+            continue;
+        }
+        char* flag = String_to_c(word);
+        if (word.len > 2 && String_starts(word, String_from_cstr("-I")))
+        {
+            Pre_add_dir(flag + 2);
+        }
+        else if (word.len > 2 && String_starts(word, String_from_cstr("-D")))
+        {
+            Pre_add_define(flag + 2);
+        }
+        Unit_add_link_flag(flag);
+    }
+}
+
+static void Unit_link_error(Unit* self, char* from, Decl* decl, char* msg)
+{
+    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = msg, .name = decl->name, };
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
+static int Unit_plain_name(String name)
+{
+    if (name.len == 0)
+    {
+        return 0;
+    }
+    for (int i = 0; i < name.len; i++)
+    {
+        char c = name.data[i];
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '+';
+        if (!ok)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void Unit_add_link_flag(char* flag)
+{
+    for (int i = 0; i < link_flags.len; i++)
+    {
+        if ((strcmp(link_flags.data[i], flag) == 0))
+        {
+            return;
+        }
+    }
+    Dynarr_push_charp(&link_flags, flag);
+}
+
+static char* Unit_pkg_config(String name)
+{
+    Maybe_charp cached = HashMap_get_String_charp(&pkg_outputs, name);
+    if (cached.kind == MaybeKind_Just)
+    {
+        return cached.value;
+    }
+    char* out = Unit_run_pkg_config(name);
+    HashMap_set_String_charp(&pkg_outputs, String_from_cstr(String_to_c(name)), out);
+    return out;
+}
+
+static char* Unit_run_pkg_config(String name)
+{
+    char cmd[512];
+
+    snprintf(cmd, sizeof(cmd), "pkg-config --cflags --libs '%.*s' 2>/dev/null", name.len, name.data);
+
+    FILE *p = popen(cmd, "r");
+
+    if (!p)
+    {
+        return 0;
+    }
+
+    char    *out = malloc(8192);
+    size_t  n = fread(out, 1, 8191, p);
+
+    out[n] = 0;
+
+    if (pclose(p) != 0)
+    {
+        free(out);
+        return 0;
+    }
+
+    for (size_t i = 0; i < n; i++)
+    {
+        if (out[i] == '\n' || out[i] == '\t')
+        {
+            out[i] = ' ';
+        }
+    }
+
+    return out;
 }
 
 CReader CReader_header(String name)
@@ -8445,6 +8656,8 @@ int Run_main(int argc, char** argv)
     Dynarr_push_charp(&cc, "-o");
     Dynarr_push_charp(&cc, program);
     Dynarr_extend_charp(&cc, Dynarr_slice_charp(&flags));
+    Dynarr_charp links = Unit_link_flags();
+    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&links));
     Dynarr_push_charp(&cc, "-lm");
     Dynarr_push_charp(&cc, 0);
     int status = Run_spawn(cc.data[0], cc.data);
@@ -8892,6 +9105,35 @@ static void Dynarr_push_Use(Dynarr_Use* self, Use value)
     self->data[self->len++] = value;
 }
 
+static Maybe_charp HashMap_get_String_charp(HashMap_String_charp* self, String key)
+{
+    int at = HashMap_find_String_charp(self, key);
+    if (at < 0)
+    {
+        return Maybe_nothing_charp();
+    }
+    return Maybe_just_charp(self->values.data[at]);
+}
+
+static void HashMap_set_String_charp(HashMap_String_charp* self, String key, char* value)
+{
+    int at = HashMap_find_String_charp(self, key);
+    if (at >= 0)
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (self->keys.len * 2 >= self->heads.len)
+    {
+        HashMap_grow_String_charp(self);
+    }
+    int h = String_hash(key) % self->heads.len;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_charp(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.len - 1;
+}
+
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key)
 {
     int at = HashMap_find_String_CReader(self, key);
@@ -9158,6 +9400,56 @@ static int Slice_find_String(Slice_String self, String value)
         }
     }
     return -1;
+}
+
+static int HashMap_find_String_charp(HashMap_String_charp* self, String key)
+{
+    if (self->heads.len == 0)
+    {
+        return -1;
+    }
+    for (int i = self->heads.data[String_hash(key) % self->heads.len]; i >= 0; i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static Maybe_charp Maybe_nothing_charp(void)
+{
+    return (Maybe_charp){ .kind = MaybeKind_Nothing, };
+}
+
+static Maybe_charp Maybe_just_charp(char* value)
+{
+    return (Maybe_charp){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static void HashMap_grow_String_charp(HashMap_String_charp* self)
+{
+    int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
+    if (size == 0)
+    {
+        size = 16;
+    }
+    Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
+    for (int i = 0; i < size; i++)
+    {
+        Dynarr_push_int(&self->heads, -1);
+    }
+    for (int i = 0; i < self->keys.len; i++)
+    {
+        int h = String_hash(self->keys.data[i]) % size;
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
 }
 
 static int HashMap_find_String_CReader(HashMap_String_CReader* self, String key)
