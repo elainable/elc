@@ -1,13 +1,14 @@
 #module "./elcc_unit.elc"
 
-// the -I folders of the compile_flags.txt nearest to path, in its folder or one above, as
-// clangd reads it: one flag per line, -Idir or -I then dir; a relative dir is from that folder.
-// They take the place of the -I ones before
+// the -I folders and -D macros of the compile_flags.txt nearest to path, in its folder or one
+// above, as clangd reads it: one flag per line, -Idir or -I then dir (a relative dir is from
+// that folder), -DNAME=value or -D then NAME=value. They take the place of the ones before
 func Pre::flags(c_string path)
 {
     c_string dir = Path::real(Path::dir(path));
 
     include_dirs.len = 0;
+    Buf::clear(&command_defines);
 
     for (;;)
     {
@@ -32,6 +33,7 @@ func Pre::flags(c_string path)
 static func Pre::add_flags(c_string dir, String text)
 {
     int next_is_dir = 0;
+    int next_is_define = 0;
 
     while (text.len > 0)
     {
@@ -42,13 +44,26 @@ static func Pre::add_flags(c_string dir, String text)
             Pre::add_flag_dir(dir, line);
             next_is_dir = 0;
         }
+        else if (next_is_define)
+        {
+            Pre::add_define(String::to_c(line));
+            next_is_define = 0;
+        }
         else if (String::is(line, "-I"))
         {
             next_is_dir = 1;
         }
+        else if (String::is(line, "-D"))
+        {
+            next_is_define = 1;
+        }
         else if (String::starts(line, String::from_cstr("-I")))
         {
             Pre::add_flag_dir(dir, String::sub(line, 2, line.len));
+        }
+        else if (String::starts(line, String::from_cstr("-D")))
+        {
+            Pre::add_define(String::to_c(String::sub(line, 2, line.len)));
         }
     }
 }

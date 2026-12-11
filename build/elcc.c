@@ -10,6 +10,8 @@
 #include <ctype.h>
 #include <glob.h>
 #include <unistd.h>
+#include <signal.h>
+#include <sys/wait.h>
 
 typedef struct Unit Unit;
 typedef struct Diag Diag;
@@ -1079,6 +1081,7 @@ int Pre_include_name(Pre* self, String name, char* from, int next);
 int Pre_macro(Pre* self, String name);
 void Pre_undef(Pre* self, String name);
 void Pre_define(Pre* self, Dynarr_PTok line, char* file);
+void Pre_add_define(char* def);
 Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active);
 int Pre_eval(Pre* self, Dynarr_PTok line);
 long If_cond(Dynarr_PTok toks, int* at);
@@ -1130,7 +1133,10 @@ void Transpiler_member(Transpiler* self, Expr* expr);
 void Transpiler_struct_lit(Transpiler* self, Expr* expr);
 String Transpiler_header(Transpiler* self);
 String Transpiler_source(Transpiler* self);
+int Run_main(int argc, char** argv);
 static void print_diag(Unit* unit, Diag diag);
+static int take_flag(int argc, char** argv, int i);
+static int load(char* path, Unit* unit);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
@@ -1249,6 +1255,7 @@ static int Pre_is_wrapper(String word);
 static TokenKind Pre_token_kind(PTok tok);
 static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file);
 static void Pre_add(Pre* self, Macro macro);
+static void Pre_command_line(Pre* self);
 static void Pre_builtins(Pre* self);
 static int Pre_has(Dynarr_String names, String name);
 static Dynarr_String Pre_with(Dynarr_String names, String name);
@@ -1319,6 +1326,10 @@ static void Transpiler_global(Transpiler* self, Decl* decl);
 static void Transpiler_decl(Transpiler* self, Decl* decl);
 static char* Transpiler_guard_name(char* unit);
 static void Transpiler_guard(Buf* out, char* unit);
+static char* Run_temp_dir(void);
+static void Run_clean(char* dir, char* source, char* program);
+static char* Run_compiler(void);
+static int Run_spawn(char* path, char** argv);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static Maybe_long Maybe_nothing_long(void);
 static Maybe_long Maybe_just_long(long value);
@@ -1364,6 +1375,8 @@ static Maybe_PTok Dynarr_pop_PTok(Dynarr_PTok* self);
 static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values);
 static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self);
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value);
+static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values);
+static Slice_charp Dynarr_slice_charp(Dynarr_charp* self);
 static Expr* Mem_alloc_Expr(int count);
 static Stat* Mem_alloc_Stat(int count);
 static Type* Mem_alloc_Type(int count);
@@ -1377,8 +1390,6 @@ static Maybe_CReader Maybe_nothing_CReader(void);
 static Maybe_CReader Maybe_just_CReader(CReader value);
 static void HashMap_grow_String_CReader(HashMap_String_CReader* self);
 static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value);
-static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values);
-static Slice_charp Dynarr_slice_charp(Dynarr_charp* self);
 static int HashMap_find_String_int(HashMap_String_int* self, String key);
 static Maybe_int Maybe_nothing_int(void);
 static Maybe_int Maybe_just_int(int value);
@@ -1387,12 +1398,13 @@ static Maybe_PTok Maybe_nothing_PTok(void);
 static Maybe_PTok Maybe_just_PTok(PTok value);
 static void Dynarr_reserve_PTok(Dynarr_PTok* self, int cap);
 static Slice_PTok Slice_of_PTok(PTok* data, int len);
-static void Dynarr_free_int(Dynarr_int* self);
 static void Dynarr_reserve_charp(Dynarr_charp* self, int cap);
 static Slice_charp Slice_of_charp(char** data, int len);
+static void Dynarr_free_int(Dynarr_int* self);
 
 static HashMap_String_CReader readers;
 static Dynarr_charp include_dirs;
+static Buf command_defines;
 static void print_diag(Unit* unit, Diag diag)
 {
     String  msg = Diag_message(diag);
@@ -1408,12 +1420,63 @@ static void print_diag(Unit* unit, Diag diag)
     }
 }
 
+static int take_flag(int argc, char** argv, int i)
+{
+    String arg = String_from_cstr(argv[i]);
+    int dir = String_starts(arg, String_from_cstr("-I"));
+    int define = String_starts(arg, String_from_cstr("-D"));
+    if (!dir && !define)
+    {
+        return 0;
+    }
+    char* value = argv[i] + 2;
+    int used = 1;
+    if (arg.len == 2)
+    {
+        if (i + 1 >= argc)
+        {
+            return -1;
+        }
+        value = argv[i + 1];
+        used = 2;
+    }
+    if (dir)
+    {
+        Pre_add_dir(value);
+    }
+    else
+    {
+        Pre_add_define(value);
+    }
+    return used;
+}
+
+static int load(char* path, Unit* unit)
+{
+    char* text = File_read(path);
+    if (text == 0)
+    {
+        fprintf(stderr, "elcc: can't read %s\n", path);
+        return 0;
+    }
+    (*unit) = Unit_check(path, text);
+    for (int i = 0; i < unit->diags.len; i++)
+    {
+        print_diag(unit, unit->diags.data[i]);
+    }
+    return unit->diags.len == 0;
+}
+
 int main(int argc, char** argv)
 {
     if (argc == 2 && String_is(String_from_cstr(argv[1]), "--version"))
     {
         printf("elcc %s\n", ELC_VERSION);
         return 0;
+    }
+    if (argc >= 2 && String_is(String_from_cstr(argv[1]), "run"))
+    {
+        return Run_main(argc - 2, argv + 2);
     }
     int lines = 0;
     Dynarr_charp files = (Dynarr_charp){ 0 };
@@ -1424,19 +1487,15 @@ int main(int argc, char** argv)
         {
             lines = 1;
         }
-        else if (String_is(arg, "-I") && i + 1 < argc)
-        {
-            i++;
-            Pre_add_dir(argv[i]);
-        }
-        else if (String_starts(arg, String_from_cstr("-I")) && arg.len > 2)
-        {
-            Pre_add_dir(argv[i] + 2);
-        }
         else if (String_starts(arg, String_from_cstr("-")))
         {
-            print_usage();
-            return 1;
+            int used = take_flag(argc, argv, i);
+            if (used <= 0)
+            {
+                print_usage();
+                return 1;
+            }
+            i += used - 1;
         }
         else
         {
@@ -1448,18 +1507,8 @@ int main(int argc, char** argv)
         print_usage();
         return 1;
     }
-    char* text = File_read(files.data[0]);
-    if (text == 0)
-    {
-        print_usage();
-        return 1;
-    }
-    Unit unit = Unit_check(files.data[0], text);
-    for (int i = 0; i < unit.diags.len; i++)
-    {
-        print_diag(&unit, unit.diags.data[i]);
-    }
-    if (unit.diags.len > 0)
+    Unit unit = (Unit){ 0 };
+    if (!load(files.data[0], &unit))
     {
         return 1;
     }
@@ -1515,8 +1564,9 @@ static int write_units(Unit* unit, char* dir, int lines)
 
 static void print_usage(void)
 {
-    fprintf(stderr, "usage: elcc [-g] [-I dir] file.elc out.c, or out/ for a .c and .h per #header\n"
-        "       -g adds #line, -I dir is looked in first for C headers\n"
+    fprintf(stderr, "usage: elcc [-g] [-I dir] [-D name[=value]] file.elc out.c, or out/ for a .c and .h per #header\n"
+        "       -g adds #line, -I dir is looked in first for C headers, -D defines a macro for them\n"
+        "       elcc run [-I dir] [-D x] [cc flags] file.elc [args]: build with $CC (else tcc, else cc) and run\n"
         "       elcc --version\n");
 }
 
@@ -5530,6 +5580,7 @@ void Pre_flags(char* path)
 {
     char* dir = Path_real(Path_dir(path));
     include_dirs.len = 0;
+    Buf_clear(&command_defines);
     for (;;)
     {
         char* text = File_read(Path_join(dir, String_from_cstr("compile_flags.txt")));
@@ -5549,6 +5600,7 @@ void Pre_flags(char* path)
 static void Pre_add_flags(char* dir, String text)
 {
     int next_is_dir = 0;
+    int next_is_define = 0;
     while (text.len > 0)
     {
         String line = String_trim(String_next(&text, '\n'));
@@ -5557,13 +5609,26 @@ static void Pre_add_flags(char* dir, String text)
             Pre_add_flag_dir(dir, line);
             next_is_dir = 0;
         }
+        else if (next_is_define)
+        {
+            Pre_add_define(String_to_c(line));
+            next_is_define = 0;
+        }
         else if (String_is(line, "-I"))
         {
             next_is_dir = 1;
         }
+        else if (String_is(line, "-D"))
+        {
+            next_is_define = 1;
+        }
         else if (String_starts(line, String_from_cstr("-I")))
         {
             Pre_add_flag_dir(dir, String_sub(line, 2, line.len));
+        }
+        else if (String_starts(line, String_from_cstr("-D")))
+        {
+            Pre_add_define(String_to_c(String_sub(line, 2, line.len)));
         }
     }
 }
@@ -5582,6 +5647,7 @@ Pre Pre_new(void)
 {
     Pre pre = (Pre){ .dirs = Pre_dirs(), };
     Pre_builtins(&pre);
+    Pre_command_line(&pre);
     return pre;
 }
 
@@ -5949,6 +6015,38 @@ void Pre_define(Pre* self, Dynarr_PTok line, char* file)
     }
     macro.body = Pre_rest(line, i);
     Pre_add(self, macro);
+}
+
+void Pre_add_define(char* def)
+{
+    int i = 0;
+    Buf_add(&command_defines, "#define ");
+    while (def[i] != 0 && def[i] != '=')
+    {
+        Buf_add_char(&command_defines, def[i]);
+        i++;
+    }
+    Buf_add_char(&command_defines, ' ');
+    if (def[i] == '=')
+    {
+        Buf_add(&command_defines, def + i + 1);
+    }
+    else
+    {
+        Buf_add(&command_defines, "1");
+    }
+    Buf_add_char(&command_defines, '\n');
+}
+
+static void Pre_command_line(Pre* self)
+{
+    if (command_defines.len == 0)
+    {
+        return;
+    }
+    CFile file = (CFile){ .path = "<command line>", .dir = -1, .toks = CLex_all(String_to_c(Buf_text(command_defines))), };
+    Dynarr_push_CFile(&self->files, file);
+    Pre_run(self, self->files.len - 1);
 }
 
 static void Pre_builtins(Pre* self)
@@ -8275,6 +8373,211 @@ String Transpiler_source(Transpiler* self)
     return Buf_text(c);
 }
 
+int Run_main(int argc, char** argv)
+{
+    Dynarr_charp flags = (Dynarr_charp){ 0 };
+    int i = 0;
+    while (i < argc)
+    {
+        String arg = String_from_cstr(argv[i]);
+        if (!String_starts(arg, String_from_cstr("-")))
+        {
+            break;
+        }
+        if (String_is(arg, "-g"))
+        {
+            i++;
+            continue;
+        }
+        int used = take_flag(argc, argv, i);
+        if (used < 0)
+        {
+            print_usage();
+            return 1;
+        }
+        if (used == 0)
+        {
+            used = 1;
+        }
+        for (int k = 0; k < used; k++)
+        {
+            Dynarr_push_charp(&flags, argv[i + k]);
+        }
+        i += used;
+    }
+    if (i >= argc)
+    {
+        print_usage();
+        return 1;
+    }
+    char* file = argv[i];
+    Unit unit = (Unit){ 0 };
+    if (!load(file, &unit))
+    {
+        return 1;
+    }
+    if (file[0] != '/' && !load(Path_real(file), &unit))
+    {
+        return 1;
+    }
+    Transpiler transpiler = Transpiler_new(&unit);
+    transpiler.lines = 1;
+    char* dir = Run_temp_dir();
+    if (dir == 0)
+    {
+        fprintf(stderr, "elcc run: can't make a temporary folder\n");
+        return 1;
+    }
+    char* source = Path_join(dir, String_from_cstr("main.c"));
+    char* program = Path_join(dir, String_from_cstr("main"));
+    if (!File_write(source, Transpiler_run(&transpiler)))
+    {
+        fprintf(stderr, "elcc run: can't write %s\n", source);
+        {
+            int elc_ret = 1;
+            Run_clean(dir, source, program);
+            return elc_ret;
+        }
+    }
+    Dynarr_charp cc = (Dynarr_charp){ 0 };
+    Dynarr_push_charp(&cc, Run_compiler());
+    Dynarr_push_charp(&cc, source);
+    Dynarr_push_charp(&cc, "-o");
+    Dynarr_push_charp(&cc, program);
+    Dynarr_extend_charp(&cc, Dynarr_slice_charp(&flags));
+    Dynarr_push_charp(&cc, "-lm");
+    Dynarr_push_charp(&cc, 0);
+    int status = Run_spawn(cc.data[0], cc.data);
+    if (status != 0)
+    {
+        {
+            int elc_ret = status;
+            Run_clean(dir, source, program);
+            return elc_ret;
+        }
+    }
+    Dynarr_charp args = (Dynarr_charp){ 0 };
+    Dynarr_push_charp(&args, file);
+    for (int k = i + 1; k < argc; k++)
+    {
+        Dynarr_push_charp(&args, argv[k]);
+    }
+    Dynarr_push_charp(&args, 0);
+    {
+        int elc_ret = Run_spawn(program, args.data);
+        Run_clean(dir, source, program);
+        return elc_ret;
+    }
+}
+
+static char* Run_temp_dir(void)
+{
+    const char *base = getenv("TMPDIR");
+
+    if (!base || !*base)
+    {
+        base = "/tmp";
+    }
+
+    char *dir = malloc(strlen(base) + 32);
+
+    sprintf(dir, "%s/elcc-run-XXXXXX", base);
+
+    if (!mkdtemp(dir))
+    {
+        free(dir);
+        return 0;
+    }
+
+    return dir;
+}
+
+static void Run_clean(char* dir, char* source, char* program)
+{
+    unlink(program);
+    unlink(source);
+    rmdir(dir);
+}
+
+static char* Run_compiler(void)
+{
+    const char *cc = getenv("CC");
+
+    if (cc && *cc)
+    {
+        return (char *)cc;
+    }
+
+    const char *path = getenv("PATH");
+
+    if (path)
+    {
+        char *dirs = strdup(path);
+
+        for (char *d = strtok(dirs, ":"); d; d = strtok(0, ":"))
+        {
+            char tcc[4096];
+
+            snprintf(tcc, sizeof(tcc), "%s/tcc", *d ? d : ".");
+
+            if (access(tcc, X_OK) == 0)
+            {
+                free(dirs);
+                return "tcc";
+            }
+        }
+
+        free(dirs);
+    }
+
+    return "cc";
+}
+
+static int Run_spawn(char* path, char** argv)
+{
+    struct sigaction ignore, old_int, old_quit;
+
+    memset(&ignore, 0, sizeof(ignore));
+    ignore.sa_handler = SIG_IGN;
+    sigaction(SIGINT, &ignore, &old_int);
+    sigaction(SIGQUIT, &ignore, &old_quit);
+
+    pid_t pid = fork();
+
+    if (pid == 0)
+    {
+        sigaction(SIGINT, &old_int, 0);
+        sigaction(SIGQUIT, &old_quit, 0);
+        execvp(path, argv);
+        fprintf(stderr, "elcc run: can't run %s\n", path);
+        _exit(127);
+    }
+
+    int status = 127;
+
+    if (pid > 0)
+    {
+        while (waitpid(pid, &status, 0) < 0)
+        {
+        }
+    }
+
+    sigaction(SIGINT, &old_int, 0);
+    sigaction(SIGQUIT, &old_quit, 0);
+
+    if (pid < 0)
+    {
+        return 127;
+    }
+
+    if (WIFSIGNALED(status))
+    {
+        return 128 + WTERMSIG(status);
+    }
+
+    return WEXITSTATUS(status);
+}
+
 static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 {
     if (self->len == self->cap)
@@ -8769,6 +9072,20 @@ static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values)
+{
+    Dynarr_reserve_charp(self, self->len + values.len);
+    for (int i = 0; i < values.len; i++)
+    {
+        Dynarr_push_charp(self, values.data[i]);
+    }
+}
+
+static Slice_charp Dynarr_slice_charp(Dynarr_charp* self)
+{
+    return Slice_of_charp(self->data, self->len);
+}
+
 static Expr* Mem_alloc_Expr(int count)
 {
     return malloc(sizeof(Expr) * count);
@@ -8906,20 +9223,6 @@ static void Dynarr_push_CReader(Dynarr_CReader* self, CReader value)
     self->data[self->len++] = value;
 }
 
-static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values)
-{
-    Dynarr_reserve_charp(self, self->len + values.len);
-    for (int i = 0; i < values.len; i++)
-    {
-        Dynarr_push_charp(self, values.data[i]);
-    }
-}
-
-static Slice_charp Dynarr_slice_charp(Dynarr_charp* self)
-{
-    return Slice_of_charp(self->data, self->len);
-}
-
 static int HashMap_find_String_int(HashMap_String_int* self, String key)
 {
     if (self->heads.len == 0)
@@ -8994,14 +9297,6 @@ static Slice_PTok Slice_of_PTok(PTok* data, int len)
     return (Slice_PTok){ .data = data, .len = len, };
 }
 
-static void Dynarr_free_int(Dynarr_int* self)
-{
-    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
-    self->data = 0;
-    self->len = 0;
-    self->cap = 0;
-}
-
 static void Dynarr_reserve_charp(Dynarr_charp* self, int cap)
 {
     if (cap > self->cap)
@@ -9014,5 +9309,13 @@ static void Dynarr_reserve_charp(Dynarr_charp* self, int cap)
 static Slice_charp Slice_of_charp(char** data, int len)
 {
     return (Slice_charp){ .data = data, .len = len, };
+}
+
+static void Dynarr_free_int(Dynarr_int* self)
+{
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
 }
 

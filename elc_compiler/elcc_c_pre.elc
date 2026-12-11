@@ -39,6 +39,7 @@ func Pre::new() -> Pre
     };
 
     Pre::builtins(&pre);
+    Pre::command_line(&pre);
 
     return pre;
 }

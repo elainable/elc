@@ -1118,6 +1118,7 @@ int Pre_include_name(Pre* self, String name, char* from, int next);
 int Pre_macro(Pre* self, String name);
 void Pre_undef(Pre* self, String name);
 void Pre_define(Pre* self, Dynarr_PTok line, char* file);
+void Pre_add_define(char* def);
 Dynarr_PTok Pre_expand(Pre* self, Dynarr_PTok toks, Dynarr_String active);
 int Pre_eval(Pre* self, Dynarr_PTok line);
 long If_cond(Dynarr_PTok toks, int* at);
@@ -1297,6 +1298,7 @@ static int Pre_is_wrapper(String word);
 static TokenKind Pre_token_kind(PTok tok);
 static void Pre_flush(Pre* self, Dynarr_PTok* text, char* file);
 static void Pre_add(Pre* self, Macro macro);
+static void Pre_command_line(Pre* self);
 static void Pre_builtins(Pre* self);
 static int Pre_has(Dynarr_String names, String name);
 static Dynarr_String Pre_with(Dynarr_String names, String name);
@@ -1463,6 +1465,7 @@ static Slice_charp Slice_of_charp(char** data, int len);
 
 static HashMap_String_CReader readers;
 static Dynarr_charp include_dirs;
+static Buf command_defines;
 int main(void)
 {
     Server server = (Server){ 0 };
@@ -5487,6 +5490,7 @@ void Pre_flags(char* path)
 {
     char* dir = Path_real(Path_dir(path));
     include_dirs.len = 0;
+    Buf_clear(&command_defines);
     for (;;)
     {
         char* text = File_read(Path_join(dir, String_from_cstr("compile_flags.txt")));
@@ -5506,6 +5510,7 @@ void Pre_flags(char* path)
 static void Pre_add_flags(char* dir, String text)
 {
     int next_is_dir = 0;
+    int next_is_define = 0;
     while (text.len > 0)
     {
         String line = String_trim(String_next(&text, '\n'));
@@ -5514,13 +5519,26 @@ static void Pre_add_flags(char* dir, String text)
             Pre_add_flag_dir(dir, line);
             next_is_dir = 0;
         }
+        else if (next_is_define)
+        {
+            Pre_add_define(String_to_c(line));
+            next_is_define = 0;
+        }
         else if (String_is(line, "-I"))
         {
             next_is_dir = 1;
         }
+        else if (String_is(line, "-D"))
+        {
+            next_is_define = 1;
+        }
         else if (String_starts(line, String_from_cstr("-I")))
         {
             Pre_add_flag_dir(dir, String_sub(line, 2, line.len));
+        }
+        else if (String_starts(line, String_from_cstr("-D")))
+        {
+            Pre_add_define(String_to_c(String_sub(line, 2, line.len)));
         }
     }
 }
@@ -5539,6 +5557,7 @@ Pre Pre_new(void)
 {
     Pre pre = (Pre){ .dirs = Pre_dirs(), };
     Pre_builtins(&pre);
+    Pre_command_line(&pre);
     return pre;
 }
 
@@ -5906,6 +5925,38 @@ void Pre_define(Pre* self, Dynarr_PTok line, char* file)
     }
     macro.body = Pre_rest(line, i);
     Pre_add(self, macro);
+}
+
+void Pre_add_define(char* def)
+{
+    int i = 0;
+    Buf_add(&command_defines, "#define ");
+    while (def[i] != 0 && def[i] != '=')
+    {
+        Buf_add_char(&command_defines, def[i]);
+        i++;
+    }
+    Buf_add_char(&command_defines, ' ');
+    if (def[i] == '=')
+    {
+        Buf_add(&command_defines, def + i + 1);
+    }
+    else
+    {
+        Buf_add(&command_defines, "1");
+    }
+    Buf_add_char(&command_defines, '\n');
+}
+
+static void Pre_command_line(Pre* self)
+{
+    if (command_defines.len == 0)
+    {
+        return;
+    }
+    CFile file = (CFile){ .path = "<command line>", .dir = -1, .toks = CLex_all(String_to_c(Buf_text(command_defines))), };
+    Dynarr_push_CFile(&self->files, file);
+    Pre_run(self, self->files.len - 1);
 }
 
 static void Pre_builtins(Pre* self)

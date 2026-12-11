@@ -22,8 +22,13 @@ elcc file.elc out.c           # one C file
 elcc file.elc out/            # a .c and .h per #header
 elcc -g file.elc out.c        # with #line: gdb and C errors show .elc lines
 elcc -I dir file.elc out.c    # C headers in dir too: $(pkg-config --cflags-only-I x)
+elcc -D NAME=1 file.elc out.c # a macro for the C headers elc reads; give cc the same -D
+elcc run file.elc a b         # build with #line in a temporary folder and run with a b
+elcc run $(pkg-config --cflags --libs x) file.elc
 elcc --version
 ```
+
+`elcc run` builds with `$CC`, else tcc, else cc, and exits with the program's code. `-I` and `-D` before the file are read by elcc and given to the C compiler; other flags (`-lm`, `-O2`, `-pthread`) go to the C compiler only.
 
 Library: `ELCL_PATH`, else `../elc_library`, else the installed one.
 Language server: `-I` lines of the nearest `compile_flags.txt`, as clangd reads them.

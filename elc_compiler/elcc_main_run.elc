@@ -1,0 +1,248 @@
+#module "./elcc_main.elc"
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include elcl::{String, Path, Dynarr}
+
+// elcc run [flags] file.elc [args]: file.elc to C with #line in a new temporary folder,
+// built with $CC (else tcc, else cc) and run with args; its exit code is elcc's.
+// -I and -D are read by elcc and given to the C compiler too; other flags (-lm, -O2,
+// -pthread, $(pkg-config --cflags --libs x)) go to the C compiler only
+func Run::main(int argc, c_string* argv) -> int
+{
+    Dynarr<c_string>    flags = Dynarr<c_string> {};
+    int                 i = 0;
+
+    while (i < argc)
+    {
+        String arg = String::from_cstr(argv[i]);
+
+        if (!String::starts(arg, String::from_cstr("-")))
+        {
+            break;
+        }
+
+        if (String::is(arg, "-g"))
+        {
+            i++;
+            continue;    // always on: C errors show .elc lines
+        }
+
+        int used = take_flag(argc, argv, i);
+
+        if (used < 0)
+        {
+            print_usage();
+
+            return 1;
+        }
+
+        // -I and -D are given on as they are; any other flag is the C compiler's alone
+        if (used == 0)
+        {
+            used = 1;
+        }
+
+        for (int k = 0; k < used; k++)
+        {
+            Dynarr::push(&flags, argv[i + k]);
+        }
+
+        i += used;
+    }
+
+    if (i >= argc)
+    {
+        print_usage();
+
+        return 1;
+    }
+
+    c_string    file = argv[i];
+    Unit        unit = Unit {};
+
+    if (!load(file, &unit))
+    {
+        return 1;
+    }
+
+    // errors above show the path as given; the C gets the full one, since tcc reads a
+    // relative #line from the folder of the .c, which is the temporary one
+    if (file[0] != '/' && !load(Path::real(file), &unit))
+    {
+        return 1;
+    }
+
+    Transpiler transpiler = Transpiler::new(&unit);
+
+    transpiler.lines = 1;
+
+    c_string dir = Run::temp_dir();
+
+    if (dir == 0)
+    {
+        fprintf(stderr, "elcc run: can't make a temporary folder\n");
+
+        return 1;
+    }
+
+    c_string    source = Path::join(dir, String::from_cstr("main.c"));
+    c_string    program = Path::join(dir, String::from_cstr("main"));
+
+    defer Run::clean(dir, source, program);
+
+    if (!File::write(source, Transpiler::run(&transpiler)))
+    {
+        fprintf(stderr, "elcc run: can't write %s\n", source);
+
+        return 1;
+    }
+
+    // flags after the source, so -l finds what it uses
+    Dynarr<c_string> cc = Dynarr<c_string> {};
+
+    Dynarr::push(&cc, Run::compiler());
+    Dynarr::push(&cc, source);
+    Dynarr::push(&cc, "-o");
+    Dynarr::push(&cc, program);
+    Dynarr::extend(&cc, Dynarr::slice(&flags));
+    Dynarr::push(&cc, "-lm");
+    Dynarr::push(&cc, 0);
+
+    int status = Run::spawn(cc.data[0], cc.data);
+
+    if (status != 0)
+    {
+        return status;
+    }
+
+    // the program sees file.elc as its name
+    Dynarr<c_string> args = Dynarr<c_string> {};
+
+    Dynarr::push(&args, file);
+
+    for (int k = i + 1; k < argc; k++)
+    {
+        Dynarr::push(&args, argv[k]);
+    }
+
+    Dynarr::push(&args, 0);
+
+    return Run::spawn(program, args.data);
+}
+
+// $TMPDIR/elcc-run-XXXXXX, or 0
+static func Run::temp_dir() -> c_string
+inline {
+    const char *base = getenv("TMPDIR");
+
+    if (!base || !*base)
+    {
+        base = "/tmp";
+    }
+
+    char *dir = malloc(strlen(base) + 32);
+
+    sprintf(dir, "%s/elcc-run-XXXXXX", base);
+
+    if (!mkdtemp(dir))
+    {
+        free(dir);
+        return 0;
+    }
+
+    return dir;
+}
+
+static func Run::clean(c_string dir, c_string source, c_string program)
+inline {
+    unlink(program);
+    unlink(source);
+    rmdir(dir);
+}
+
+// $CC, else tcc when it is in $PATH, else cc
+static func Run::compiler() -> c_string
+inline {
+    const char *cc = getenv("CC");
+
+    if (cc && *cc)
+    {
+        return (char *)cc;
+    }
+
+    const char *path = getenv("PATH");
+
+    if (path)
+    {
+        char *dirs = strdup(path);
+
+        for (char *d = strtok(dirs, ":"); d; d = strtok(0, ":"))
+        {
+            char tcc[4096];
+
+            snprintf(tcc, sizeof(tcc), "%s/tcc", *d ? d : ".");
+
+            if (access(tcc, X_OK) == 0)
+            {
+                free(dirs);
+                return "tcc";
+            }
+        }
+
+        free(dirs);
+    }
+
+    return "cc";
+}
+
+// runs argv (0 at the end) and waits: its exit code, 128 + the signal that ended it,
+// or 127 when it can't start. Ctrl-C goes to the child; elcc waits, then cleans up
+static func Run::spawn(c_string path, c_string* argv) -> int
+inline {
+    struct sigaction ignore, old_int, old_quit;
+
+    memset(&ignore, 0, sizeof(ignore));
+    ignore.sa_handler = SIG_IGN;
+    sigaction(SIGINT, &ignore, &old_int);
+    sigaction(SIGQUIT, &ignore, &old_quit);
+
+    pid_t pid = fork();
+
+    if (pid == 0)
+    {
+        sigaction(SIGINT, &old_int, 0);
+        sigaction(SIGQUIT, &old_quit, 0);
+        execvp(path, argv);
+        fprintf(stderr, "elcc run: can't run %s\n", path);
+        _exit(127);
+    }
+
+    int status = 127;
+
+    if (pid > 0)
+    {
+        while (waitpid(pid, &status, 0) < 0)
+        {
+        }
+    }
+
+    sigaction(SIGINT, &old_int, 0);
+    sigaction(SIGQUIT, &old_quit, 0);
+
+    if (pid < 0)
+    {
+        return 127;
+    }
+
+    if (WIFSIGNALED(status))
+    {
+        return 128 + WTERMSIG(status);
+    }
+
+    return WEXITSTATUS(status);
+}
