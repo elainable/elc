@@ -10,6 +10,7 @@
 #include "elcl_hashmap.h"
 #include "elcc_ast.h"
 #include "elcc_diag.h"
+#include "elcc_parser.h"
 
 typedef struct Eval Eval;
 #ifndef ELC_TYPEDEF_Dynarr_Decl
@@ -171,6 +172,8 @@ struct Eval
     int cond_depth;
     int try_ok;
     int in_for_init;
+    int macro_depth;
+    Type want;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -254,6 +257,8 @@ void Eval_impl_func(Eval* self, Decl* decl, int index);
 Maybe_Type Eval_trait_self(Eval* self, Expr* call, Decl* member);
 int Eval_trait_impl(Eval* self, Expr* call, Decl* member);
 Dynarr_Type Eval_type_args(Eval* self, Expr* callee, Decl* func, Dynarr_Maybe_Type got);
+void Eval_want_args(Eval* self, Expr* callee, Decl* func, Dynarr_Type* args, Type want);
+void Eval_generic_args_ok(Eval* self, Expr* expr, Decl* func, Dynarr_Maybe_Type got, Dynarr_Type args);
 Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args);
 void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args);
 String Inline_value(String code);
@@ -262,6 +267,7 @@ void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);
 int Eval_find_var(Eval* self, String name);
 void Eval_declare_ok(Eval* self, String name, int line);
 void Eval_snapshot(Eval* self, int line);
+Maybe_Type Eval_expr_to(Eval* self, Expr* expr, Type want);
 Maybe_Type Eval_expr(Eval* self, Expr* expr);
 int Eval_type_path(Eval* self, Expr* expr);
 void Eval_writable(Eval* self, Expr* target, Maybe_Type type);

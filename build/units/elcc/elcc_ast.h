@@ -217,6 +217,7 @@ struct Decl
     int is_union;
     int has_params;
     int is_variadic;
+    int is_elc;
     int is_macro;
     Dynarr_String path;
     Dynarr_String names;

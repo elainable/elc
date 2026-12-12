@@ -23,8 +23,21 @@ static func int_type(String text) -> c_string
     return types[is_unsigned * 3 + (longs < 2 ? longs : 2)];
 }
 
+// expr, where a value of type want goes: return Maybe::nothing(); in a func that returns a Maybe
+func Eval::expr_to(Eval* self, Expr* expr, Type want) -> Maybe<Type>
+{
+    self.want = want;
+
+    return Eval::expr(self, expr);
+}
+
 func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
 {
+    // only a call or a ?: right here goes to it, not the exprs in them
+    Type want = self.want;
+
+    self.want = Type {};
+
     // 0 is also null, so it matches any type
     if (expr.kind == ExprKind::IntLit && String::is(expr.text, "0"))
     {
@@ -56,11 +69,11 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
 
             return Eval::expr(self, expr.lhs);
         case ExprKind::Cond:
-            return Eval::cond(self, expr);
+            return Eval::cond(self, expr, want);
         case ExprKind::Assign:
             return Eval::assign(self, expr);
         case ExprKind::Call:
-            return Eval::call(self, expr);
+            return Eval::call(self, expr, want);
         case ExprKind::Index:
             return Eval::index(self, expr);
         case ExprKind::Member:

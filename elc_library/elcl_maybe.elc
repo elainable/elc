@@ -35,14 +35,64 @@ func Maybe::just<T>(T value) -> Maybe<T>
     };
 }
 
-// An empty `Maybe`; `value` is left unset.
+// An empty `Maybe`; `value` is left unset. `T` comes from where it goes.
 //
 // ```
-// Maybe<int> m = Maybe::nothing::<int>();
+// Maybe<int> m = Maybe::nothing();
 // ```
 func Maybe::nothing<T>() -> Maybe<T>
 {
     return Maybe<T> {
         .kind = MaybeKind::Nothing,
     };
+}
+
+// 1 when `self` holds a value.
+//
+// ```
+// Maybe::has(Maybe::just(3)); // 1
+// ```
+func Maybe::has<T>(Maybe<T> self) -> int
+{
+    return self.kind == MaybeKind::Just;
+}
+
+// The value of `self`, else `fallback`.
+//
+// ```
+// Maybe::or(Maybe::nothing::<int>(), 0); // 0
+// ```
+func Maybe::or<T>(Maybe<T> self, T fallback) -> T
+{
+    return self.kind == MaybeKind::Just ? self.value : fallback;
+}
+
+// `f` of the value; `Nothing` stays `Nothing`.
+//
+// ```
+// Maybe::map(Maybe::just(3), twice); // Just 6
+// ```
+func Maybe::map<T, U>(Maybe<T> self, func(T) -> U f) -> Maybe<U>
+{
+    if (self.kind == MaybeKind::Nothing)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(f(self.value));
+}
+
+// `f` of the value, which may itself be `Nothing`; `Nothing` stays `Nothing`.
+//
+// ```
+// Maybe::then(Maybe::just(4), half); // Just 2
+// ```
+func Maybe::then<T, U>(Maybe<T> self, func(T) -> Maybe<U> f) -> Maybe<U>
+{
+    if (self.kind == MaybeKind::Nothing)
+    {
+        return Maybe::nothing();
+    }
+
+    return f(self.value);
 }

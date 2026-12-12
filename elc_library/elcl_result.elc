@@ -69,3 +69,78 @@ func Result::unwrap<T, E>(Result<T, E> self) -> Maybe<T>
         return Maybe::nothing::<T>();
     }
 }
+
+// 1 when `self` is `Success`.
+//
+// ```
+// Result::is_success(Result::success::<int, char*>(3)); // 1
+// ```
+func Result::is_success<T, E>(Result<T, E> self) -> int
+{
+    return self.kind == ResultKind::Success;
+}
+
+// 1 when `self` is `Fail`.
+//
+// ```
+// Result::is_fail(Result::fail::<int, char*>("bad")); // 1
+// ```
+func Result::is_fail<T, E>(Result<T, E> self) -> int
+{
+    return self.kind == ResultKind::Fail;
+}
+
+// The value of `self`, else `fallback`.
+//
+// ```
+// Result::or(Result::fail::<int, char*>("bad"), 0); // 0
+// ```
+func Result::or<T, E>(Result<T, E> self, T fallback) -> T
+{
+    return self.kind == ResultKind::Success ? self.value : fallback;
+}
+
+// `f` of the value; a `Fail` stays the same `Fail`.
+//
+// ```
+// Result::map(Result::success::<int, char*>(3), twice); // Success 6
+// ```
+func Result::map<T, E, U>(Result<T, E> self, func(T) -> U f) -> Result<U, E>
+{
+    if (self.kind == ResultKind::Fail)
+    {
+        return Result::fail(self.error);
+    }
+
+    return Result::success(f(self.value));
+}
+
+// `f` of the value, which may itself `Fail`; a `Fail` stays the same `Fail`.
+//
+// ```
+// Result::then(Result::success::<char*, char*>("3"), parse); // Success 3
+// ```
+func Result::then<T, E, U>(Result<T, E> self, func(T) -> Result<U, E> f) -> Result<U, E>
+{
+    if (self.kind == ResultKind::Fail)
+    {
+        return Result::fail(self.error);
+    }
+
+    return f(self.value);
+}
+
+// The value of `self` as a `Result`; `error` when it is `Nothing`.
+//
+// ```
+// int age = Maybe::or_fail(HashMap::get(&ages, name), "no one")?;
+// ```
+func Maybe::or_fail<T, E>(Maybe<T> self, E error) -> Result<T, E>
+{
+    if (self.kind == MaybeKind::Nothing)
+    {
+        return Result::fail(error);
+    }
+
+    return Result::success(self.value);
+}

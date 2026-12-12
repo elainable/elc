@@ -7,15 +7,20 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func) -> Dynarr<Maybe<Type>
 
     for (int i = 0; i < expr.args.len; i++)
     {
-        Maybe<Type> got = Eval::expr(self, &expr.args.data[i]);
+        // a param with a type arg of func in it goes to no known type yet
+        Maybe<Type> want = Maybe::nothing::<Type>();
+
+        if (func != 0 && i < func.fields.len)
+        {
+            want = Type::erase(func.fields.data[i].type, func.generics);
+        }
+
+        Maybe<Type> got = Eval::expr_to(self, &expr.args.data[i], want.kind == MaybeKind::Just ? want.value : Type {});
 
         Dynarr::push(&types, Eval::unalias_maybe(self, got));
 
         if (func != 0 && i < func.fields.len)
         {
-            Field       param = func.fields.data[i];
-            Maybe<Type> want = Type::erase(param.type, func.generics);
-
             Eval::check(self, expr.args.data[i].line, expr.args.data[i].span, want, got);
         }
     }
@@ -112,7 +117,7 @@ static func Eval::no_impl(Eval* self, Expr* expr, Decl* member) -> Maybe<Type>
     return Maybe::nothing::<Type>();
 }
 
-static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
+static func Eval::call(Eval* self, Expr* expr, Type want) -> Maybe<Type>
 {
     Expr* callee = expr.lhs;
 
@@ -166,6 +171,9 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
     Eval::format_ok(self, expr, func, name, types);
 
     Dynarr<Type> args = Eval::type_args(self, callee, func, types);
+
+    Eval::want_args(self, callee, func, &args, want);
+    Eval::generic_args_ok(self, expr, func, types, args);
 
     Eval::infer_ok(self, callee, func, args);
     Eval::bounds_ok(self, callee, func, args);

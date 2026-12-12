@@ -1391,7 +1391,7 @@ static void Transpiler_decl(Transpiler* self, Decl* decl)
     {
         Transpiler_global(self, decl);
     }
-    else if (decl->kind == DeclKind_Macro)
+    else if (decl->kind == DeclKind_Macro && !decl->is_elc)
     {
         Transpiler_macro(self, decl);
     }
@@ -1543,7 +1543,7 @@ static void Eval_var(Eval* self, Decl* decl)
     }
     if (decl->body != 0)
     {
-        Eval_check(self, decl->line, decl->body->span, type, Eval_expr(self, decl->body));
+        Eval_check(self, decl->line, decl->body->span, type, Eval_expr_to(self, decl->body, decl->type[0]));
     }
     Eval_push_var(self, type, decl->name, decl->line);
 }

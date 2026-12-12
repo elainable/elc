@@ -63,6 +63,10 @@ struct Eval
 
     // #macro uses being expanded inside each other: a macro that uses itself stops
     int             macro_depth;
+
+    // the type the expr being checked goes to, Maybe<int> m = ...: a type arg the args
+    // do not give comes from it, Maybe::nothing(); no name when there is none
+    Type            want;
 }
 
 // all decls are used for lookup; only the first check_len are checked.

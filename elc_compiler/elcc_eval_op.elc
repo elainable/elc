@@ -101,7 +101,7 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 }
 
 // cond ? a : b has the type of a and b
-static func Eval::cond(Eval* self, Expr* expr) -> Maybe<Type>
+static func Eval::cond(Eval* self, Expr* expr, Type want) -> Maybe<Type>
 {
     int try_ok = self.try_ok;
 
@@ -110,8 +110,8 @@ static func Eval::cond(Eval* self, Expr* expr) -> Maybe<Type>
     // only one of them runs
     self.try_ok = 0;
 
-    Maybe<Type> a = Eval::expr(self, expr.rhs);
-    Maybe<Type> b = Eval::expr(self, expr.other);
+    Maybe<Type> a = Eval::expr_to(self, expr.rhs, want);
+    Maybe<Type> b = Eval::expr_to(self, expr.other, want);
 
     self.try_ok = try_ok;
 
@@ -140,7 +140,7 @@ func Eval::writable(Eval* self, Expr* target, Maybe<Type> type)
 static func Eval::assign(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Maybe<Type> lhs = Eval::expr(self, expr.lhs);
-    Maybe<Type> rhs = Eval::expr(self, expr.rhs);
+    Maybe<Type> rhs = Eval::expr_to(self, expr.rhs, lhs.kind == MaybeKind::Just ? lhs.value : Type {});
     Maybe<Type> open = Eval::unalias_maybe(self, lhs);
 
     Eval::writable(self, expr.lhs, lhs);

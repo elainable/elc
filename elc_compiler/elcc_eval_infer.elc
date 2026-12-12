@@ -27,6 +27,60 @@ func Eval::type_args(Eval* self, Expr* callee, Decl* func, Dynarr<Maybe<Type>> g
     return found;
 }
 
+// the type args the args do not give, from the type the call goes to: Maybe::nothing() in
+// return Maybe::nothing(); of a func that returns Maybe<int>. Kept in the call when all are
+// found, so it is written with them; not while a generic func is written for its type args,
+// as that call is the same for all of them. The Self of a trait func comes from its impl
+func Eval::want_args(Eval* self, Expr* callee, Decl* func, Dynarr<Type>* args, Type want)
+{
+    if (callee.types.len > 0 || want.name.len == 0 || func.type == 0 || Eval::all_found(*args)
+        || (func.path.len == 2 && Eval::find(self, DeclKind::Trait, func.path.data[0]) >= 0))
+    {
+        return;
+    }
+
+    Eval::unify(self, func.type[0], want, func.generics, args);
+
+    if (Eval::all_found(*args) && self.args.len == 0)
+    {
+        callee.types = *args;
+    }
+}
+
+// an arg to a param with a type arg in it, once the type args are known:
+// the f of Maybe::map(m, f) must take the T of m
+func Eval::generic_args_ok(Eval* self, Expr* expr, Decl* func, Dynarr<Maybe<Type>> got, Dynarr<Type> args)
+{
+    if (func.generics.len == 0 || self.current == 0 || !Eval::all_found(args))
+    {
+        return;
+    }
+
+    for (int i = 0; i < got.len && i < func.fields.len; i++)
+    {
+        Type        param = func.fields.data[i].type;
+        Maybe<Type> want = Type::subst(param, func.generics, args);
+
+        if (Type::erase(param, func.generics).kind == MaybeKind::Nothing && want.kind == MaybeKind::Just)
+        {
+            Eval::check(self, expr.args.data[i].line, expr.args.data[i].span, Eval::resolve(self, want.value), got.data[i]);
+        }
+    }
+}
+
+static func Eval::all_found(Dynarr<Type> args) -> int
+{
+    for (int i = 0; i < args.len; i++)
+    {
+        if (args.data[i].name.len == 0)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
 // param T* and arg int* give T = int; param HashMap<K, V>* and arg HashMap<String, int>*
 // give K and V; the first arg that gives a type arg keeps it
 static func Eval::unify(Eval* self, Type param, Type arg, Dynarr<String> names, Dynarr<Type>* found)

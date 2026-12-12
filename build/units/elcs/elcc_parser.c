@@ -1364,6 +1364,11 @@ static Decl Parser_directive(Parser* self, Decl decl)
     {
         decl = Parser_define(self, decl);
     }
+    else if (Parser_eat(self, "macro"))
+    {
+        decl = Parser_define(self, decl);
+        decl.is_elc = 1;
+    }
     else if (Parser_eat(self, "link"))
     {
         decl.kind = DeclKind_Link;

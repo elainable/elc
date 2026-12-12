@@ -145,7 +145,7 @@ static func Eval::ret(Eval* self, Stat* stat)
 
     if (stat.expr != 0)
     {
-        got = Eval::expr(self, stat.expr);
+        got = Eval::expr_to(self, stat.expr, self.current.type != 0 ? self.current.type[0] : Type {});
         span = stat.expr.span;
     }
 

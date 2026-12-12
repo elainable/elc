@@ -5,7 +5,7 @@ func half(int n) -> Maybe<int>
 {
     if (n % 2 != 0)
     {
-        return Maybe::nothing::<int>();
+        return Maybe::nothing();
     }
 
     return Maybe::just(n / 2);
@@ -31,10 +31,10 @@ func parse(char* text) -> Result<int, char*>
 {
     if (text[0] == 0)
     {
-        return Result::fail::<int, char*>("empty");
+        return Result::fail("empty");
     }
 
-    return Result::success::<int, char*>(text[0] - '0');
+    return Result::success(text[0] - '0');
 }
 
 func sum(char* a, char* b) -> Result<int, char*>
@@ -42,12 +42,30 @@ func sum(char* a, char* b) -> Result<int, char*>
     int x = parse(a)?;
     int y = parse(b)?;
 
-    return Result::success::<int, char*>(x + y);
+    return Result::success(x + y);
+}
+
+// the first digit of text; a missing one is told apart from a bad one
+func digit(char* text) -> Result<int, char*>
+{
+    Maybe<int> got = text[0] >= '0' && text[0] <= '9' ? Maybe::just(text[0] - '0') : Maybe::nothing();
+
+    return Maybe::or_fail(got, "no digit");
+}
+
+func small(int n) -> Result<int, char*>
+{
+    return n < 5 ? Result::success(n) : Result::fail("big");
+}
+
+func twice(int n) -> int
+{
+    return 2 * n;
 }
 
 func show(Maybe<int> m)
 {
-    if (m.kind == MaybeKind::Just)
+    if (Maybe::has(m))
     {
         printf("%d\n", m.value);
     }
@@ -71,6 +89,19 @@ func main() -> int
     Result<int, char*> e = sum("3", "");
 
     printf("%d %s\n", r.value, e.error);
+
+    Maybe<int> none = Maybe::nothing();
+
+    show(Maybe::map(quarter(8), twice));
+    show(Maybe::then(Maybe::just(12), quarter));
+    show(Maybe::then(none, half));
+    printf("%d %d\n", Maybe::or(none, 7), Maybe::or(half(4), 7));
+
+    Result<int, char*> d = Result::then(digit("x"), small);
+    Result<int, char*> big = Result::then(digit("7"), small);
+
+    printf("%d %d %s %s %d %d %d\n", Result::is_success(d), Result::is_fail(d), d.error, big.error, Result::or(Result::then(digit("3"), small), 0), Result::or(Result::map(digit("4"), twice), 0),
+        Result::or(Result::map(digit(""), twice), -1));
 
     return 0;
 }

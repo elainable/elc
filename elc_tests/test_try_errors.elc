@@ -44,3 +44,14 @@ func places() -> Maybe<int>
 
     return Maybe::just(x ? 1 : 2);
 }
+
+func text(char* s) -> int
+{
+    return s[0];
+}
+
+func generic()
+{
+    Maybe<int> a = Maybe::map(m(), text);
+    int b = Maybe::nothing();
+}

@@ -6,3 +6,5 @@
 40:22: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
 41:21: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
 43:11: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+55:36: error: type mismatch `func(int) -> int` and `func(char*) -> int`
+56:13: error: cannot find the type arg, write ::<...> for `T`

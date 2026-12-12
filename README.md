@@ -75,7 +75,7 @@ func main() -> int
 | Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |
 | Types | `struct`, `union`, `enum`, `typedef T Name;`, `typedef char Name[5];`, `const`, `int a[3]`, `func(int) -> int f` |
 | Funcs | `func Point::add(Point a, Point b) -> Point`, `static func`, `func f(char* fmt, ...)` |
-| Generics | `func Dynarr::push<T>(...)`, `struct Pair<A, B>`, `Dynarr::push(&d, 1)` (type args found) |
+| Generics | `func Dynarr::push<T>(...)`, `struct Pair<A, B>`, `Dynarr::push(&d, 1)` (type args found), `return Maybe::nothing();` (from where it goes) |
 | Traits | `trait Hash<Self> { func hash(Self self) -> int; }`, `impl Hash for Point::hash(...)`, `<K: Hash + Eq>`, `K::hash(key)` |
 | Index | `d[i]` on a struct that impls `Index` |
 | Control | `if`, `while`, `for`, `switch`, `break`, `continue`, `return`, `defer` |
@@ -110,7 +110,9 @@ func main() -> int
 | `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
 | `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |
 | `Pool<T>` | `alloc`, `release`, `free`: one type, freed one by one |
-| Also | `Maybe`, `Result`, `File`, `Path` |
+| `Maybe<T>` | `just`, `nothing`, `has`, `or` (a fallback), `map`, `then` (`f` gives a `Maybe`), `or_fail` (to a `Result`) |
+| `Result<T, E>` | `success`, `fail`, `is_success`, `is_fail`, `or`, `map`, `then` (`f` gives a `Result`), `unwrap` (to a `Maybe`) |
+| Also | `File`, `Path` |
 
 ## Files
 
