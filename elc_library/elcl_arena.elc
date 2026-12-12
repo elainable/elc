@@ -4,8 +4,16 @@
 #include elcl::{C, Dynarr, Mem}
 #include "./elcl_arena_mark.elc"
 
-// many allocations freed at once: each is a piece of a big block.
-// Arena {} is an empty one
+// Many allocations freed at once: each is a piece of a big block.
+//
+// `Arena {}` is an empty one. `Arena::free` frees every piece.
+//
+// ```
+// Arena arena = Arena {};
+// int* nums = Arena::alloc::<int>(&arena, 100);
+//
+// Arena::free(&arena);
+// ```
 struct Arena
 {
     Dynarr<c_string>    blocks;
@@ -13,12 +21,19 @@ struct Arena
     long                left;
 }
 
-// room for count values of T, aligned for any C type
+// Room for `count` values of `T`, aligned for any C type, not cleared.
+//
+// ```
+// int* nums = Arena::alloc::<int>(&arena, 100);
+// ```
 func Arena::alloc<T>(Arena* self, int count) -> T*
 {
     return (T*)Arena::bytes(self, sizeof(T) * count);
 }
 
+// Room for `size` bytes, aligned to 16, not cleared.
+//
+// A new block of 64 KB, or of `size` when bigger, is taken when the last one is full.
 func Arena::bytes(Arena* self, long size) -> c_string
 {
     size = (size + 15) & ~15L;
@@ -40,9 +55,13 @@ func Arena::bytes(Arena* self, long size) -> c_string
     return start;
 }
 
-// an Alloc that takes from the arena, for a Dynarr, Buf, HashMap or List:
+// An `Alloc` that takes from `self`, for a `Dynarr`, `Buf`, `HashMap` or `List`.
+//
+// A resize copies, a free does nothing; `Arena::free` frees all of it.
+//
+// ```
 // Dynarr<int> d = Dynarr<int> { .alloc = Arena::as_alloc(&arena) };
-// a resize copies, a free does nothing; Arena::free frees all of it
+// ```
 func Arena::as_alloc(Arena* self) -> Alloc
 {
     return Alloc {
@@ -51,6 +70,7 @@ func Arena::as_alloc(Arena* self) -> Alloc
     };
 }
 
+// the resize of Arena::as_alloc: copies to a new piece, never frees
 static func Arena::resize(void* ctx, void* old, long old_size, long size) -> void*
 inline {
     if (size == 0)
@@ -73,7 +93,7 @@ inline {
     return at;
 }
 
-// free every allocation at once
+// Frees every allocation of `self` at once and leaves it empty, ready to use again.
 func Arena::free(Arena* self)
 {
     for (int i = 0; i < self.blocks.len; i++)

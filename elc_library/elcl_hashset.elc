@@ -1,27 +1,40 @@
 #header "elcl_hashset.h"
 #include elcl::{HashMap, Hash, Eq}
 
-// keys without values. HashSet<K> {} is an empty one; its keys are in map.keys
+// Keys without values; `K` impls `Hash` and `Eq`.
+//
+// `HashSet<K> {}` is an empty one; its keys are in `map.keys`.
+//
+// ```
+// HashSet<int> seen = HashSet<int> {};
+//
+// HashSet::add(&seen, 3);
+// HashSet::has(&seen, 3); // 1
+// ```
 struct HashSet<K: Hash + Eq>
 {
     HashMap<K, char> map;
 }
 
+// Adds `key`; nothing changes when it is there.
 func HashSet::add<K: Hash + Eq>(HashSet<K>* self, K key)
 {
     HashMap::set(&self.map, key, 1);
 }
 
+// 1 when `key` is there, else 0.
 func HashSet::has<K: Hash + Eq>(HashSet<K>* self, K key) -> int
 {
     return HashMap::has(&self.map, key);
 }
 
+// Takes `key` out; nothing changes when it is not there.
 func HashSet::remove<K: Hash + Eq>(HashSet<K>* self, K key)
 {
     HashMap::remove(&self.map, key);
 }
 
+// Frees its memory and leaves an empty set.
 func HashSet::free<K: Hash + Eq>(HashSet<K>* self)
 {
     HashMap::free(&self.map);

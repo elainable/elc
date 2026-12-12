@@ -1,26 +1,42 @@
 #header "elcl_eq.h"
 
-// 1 when two values are the same
+// Equality: 1 when two values are the same, else 0.
+//
+// ```
+// impl Eq for Point::eq(Point self, Point other) -> int
+// {
+//     return self.x == other.x && self.y == other.y;
+// }
+// ```
 trait Eq<Self>
 {
+    // 1 when `self` and `other` are the same, else 0.
+    //
+    // ```
+    // int::eq(3, 3); // 1
+    // ```
     func eq(Self self, Self other) -> int;
 }
 
+// 1 when `self == other`.
 impl Eq for int::eq(int self, int other) -> int
 {
     return self == other;
 }
 
+// 1 when `self == other`.
 impl Eq for long::eq(long self, long other) -> int
 {
     return self == other;
 }
 
+// 1 when `self == other`.
 impl Eq for char::eq(char self, char other) -> int
 {
     return self == other;
 }
 
+// 1 when `self == other`; NaN is never equal.
 impl Eq for double::eq(double self, double other) -> int
 {
     return self == other;

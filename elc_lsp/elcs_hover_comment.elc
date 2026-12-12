@@ -1,0 +1,122 @@
+#module "./elcs.elc"
+
+static func Hover::drop(String text, int n) -> String
+{
+    return String::sub(text, n, text.len);
+}
+
+// one comment line without its //, ///, /*, * or */ and one space after it,
+// so the text after it is markdown and indented code keeps its indent
+static func Hover::comment_line(String text) -> String
+{
+    text = Hover::trim(text);
+
+    if (String::ends(text, "*/"))
+    {
+        text.len -= 2;
+    }
+
+    if (String::starts(text, String::from_cstr("//")))
+    {
+        text = Hover::drop(text, 2);
+
+        while (String::starts(text, String::from_cstr("/")) || String::starts(text, String::from_cstr("!")))
+        {
+            text = Hover::drop(text, 1);
+        }
+    }
+    else if (String::starts(text, String::from_cstr("/*")))
+    {
+        text = Hover::drop(text, 2);
+
+        while (String::starts(text, String::from_cstr("*")) || String::starts(text, String::from_cstr("!")))
+        {
+            text = Hover::drop(text, 1);
+        }
+    }
+    else if (String::starts(text, String::from_cstr("*")))
+    {
+        text = Hover::drop(text, 1);
+    }
+
+    if (String::starts(text, String::from_cstr(" ")))
+    {
+        text = Hover::drop(text, 1);
+    }
+
+    return text;
+}
+
+// the first line of the comment right above a line (from 0): // lines,
+// or a /* */ block that ends there; line when there is none
+static func Hover::comment_start(char* text, int line) -> int
+{
+    int start = line;
+
+    if (line > 0 && String::ends(Hover::trim(Text::line(text, line - 1)), "*/"))
+    {
+        // a */ after code is no comment of the line under it; give up after 100 lines
+        for (start = line - 1; start >= 0 && start > line - 100; start--)
+        {
+            if (String::starts(Hover::trim(Text::line(text, start)), String::from_cstr("/*")))
+            {
+                return start;
+            }
+        }
+
+        return line;
+    }
+
+    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), String::from_cstr("//")))
+    {
+        start--;
+    }
+
+    return start;
+}
+
+// the comment right above a line (from 0) as markdown, the way it is written;
+// the /** and */ lines of a block are left out
+func Hover::comments(char* text, int line, Buf* out)
+{
+    int start = Hover::comment_start(text, line);
+
+    for (int i = start; i < line; i++)
+    {
+        String comment = Hover::comment_line(Text::line(text, i));
+
+        if (comment.len > 0 || (i > start && i < line - 1))
+        {
+            Buf::add_str(out, comment);
+            Buf::add(out, "\n");
+        }
+    }
+}
+
+// "documentation" with the comment above a decl, when it has one
+func Hover::add_docs(Doc* doc, Decl* decl, Buf* out)
+{
+    Buf     value = Buf {};
+    char*   text = Hover::source(doc, decl.file);
+
+    if (text == 0)
+    {
+        return;
+    }
+
+    Hover::comments(text, decl.line - 1, &value);
+
+    if (value.len > 0)
+    {
+        Buf::add(out, ",\"documentation\":{\"kind\":\"markdown\",\"value\":");
+        Buf::add_json(out, Buf::text(value));
+        Buf::add(out, "}");
+    }
+
+    Buf::free(&value);
+
+    if (text != doc.text)
+    {
+        Mem::free(text);
+    }
+}

@@ -1,15 +1,24 @@
 #header "elcl_pool.h"
 #include elcl::{Arena}
 
-// values of one type taken and given back one by one: a given back one is taken again
-// first, the rest come from an arena. Pool<T> {} is an empty one
+// Values of one type taken and given back one by one.
+//
+// A given back one is taken again first; the rest come from `arena`.
+// `Pool<T> {}` is an empty one.
+//
+// ```
+// Pool<Point> pool = Pool<Point> {};
+// Point*      p = Pool::alloc(&pool);
+//
+// Pool::release(&pool, p);
+// ```
 struct Pool<T>
 {
     Arena   arena;
     T*      spare;
 }
 
-// room for one T, not zeroed
+// Room for one `T`, not zeroed.
 func Pool::alloc<T>(Pool<T>* self) -> T*
 inline {
     T *at = self->spare;
@@ -24,14 +33,14 @@ inline {
     return (T *)Arena_bytes(&self->arena, sizeof(T) > sizeof(T *) ? sizeof(T) : sizeof(T *));
 }
 
-// give at back for the next Pool::alloc
+// Gives `at` back for the next `Pool::alloc`; `at` is no longer good.
 func Pool::release<T>(Pool<T>* self, T* at)
 inline {
     *(T **)at = self->spare;
     self->spare = at;
 }
 
-// free all of them at once
+// Frees all of them at once, given back or not.
 func Pool::free<T>(Pool<T>* self)
 {
     Arena::free(&self.arena);

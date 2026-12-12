@@ -1,6 +1,6 @@
 #module "./elcl_dynarr.elc"
 
-// room for at least cap values, so pushing up to it does not move data
+// Makes room for at least `cap` values, so pushing up to it does not move `data`.
 func Dynarr::reserve<T>(Dynarr<T>* self, int cap)
 inline {
     if (cap > self->cap)
@@ -10,7 +10,13 @@ inline {
     }
 }
 
-// take the last value out
+// Takes the last value out; Nothing when it is empty.
+//
+// ```
+// Maybe<int> last = Dynarr::pop(&d);
+//
+// last.kind == MaybeKind::Nothing; // 1 when d was empty
+// ```
 func Dynarr::pop<T>(Dynarr<T>* self) -> Maybe<T>
 {
     if (self.len == 0)
@@ -23,6 +29,7 @@ func Dynarr::pop<T>(Dynarr<T>* self) -> Maybe<T>
     return Maybe::just(self.data[self.len]);
 }
 
+// The last value, left in; Nothing when it is empty.
 func Dynarr::last<T>(Dynarr<T>* self) -> Maybe<T>
 {
     if (self.len == 0)
@@ -33,7 +40,13 @@ func Dynarr::last<T>(Dynarr<T>* self) -> Maybe<T>
     return Maybe::just(self.data[self.len - 1]);
 }
 
-// put value at at, the values from there one place on
+// Puts `value` at `at` and moves the values from there one place on.
+//
+// `at` may be `len`, to add at the end. It is not checked.
+//
+// ```
+// Dynarr::insert(&d, 0, 100); // 100 is first
+// ```
 func Dynarr::insert<T>(Dynarr<T>* self, int at, T value)
 {
     Dynarr::push(self, value);
@@ -41,7 +54,9 @@ func Dynarr::insert<T>(Dynarr<T>* self, int at, T value)
     self.data[at] = value;
 }
 
-// take the value at at out, the values after it one place back
+// Takes the value at `at` out and moves the values after it one place back.
+//
+// Keeps the order; see `Dynarr::swap_remove` for a fast one. `at` is not checked.
 func Dynarr::remove<T>(Dynarr<T>* self, int at) -> T
 {
     T value = self.data[at];
@@ -52,7 +67,7 @@ func Dynarr::remove<T>(Dynarr<T>* self, int at) -> T
     return value;
 }
 
-// take the value at at out and put the last one there: fast, but the order changes
+// Takes the value at `at` out and puts the last one there: fast, but the order changes.
 func Dynarr::swap_remove<T>(Dynarr<T>* self, int at) -> T
 {
     T value = self.data[at];
@@ -63,7 +78,13 @@ func Dynarr::swap_remove<T>(Dynarr<T>* self, int at) -> T
     return value;
 }
 
-// add the values of a slice at the end
+// Adds the values of `values` at the end, copied.
+//
+// ```
+// int nums[] = { 9, 7, 5 };
+//
+// Dynarr::extend(&d, Slice::of(nums, 3));
+// ```
 func Dynarr::extend<T>(Dynarr<T>* self, Slice<T> values)
 {
     Dynarr::reserve(self, self.len + values.len);
@@ -74,7 +95,7 @@ func Dynarr::extend<T>(Dynarr<T>* self, Slice<T> values)
     }
 }
 
-// no values, keeping the room
+// Leaves no values, keeping the room.
 func Dynarr::clear<T>(Dynarr<T>* self)
 {
     self.len = 0;

@@ -1,6 +1,6 @@
 #module "./elcl_arena.elc"
 
-// a place in an arena to go back to
+// A place in an `Arena` to go back to with `Arena::reset`.
 struct ArenaMark
 {
     int         blocks;
@@ -8,7 +8,14 @@ struct ArenaMark
     long        left;
 }
 
-// where the arena is now: Arena::reset to it frees all that is taken after
+// Where `self` is now; `Arena::reset` to it frees all that is taken after.
+//
+// ```
+// ArenaMark mark = Arena::mark(&arena);
+// c_string tmp = Arena::bytes(&arena, 256);
+//
+// Arena::reset(&arena, mark); // tmp is gone
+// ```
 func Arena::mark(Arena* self) -> ArenaMark
 {
     return ArenaMark {
@@ -18,7 +25,9 @@ func Arena::mark(Arena* self) -> ArenaMark
     };
 }
 
-// free what was taken after mark; ArenaMark {} frees all and keeps nothing
+// Frees what was taken from `self` after `mark`.
+//
+// `ArenaMark {}` frees all and keeps nothing.
 func Arena::reset(Arena* self, ArenaMark mark)
 {
     while (self.blocks.len > mark.blocks)

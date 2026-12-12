@@ -1,0 +1,41 @@
+#module "./elcl_utf8.elc"
+
+// Takes the last code point off the end of `rest`: `Utf8::next` from the back.
+//
+// A bad sequence gives -1 and drops one byte, so the bad bytes are the same
+// ones `Utf8::next` finds. An empty `rest` gives -1.
+//
+// ```
+// String rest = String::from_cstr("a한");
+//
+// Utf8::prev(&rest); // 0xD55C, rest is "a"
+// ```
+func Utf8::prev(String* rest) -> int
+{
+    if (rest.len == 0)
+    {
+        return -1;
+    }
+
+    // back over at most 3 continuation bytes to the byte that starts it
+    int start = rest.len - 1;
+
+    while (start > 0 && start > rest.len - 4 && ((int)(unsigned char)rest.data[start] & 0xC0) == 0x80)
+    {
+        start--;
+    }
+
+    String  last = String::sub(rest[0], start, rest.len);
+    int     c = Utf8::next(&last);
+
+    // the end is not one whole code point: only its last byte is bad
+    if (last.len > 0)
+    {
+        c = -1;
+        start = rest.len - 1;
+    }
+
+    rest.len = start;
+
+    return c;
+}

@@ -4,8 +4,17 @@
 #include elcl::{Index, Slice, Maybe, Mem}
 #include "./elcl_dynarr_edit.elc"
 
-// a list that grows: data[0] to data[len - 1], with room for cap; its memory is from alloc.
-// Dynarr<T> {} is an empty one on malloc
+// A list that grows: `data[0]` to `data[len - 1]`, with room for `cap`.
+//
+// Its memory is from `alloc`. `Dynarr<T> {}` is an empty one on malloc.
+// Read and write values as `d[i]`.
+//
+// ```
+// Dynarr<int> d = Dynarr<int> {};
+//
+// Dynarr::push(&d, 7);
+// d[0] += 1; // 8
+// ```
 struct Dynarr<T>
 {
     T*      data;
@@ -14,12 +23,22 @@ struct Dynarr<T>
     Alloc   alloc;
 }
 
+// An empty `Dynarr` on malloc, the same as `Dynarr<T> {}`.
 func Dynarr::new<T>() -> Dynarr<T>
 {
     return Dynarr<T> {};
 }
 
-// add value at the end; when it is full, the room doubles
+// Adds `value` at the end.
+//
+// When it is full, the room doubles, so `data` may move and old pointers
+// and slices into it are no longer good.
+//
+// ```
+// Dynarr<int> d = Dynarr::new::<int>();
+//
+// Dynarr::push(&d, 7); // d.len is 1
+// ```
 func Dynarr::push<T>(Dynarr<T>* self, T value)
 inline {
     if (self->len == self->cap)
@@ -33,18 +52,25 @@ inline {
     self->data[self->len++] = value;
 }
 
+// A pointer to value `i`, so `d[i]` reads and writes it. `i` is not checked.
 impl Index for Dynarr::at<T>(Dynarr<T> self, int i) -> T*
 {
     return self.data + i;
 }
 
-// its values as a slice; it changes when the Dynarr grows
+// Its values as a `Slice`, without a copy.
+//
+// The slice is no longer good when the `Dynarr` grows.
+//
+// ```
+// Slice::sort(Dynarr::slice(&d));
+// ```
 func Dynarr::slice<T>(Dynarr<T>* self) -> Slice<T>
 {
     return Slice::of::<T>(self.data, self.len);
 }
 
-// a copy with its own memory from the same alloc
+// A copy with its own memory from the same `alloc`; free both.
 func Dynarr::clone<T>(Dynarr<T>* self) -> Dynarr<T>
 {
     Dynarr<T> copy = Dynarr<T> {
@@ -56,6 +82,7 @@ func Dynarr::clone<T>(Dynarr<T>* self) -> Dynarr<T>
     return copy;
 }
 
+// Frees its memory and leaves an empty `Dynarr` that can be used again.
 func Dynarr::free<T>(Dynarr<T>* self)
 inline {
     Alloc_resize(self->alloc, self->data, sizeof(T) * self->cap, 0);

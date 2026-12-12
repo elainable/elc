@@ -4,13 +4,21 @@
 #include "./elcl_slice_find.elc"
 #include "./elcl_slice_sort.elc"
 
-// len values from data, read as s[i]; it does not own them
+// `len` values from `data`, read as `s[i]`; it does not own them.
+//
+// ```
+// int         nums[] = { 5, 3, 9 };
+// Slice<int>  s = Slice::of(nums, 3);
+//
+// s[1]; // 3
+// ```
 struct Slice<T>
 {
     T*      data;
     int     len;
 }
 
+// The `len` values from `data`, without a copy.
 func Slice::of<T>(T* data, int len) -> Slice<T>
 {
     return Slice<T> {
@@ -19,12 +27,17 @@ func Slice::of<T>(T* data, int len) -> Slice<T>
     };
 }
 
-// the values from start up to end, without end
+// The values from `start` up to `end`, without `end`. No values are copied.
+//
+// ```
+// Slice::sub(s, 1, 3); // { 3, 9 }
+// ```
 func Slice::sub<T>(Slice<T> self, int start, int end) -> Slice<T>
 {
     return Slice::of::<T>(self.data + start, end - start);
 }
 
+// A pointer to value `i`, so `s[i]` reads and writes it. `i` is not checked.
 impl Index for Slice::at<T>(Slice<T> self, int i) -> T*
 {
     return self.data + i;

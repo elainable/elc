@@ -1,6 +1,12 @@
 #module "./elcl_buf.elc"
 
-// "text" with JSON escapes
+// Adds `text` as a JSON string: in quotes, with `"`, `\`, newline and tab escaped.
+//
+// Other control bytes become a space.
+//
+// ```
+// Buf::add_json(&out, String::from_cstr("say \"hi\"")); // "say \"hi\""
+// ```
 func Buf::add_json(Buf* self, String text)
 {
     int i = 0;

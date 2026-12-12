@@ -1,8 +1,21 @@
 #header "elcl_utf8.h"
 #include elcl::{String, Buf}
+#include "./elcl_utf8_prev.elc"
+#include "./elcl_utf8_text.elc"
 
-// the first code point of *rest, and *rest moves past it, like String::next.
-// A bad sequence is -1 and moves one byte, so a loop always ends
+// Takes the first code point off the front of `rest`, like `String::next`.
+//
+// A bad sequence (cut short, overlong, a surrogate, past U+10FFFF) gives -1
+// and moves one byte, so a loop always ends. An empty `rest` gives -1.
+//
+// ```
+// String rest = String::from_cstr("a한");
+//
+// while (rest.len > 0)
+// {
+//     int c = Utf8::next(&rest); // 0x61, then 0xD55C
+// }
+// ```
 func Utf8::next(String* rest) -> int
 {
     if (rest.len == 0)
@@ -65,7 +78,7 @@ func Utf8::next(String* rest) -> int
     }
 
     // overlong forms and surrogates would let one character have two spellings
-    if (c < min || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
+    if (c < min || Utf8::size(c) == 0)
     {
         rest.data++;
         rest.len--;
@@ -79,24 +92,52 @@ func Utf8::next(String* rest) -> int
     return c;
 }
 
-// c as 1 to 4 bytes; a c that is not a code point is U+FFFD
-func Utf8::add(Buf* out, int c)
+// The bytes `c` takes in UTF-8, 1 to 4; 0 when `c` is no code point
+// (below 0, a surrogate, or past U+10FFFF).
+//
+// ```
+// Utf8::size('a');    // 1
+// Utf8::size(0xD55C); // 3, 한
+// ```
+func Utf8::size(int c) -> int
 {
     if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
     {
-        c = 0xFFFD;
+        return 0;
     }
 
-    if (c < 0x80)
+    return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+}
+
+// Adds `c` to `out` as 1 to 4 bytes.
+//
+// A `c` that is no code point, like the -1 of `Utf8::next`, is added as U+FFFD.
+//
+// ```
+// Buf out = Buf {};
+//
+// Utf8::add(&out, 0xD55C); // "한"
+// ```
+func Utf8::add(Buf* out, int c)
+{
+    int size = Utf8::size(c);
+
+    if (size == 0)
+    {
+        c = 0xFFFD;
+        size = 3;
+    }
+
+    if (size == 1)
     {
         Buf::add_char(out, (char)c);
     }
-    else if (c < 0x800)
+    else if (size == 2)
     {
         Buf::add_char(out, (char)(0xC0 | c >> 6));
         Buf::add_char(out, (char)(0x80 | c & 0x3F));
     }
-    else if (c < 0x10000)
+    else if (size == 3)
     {
         Buf::add_char(out, (char)(0xE0 | c >> 12));
         Buf::add_char(out, (char)(0x80 | c >> 6 & 0x3F));
@@ -111,7 +152,11 @@ func Utf8::add(Buf* out, int c)
     }
 }
 
-// code points in s; a bad byte counts as one
+// The code points in `s`; a bad byte counts as one, as `Utf8::next` reads it.
+//
+// ```
+// Utf8::count(String::from_cstr("안녕 hi")); // 5
+// ```
 func Utf8::count(String s) -> int
 {
     int n = 0;

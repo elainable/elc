@@ -1,12 +1,22 @@
 #header "elcl_result.h"
 #include elcl::{Maybe}
 
+// Which side a `Result` is: `Success` holds `value`, `Fail` holds `error`.
 enum ResultKind
 {
     Success,
     Fail,
 }
 
+// A `value` on success or an `error` on failure.
+//
+// `value` and `error` share memory; read only the one `kind` says.
+//
+// ```
+// Result<int, char*> r = Result::fail::<int, char*>("no file");
+//
+// if (r.kind == ResultKind::Fail) { r.error; } // "no file"
+// ```
 struct Result<T, E>
 {
     ResultKind  kind;
@@ -17,6 +27,11 @@ struct Result<T, E>
     };
 }
 
+// A `Result` holding `value`.
+//
+// ```
+// Result<int, char*> r = Result::success::<int, char*>(3);
+// ```
 func Result::success<T, E>(T value) -> Result<T, E>
 {
     return Result<T, E> {
@@ -25,6 +40,11 @@ func Result::success<T, E>(T value) -> Result<T, E>
     };
 }
 
+// A `Result` holding `error`.
+//
+// ```
+// Result<int, char*> r = Result::fail::<int, char*>("bad");
+// ```
 func Result::fail<T, E>(E error) -> Result<T, E>
 {
     return Result<T, E> {
@@ -33,6 +53,11 @@ func Result::fail<T, E>(E error) -> Result<T, E>
     };
 }
 
+// The value of `self` as a `Maybe`; `Nothing` on `Fail`, the error is dropped.
+//
+// ```
+// Result::unwrap(Result::success::<int, char*>(3)); // Just 3
+// ```
 func Result::unwrap<T, E>(Result<T, E> self) -> Maybe<T>
 {
     if (self.kind == ResultKind::Success)

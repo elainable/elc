@@ -1,6 +1,12 @@
 #module "./elcl_hashmap.elc"
 
-// take key out; the last place moves into its place, so keys and values stay packed
+// Takes `key` out and gives its value; Nothing when it is not there.
+//
+// The last place moves into its place, so `keys` and `values` stay packed.
+//
+// ```
+// HashMap::remove(&ages, String::from_cstr("kim")).value; // 30
+// ```
 func HashMap::remove<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
 {
     int at = HashMap::find(self, key);
@@ -61,7 +67,7 @@ static func HashMap::link<K: Hash + Eq, V>(HashMap<K, V>* self, int at)
     self.heads.data[h] = at;
 }
 
-// no keys, keeping the room
+// Leaves no keys, keeping the room.
 func HashMap::clear<K: Hash + Eq, V>(HashMap<K, V>* self)
 {
     self.keys.len = 0;
@@ -70,6 +76,7 @@ func HashMap::clear<K: Hash + Eq, V>(HashMap<K, V>* self)
     Slice::fill(Dynarr::slice(&self.heads), -1);
 }
 
+// Frees its memory and leaves an empty map.
 func HashMap::free<K: Hash + Eq, V>(HashMap<K, V>* self)
 {
     Dynarr::free(&self.keys);

@@ -1,6 +1,12 @@
 #module "./elcl_string.elc"
 
-// the place where part starts in self, or -1
+// The byte where `part` first starts in `self`, or -1 when it is not there.
+//
+// An empty `part` is found at 0.
+//
+// ```
+// String::find(String::from_cstr("a = b"), String::from_cstr("=")); // 2
+// ```
 func String::find(String self, String part) -> int
 {
     for (int i = 0; i + part.len <= self.len; i++)
@@ -14,7 +20,13 @@ func String::find(String self, String part) -> int
     return -1;
 }
 
-// the bytes from start up to end, without end
+// The bytes of `self` from `start` up to `end`, without `end`. The bytes are not copied.
+//
+// The bounds are not checked.
+//
+// ```
+// String::sub(String::from_cstr("hello"), 1, 3); // "el"
+// ```
 func String::sub(String self, int start, int end) -> String
 {
     return String {
@@ -23,7 +35,11 @@ func String::sub(String self, int start, int end) -> String
     };
 }
 
-// without the spaces, tabs and newlines at both ends
+// `self` without the spaces, tabs and newlines at both ends. The bytes are not copied.
+//
+// ```
+// String::trim(String::from_cstr("  hi\n")); // "hi"
+// ```
 func String::trim(String self) -> String
 {
     while (self.len > 0 && String::is_space(self.data[0]))
@@ -40,13 +56,24 @@ func String::trim(String self) -> String
     return self;
 }
 
+// space, tab or newline
 static func String::is_space(char c) -> int
 {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-// the part of rest before the first sep, and rest goes on after it:
-// while (rest.len > 0) { String word = String::next(&rest, ' '); ... }
+// The part of `rest` before the first `sep`; `rest` then goes on after that `sep`.
+//
+// With no `sep` left, gives all of `rest` and leaves it empty.
+//
+// ```
+// String rest = String::from_cstr("a b c");
+//
+// while (rest.len > 0)
+// {
+//     String word = String::next(&rest, ' '); // "a", "b", "c"
+// }
+// ```
 func String::next(String* rest, char sep) -> String
 {
     int i = 0;
@@ -69,7 +96,11 @@ func String::next(String* rest, char sep) -> String
     return part;
 }
 
-// self is one of the words of words, split by spaces: String::is_any(op, "+ - *")
+// 1 when `self` is one of the space-split words of `words`, else 0.
+//
+// ```
+// String::is_any(String::from_cstr("-"), "+ - *"); // 1
+// ```
 func String::is_any(String self, char* words) -> int
 {
     String rest = String::from_cstr(words);
@@ -85,7 +116,15 @@ func String::is_any(String self, char* words) -> int
     return 0;
 }
 
-// a copy with its own memory from malloc, ending with 0 like a C string
+// A copy of `self` in its own memory from `malloc`, ending with 0 like a C string.
+//
+// Free its `data` with `Mem::free` when done.
+//
+// ```
+// String copy = String::dup(String::from_cstr("hi"));
+//
+// Mem::free(copy.data);
+// ```
 func String::dup(String self) -> String
 {
     return String {

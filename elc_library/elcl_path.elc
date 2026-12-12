@@ -5,7 +5,13 @@
 #include "./elcl_path_uri.elc"
 #include "./elcl_path_entry.elc"
 
-// /a/b/c.elc -> /a/b
+// The folder part of `path`, without the last slash; `"."` when there is no slash.
+//
+// The result is new memory, except the static `"."`.
+//
+// ```
+// Path::dir("/a/b/c.elc"); // "/a/b"
+// ```
 func Path::dir(char* path) -> char*
 inline {
     char *slash = strrchr(path, '/');
@@ -18,7 +24,13 @@ inline {
     return strndup(path, slash - path);
 }
 
-// /a/b/c.elc -> c.elc
+// The part of `path` after the last slash; all of `path` when there is none.
+//
+// Points into `path`, nothing is copied.
+//
+// ```
+// Path::base("/a/b/c.elc"); // "c.elc"
+// ```
 func Path::base(char* path) -> char*
 inline {
     char *slash = strrchr(path, '/');
@@ -26,7 +38,13 @@ inline {
     return slash ? slash + 1 : path;
 }
 
-// a/b + ./c.elc -> a/b/c.elc
+// `dir` and `name` joined by a slash, with a leading `./` of `name` dropped.
+//
+// The caller frees the result.
+//
+// ```
+// Path::join("a/b", String::from_cstr("./c.elc")); // "a/b/c.elc"
+// ```
 func Path::join(char* dir, String name) -> char*
 {
     Buf path = Buf {};
@@ -44,7 +62,13 @@ func Path::join(char* dir, String name) -> char*
     return path.data;
 }
 
-// the real path, or a copy of path when it does not exist
+// The absolute path with links and `..` resolved; a copy of `path` when it does not exist.
+//
+// The caller frees the result.
+//
+// ```
+// Path::real("./a/../b.elc"); // "/home/me/b.elc"
+// ```
 func Path::real(char* path) -> char*
 inline {
     char *real = realpath(path, 0);
@@ -52,6 +76,7 @@ inline {
     return real ? real : strdup(path);
 }
 
+// 1 when `path` and `other` are the same text, else 0; no resolving.
 func Path::same(char* path, char* other) -> int
 inline {
     return strcmp(path, other) == 0;

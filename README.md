@@ -32,6 +32,7 @@ elcc --version
 
 Library: `ELCL_PATH`, else `../elc_library`, else the installed one.
 Language server: `-I` lines of the nearest `compile_flags.txt`, as clangd reads them.
+Docs: the `//` (or C `/* */`) comment right above a declaration, as markdown in hover, completion and signature help.
 
 ## Example
 
@@ -99,7 +100,7 @@ func main() -> int
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
 | `String` | `find`, `sub`, `trim`, `next`, `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
 | `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
-| `Utf8` | `next` (a code point off a `String`, -1 if bad), `add` (to a `Buf`), `count` |
+| `Utf8` | `next`, `prev` (a code point off a `String`, -1 if bad), `add`, `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
 | `Mem` | `alloc`, `box`, `free` (malloc) |
 | `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
 | `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |

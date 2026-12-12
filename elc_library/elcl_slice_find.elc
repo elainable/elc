@@ -1,6 +1,10 @@
 #module "./elcl_slice.elc"
 
-// the place of the first value equal to value, or -1
+// The place of the first value equal to `value` by `Eq`, or -1 when none is.
+//
+// ```
+// Slice::find(s, 9); // 2
+// ```
 func Slice::find<T: Eq>(Slice<T> self, T value) -> int
 {
     for (int i = 0; i < self.len; i++)
@@ -14,11 +18,13 @@ func Slice::find<T: Eq>(Slice<T> self, T value) -> int
     return -1;
 }
 
+// 1 when a value equal to `value` is in it, else 0.
 func Slice::has<T: Eq>(Slice<T> self, T value) -> int
 {
     return Slice::find(self, value) >= 0;
 }
 
+// 1 when both have the same length and equal values, else 0.
 impl Eq for Slice::eq<T: Eq>(Slice<T> self, Slice<T> other) -> int
 {
     if (self.len != other.len)
@@ -37,6 +43,7 @@ impl Eq for Slice::eq<T: Eq>(Slice<T> self, Slice<T> other) -> int
     return 1;
 }
 
+// A hash of all its values, never below 0, so a `Slice` can be a `HashMap` key.
 impl Hash for Slice::hash<T: Hash>(Slice<T> self) -> int
 {
     unsigned h = 17u;
@@ -49,6 +56,7 @@ impl Hash for Slice::hash<T: Hash>(Slice<T> self) -> int
     return (int)(h & 0x7fffffffu);
 }
 
+// Sets every value to `value`.
 func Slice::fill<T>(Slice<T> self, T value)
 {
     for (int i = 0; i < self.len; i++)
@@ -57,6 +65,7 @@ func Slice::fill<T>(Slice<T> self, T value)
     }
 }
 
+// Turns the order around, in place.
 func Slice::reverse<T>(Slice<T> self)
 {
     for (int i = 0; i < self.len / 2; i++)
@@ -65,6 +74,7 @@ func Slice::reverse<T>(Slice<T> self)
     }
 }
 
+// Swaps the values at `a` and `b`.
 func Slice::swap<T>(Slice<T> self, int a, int b)
 {
     T value = self.data[a];
@@ -73,7 +83,7 @@ func Slice::swap<T>(Slice<T> self, int a, int b)
     self.data[b] = value;
 }
 
-// copy the values of from into the start of self, as many as fit; they may overlap
+// Copies the values of `from` into the start of `self`, as many as fit; they may overlap.
 func Slice::copy<T>(Slice<T> self, Slice<T> from)
 inline {
     memmove(self.data, from.data, sizeof(T) * (self.len < from.len ? self.len : from.len));

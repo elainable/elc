@@ -2,7 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-// a copy that ends with 0, for C funcs; free it when done
+// A copy of `self` that ends with 0, for C funcs; `free` it when done.
+//
+// ```
+// c_string text = String::to_c(name);
+//
+// Mem::free(text);
+// ```
 func String::to_c(String self) -> c_string
 inline {
     char *text = malloc(self.len + 1);
@@ -13,7 +19,14 @@ inline {
     return text;
 }
 
-// the whole string as a number: "42", "-7", "0x1f"
+// All of `self` as a whole number, or Nothing when it is empty or has anything else.
+//
+// Takes decimal, `0x` hex and `0` octal, like `strtol` with base 0.
+//
+// ```
+// String::to_long(String::from_cstr("0x1f")).value; // 31
+// String::to_long(String::from_cstr("4x")).kind;    // MaybeKind::Nothing
+// ```
 func String::to_long(String self) -> Maybe<long>
 {
     c_string    text = String::to_c(self);
@@ -31,6 +44,13 @@ func String::to_long(String self) -> Maybe<long>
     return Maybe::just(value);
 }
 
+// All of `self` as a `double`, or Nothing when it is empty or has anything else.
+//
+// Reads like `strtod`.
+//
+// ```
+// String::to_double(String::from_cstr("1.5")).value; // 1.5
+// ```
 func String::to_double(String self) -> Maybe<double>
 {
     c_string    text = String::to_c(self);

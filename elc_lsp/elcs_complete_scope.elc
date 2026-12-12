@@ -1,7 +1,7 @@
 #module "./elcs.elc"
 
 // Parser:: -> funcs of Parser, TokenKind:: -> members
-static func Complete::scoped(Eval* eval, String name, Buf* out)
+static func Complete::scoped(Doc* doc, Eval* eval, String name, Buf* out)
 {
     int index = Eval::find(eval, DeclKind::Enum, name);
     int i = 0;
@@ -20,17 +20,17 @@ static func Complete::scoped(Eval* eval, String name, Buf* out)
 
         if (decl.kind == DeclKind::Func && decl.path.len > 1 && String::eq(decl.path.data[0], name))
         {
-            Complete::item(out, decl.path.data[1], 3);
+            Complete::func(doc, decl, out);
         }
 
         i = i + 1;
     }
 
-    Complete::bound(eval, name, out);
+    Complete::bound(doc, eval, name, out);
 }
 
 // T:: in a func with <T: Show + Eq>: the funcs of Show and Eq
-static func Complete::bound(Eval* eval, String name, Buf* out)
+static func Complete::bound(Doc* doc, Eval* eval, String name, Buf* out)
 {
     for (int i = 0; eval.current != 0 && i < eval.current.bounds.len; i++)
     {
@@ -38,7 +38,23 @@ static func Complete::bound(Eval* eval, String name, Buf* out)
 
         if (String::eq(bound.name, name))
         {
-            Complete::scoped(eval, bound.trait, out);
+            Complete::scoped(doc, eval, bound.trait, out);
         }
     }
+}
+
+// a func with its signature and the comment above it
+static func Complete::func(Doc* doc, Decl* decl, Buf* out)
+{
+    Buf label = Buf {};
+    Buf params = Buf {};
+
+    Signature::label(decl, &label, &params);
+    Complete::open(out, decl.path.data[1], 3);
+    Buf::add(out, ",\"detail\":");
+    Buf::add_json(out, Buf::text(label));
+    Hover::add_docs(doc, decl, out);
+    Buf::add(out, "}");
+    Buf::free(&label);
+    Buf::free(&params);
 }

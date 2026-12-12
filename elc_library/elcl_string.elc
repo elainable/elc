@@ -4,12 +4,20 @@
 #include "./elcl_string_find.elc"
 #include "./elcl_string_num.elc"
 
+// A run of bytes: `data` and `len`, not a copy and not ending with 0.
+//
+// `data` points into memory owned by someone else; nothing frees it.
 struct String
 {
     c_string    data;
     int         len;
 }
 
+// A `String` over the C string `text`, up to its ending 0. The bytes are not copied.
+//
+// ```
+// String s = String::from_cstr("hello"); // s.len is 5
+// ```
 func String::from_cstr(c_string text) -> String
 {
     return String {
@@ -20,17 +28,29 @@ func String::from_cstr(c_string text) -> String
     };
 }
 
+// 1 when `self` holds the same bytes as the C string `text`, else 0.
+//
+// ```
+// String::is(String::from_cstr("let"), "let"); // 1
+// ```
 func String::is(String self, char* text) -> int
 inline {
     return strlen(text) == (size_t)self.len && memcmp(self.data, text, self.len) == 0;
 }
 
+// 1 when `self` and `other` hold the same bytes, else 0.
 impl Eq for String::eq(String self, String other) -> int
 inline {
     return self.len == other.len && memcmp(self.data, other.data, self.len) == 0;
 }
 
-// byte order, like strcmp; a shorter string comes before a longer one it starts
+// Below 0, 0 or above 0 as `self` comes before, equals or comes after `other`.
+//
+// Byte order, like `strcmp`; a shorter string comes before a longer one it starts.
+//
+// ```
+// String::cmp(String::from_cstr("ab"), String::from_cstr("abc")); // below 0
+// ```
 impl Ord for String::cmp(String self, String other) -> int
 inline {
     int order = memcmp(self.data, other.data, self.len < other.len ? self.len : other.len);
@@ -43,7 +63,7 @@ inline {
     return (self.len > other.len) - (self.len < other.len);
 }
 
-// FNV-1a of the bytes
+// FNV-1a of the bytes of `self`, never below 0.
 impl Hash for String::hash(String self) -> int
 inline {
     unsigned h = 2166136261u;
@@ -56,7 +76,11 @@ inline {
     return (int)(h & 0x7fffffff);
 }
 
-// the first n bytes
+// The first `n` bytes of `self`; all of `self` when it has fewer. The bytes are not copied.
+//
+// ```
+// String::head(String::from_cstr("hello"), 2); // "he"
+// ```
 func String::head(String self, int n) -> String
 {
     if (n < self.len)
@@ -67,6 +91,11 @@ func String::head(String self, int n) -> String
     return self;
 }
 
+// 1 when `self` begins with `head`, else 0. An empty `head` always matches.
+//
+// ```
+// String::starts(String::from_cstr("elcl_buf"), String::from_cstr("elcl")); // 1
+// ```
 func String::starts(String self, String head) -> int
 {
     if (self.len < head.len)
@@ -77,6 +106,11 @@ func String::starts(String self, String head) -> int
     return String::eq(String::head(self, head.len), head);
 }
 
+// 1 when `self` ends with the C string `tail`, else 0.
+//
+// ```
+// String::ends(String::from_cstr("main.elc"), ".elc"); // 1
+// ```
 func String::ends(String self, char* tail) -> int
 {
     String end = String::from_cstr(tail);
@@ -94,6 +128,7 @@ func String::ends(String self, char* tail) -> int
     return String::eq(last, end);
 }
 
+// 1 when the byte `c` is somewhere in `self`, else 0.
 func String::has(String self, char c) -> int
 {
     int i = 0;

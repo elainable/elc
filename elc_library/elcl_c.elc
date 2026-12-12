@@ -1,7 +1,10 @@
 #header "elcl_c.h"
 
+// A C string: a `char*` to bytes ending with 0.
 typedef char* c_string;
+// A C pointer to `T`, the `T*` of C.
 typedef T* c_ptr<T>;
+// A C array of `T`, seen as a pointer to its first item.
 typedef c_ptr<T> c_array<T>;
 
 #include <stdint.h>

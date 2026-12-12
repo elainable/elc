@@ -4,7 +4,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-// the index-th file in dir that ends with ext, like ".elc", or 0
+// The `index`-th file in `dir` (from 0) whose name ends with `ext`, like `".elc"`,
+// as `dir/name`; 0 when there is none or `dir` can't be opened.
+//
+// Order is as the system lists it. The caller frees the result.
+//
+// ```
+// char* path;
+//
+// for (int i = 0; (path = Path::entry("src", ".elc", i)); i++) { free(path); }
+// ```
 func Path::entry(char* dir, char* ext, int index) -> char*
 inline {
     size_t          ext_len = strlen(ext);

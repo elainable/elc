@@ -3,7 +3,15 @@
 #include <stdlib.h>
 #include elcl::{String}
 
-// whole file, or 0 if it can't be read
+// The whole file at `path`, ending in a 0 byte; 0 if it can't be read.
+//
+// The caller frees the text.
+//
+// ```
+// char* text = File::read("a.txt");
+//
+// free(text);
+// ```
 func File::read(char* path) -> char*
 inline {
     FILE *f = fopen(path, "rb");
@@ -25,7 +33,11 @@ inline {
     return text;
 }
 
-// write text to a file, returns 0 when it fails
+// Writes `text` to `path`, replacing what was there; 1 on success, 0 when it fails.
+//
+// ```
+// File::write("a.txt", String::from_cstr("hi")); // 1
+// ```
 func File::write(char* path, String text) -> int
 inline {
     FILE *f = fopen(path, "wb");

@@ -3,13 +3,26 @@
 #include <stdlib.h>
 #include elcl::{Buf, String}
 
-// a value as text, added to out
+// A value as text, for printing.
+//
+// ```
+// impl Show for Point::show(Point self, Buf* out)
+// {
+//     Buf::addf(out, "(%d, %d)", self.x, self.y);
+// }
+// ```
 trait Show<Self>
 {
+    // Adds `self` as text to `out`.
     func show(Self self, Buf* out);
 }
 
-// print a value to stdout
+// Prints `value` to stdout with its `show`, no newline.
+//
+// ```
+// Show::print(42);   // 42
+// Show::print('\n');
+// ```
 func Show::print<T: Show>(T value)
 {
     Buf out = Buf {};
@@ -19,26 +32,31 @@ func Show::print<T: Show>(T value)
     free(out.data);
 }
 
+// Adds `self` in decimal.
 impl Show for int::show(int self, Buf* out)
 {
     Buf::addf(out, "%d", self);
 }
 
+// Adds `self` in decimal.
 impl Show for long::show(long self, Buf* out)
 {
     Buf::addf(out, "%ld", self);
 }
 
+// Adds `self` as one byte.
 impl Show for char::show(char self, Buf* out)
 {
     Buf::add_char(out, self);
 }
 
+// Adds `self` like `%g`: `2.5`, `1e+20`.
 impl Show for double::show(double self, Buf* out)
 {
     Buf::addf(out, "%g", self);
 }
 
+// Adds the bytes of `self` as they are.
 impl Show for String::show(String self, Buf* out)
 {
     Buf::add_str(out, self);

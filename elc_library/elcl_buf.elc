@@ -5,8 +5,16 @@
 #include elcl::{String, Mem}
 #include "./elcl_buf_json.elc"
 
-// a growing text buffer; data always ends with 0, its memory is from alloc.
-// Buf {} is an empty one on malloc
+// A growing text buffer; `data` always ends with 0, its memory is from `alloc`.
+//
+// `Buf {}` is an empty one on `malloc`. Free it with `Buf::free`.
+//
+// ```
+// Buf out = Buf {};
+//
+// Buf::addf(&out, "%d items", 3);
+// Buf::free(&out);
+// ```
 struct Buf
 {
     char*   data;
@@ -27,6 +35,7 @@ inline {
     }
 }
 
+// Adds the byte `c` to the end of `self`.
 func Buf::add_char(Buf* self, char c)
 {
     Buf::grow(self, 1);
@@ -35,6 +44,7 @@ func Buf::add_char(Buf* self, char c)
     self.data[self.len] = 0;
 }
 
+// Adds the bytes of `text` to the end of `self`.
 func Buf::add_str(Buf* self, String text)
 {
     int i = 0;
@@ -46,11 +56,21 @@ func Buf::add_str(Buf* self, String text)
     }
 }
 
+// Adds the C string `text` to the end of `self`, without its ending 0.
+//
+// ```
+// Buf::add(&out, "hello");
+// ```
 func Buf::add(Buf* self, char* text)
 {
     Buf::add_str(self, String::from_cstr(text));
 }
 
+// Adds `value` in decimal.
+//
+// ```
+// Buf::add_int(&out, -42); // "-42"
+// ```
 func Buf::add_int(Buf* self, int value)
 inline {
     char digits[32];
@@ -59,7 +79,11 @@ inline {
     Buf_add(self, digits);
 }
 
-// printf into the buffer: Buf::addf(&out, "%d items", n)
+// Adds the text `printf` would print for `format` and the rest of the args.
+//
+// ```
+// Buf::addf(&out, "%d items", n);
+// ```
 func Buf::addf(Buf* self, char* format, ...)
 inline {
     va_list args;
@@ -77,6 +101,7 @@ inline {
     self->len += n;
 }
 
+// The text in `self` as a `String`. The bytes are not copied; it goes bad when `self` grows or is freed.
 func Buf::text(Buf self) -> String
 {
     return String {
@@ -85,7 +110,7 @@ func Buf::text(Buf self) -> String
     };
 }
 
-// no text, keeping the room
+// Empties `self`, keeping its memory for more adds.
 func Buf::clear(Buf* self)
 {
     self.len = 0;
@@ -96,6 +121,7 @@ func Buf::clear(Buf* self)
     }
 }
 
+// Gives the memory of `self` back to its `alloc` and leaves it empty, ready to use again.
 func Buf::free(Buf* self)
 {
     Alloc::resize(self.alloc, self.data, self.cap, 0);

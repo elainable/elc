@@ -1,6 +1,15 @@
 #header "elcl_index.h"
 
-// x[i] on a struct is *Self::at(x, i): a pointer, so x[i] = v and &x[i] work as on a C array
+// Lets a struct be read as `x[i]`, which is `*Self::at(x, i)`.
+//
+// `at` gives a pointer, so `x[i] = v` and `&x[i]` work as on a C array.
+//
+// ```
+// impl Index for Dynarr::at<T>(Dynarr<T> self, int i) -> T*
+// {
+//     return self.data + i;
+// }
+// ```
 trait Index<Self, T>
 {
     func at(Self self, int i) -> T*;

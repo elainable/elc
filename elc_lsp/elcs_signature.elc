@@ -86,7 +86,7 @@ static func Signature::path(String callee) -> Dynarr<String>
 }
 
 // Vector3::add(Vector3 self, Vector3 other) -> Vector3; params gets [start,end] of each param
-static func Signature::label(Decl* decl, Buf* label, Buf* params)
+func Signature::label(Decl* decl, Buf* label, Buf* params)
 {
     int i = 0;
 
@@ -185,10 +185,13 @@ func Signature::run(Doc* doc, int line, int column) -> Buf
         return out;
     }
 
-    Signature::label(&doc.unit.value.decls.data[index], &label, &params);
+    Decl* decl = &doc.unit.value.decls.data[index];
+
+    Signature::label(decl, &label, &params);
 
     Buf::add(&out, "{\"signatures\":[{\"label\":");
     Buf::add_json(&out, Buf::text(label));
+    Hover::add_docs(doc, decl, &out);
     Buf::add(&out, ",\"parameters\":[");
     Buf::add_str(&out, Buf::text(params));
     Buf::add(&out, "]}],\"activeSignature\":0,\"activeParameter\":");

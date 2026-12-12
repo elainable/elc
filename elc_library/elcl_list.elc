@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include elcl::{Maybe, Mem}
 
+// One node of a `List`: its `value` and the nodes before and after it.
 struct ListNode<T>
 {
     ListNode<T>*    prev;
@@ -9,8 +10,17 @@ struct ListNode<T>
     T               value;
 }
 
-// a list linked both ways: head to tail by next, tail to head by prev.
-// its nodes are from alloc. List<T> {} is an empty one on malloc
+// A list linked both ways: `head` to `tail` by `next`, `tail` to `head` by `prev`.
+//
+// Its nodes are from `alloc`. `List<T> {}` is an empty one on malloc.
+//
+// ```
+// List<int> list = List<int> {};
+//
+// List::push::<int>(&list, 2);
+// List::unshift::<int>(&list, 1); // 1, 2
+// List::pop::<int>(&list).value;  // 2
+// ```
 struct List<T>
 {
     ListNode<T>*    head;
@@ -19,24 +29,31 @@ struct List<T>
     Alloc           alloc;
 }
 
+// An empty `List` on malloc, the same as `List<T> {}`.
 func List::new<T>() -> List<T>
 {
     return List<T> {};
 }
 
-// add value at the end
+// Adds `value` at the end and gives its node.
 func List::push<T>(List<T>* self, T value) -> ListNode<T>*
 {
     return List::insert::<T>(self, self.tail, value);
 }
 
-// add value at the front
+// Adds `value` at the front and gives its node.
 func List::unshift<T>(List<T>* self, T value) -> ListNode<T>*
 {
     return List::insert::<T>(self, 0, value);
 }
 
-// add value after at, or at the front when at is 0
+// Adds `value` after the node `at`, or at the front when `at` is 0, and gives its node.
+//
+// ```
+// ListNode<int>* one = List::push::<int>(&list, 1);
+//
+// List::insert::<int>(&list, one, 9); // 9 is after 1
+// ```
 func List::insert<T>(List<T>* self, ListNode<T>* at, T value) -> ListNode<T>*
 {
     ListNode<T>* node = (ListNode<T>*)Alloc::resize(self.alloc, 0, 0, sizeof(ListNode<T>));
@@ -68,7 +85,7 @@ func List::insert<T>(List<T>* self, ListNode<T>* at, T value) -> ListNode<T>*
     return node;
 }
 
-// take node out of the list and free it
+// Takes `node` out of the list and frees it; `node` is no longer good.
 func List::remove<T>(List<T>* self, ListNode<T>* node)
 {
     if (node.prev)
@@ -93,18 +110,19 @@ func List::remove<T>(List<T>* self, ListNode<T>* node)
     Alloc::resize(self.alloc, node, sizeof(ListNode<T>), 0);
 }
 
-// take the last value out
+// Takes the last value out; Nothing when it is empty.
 func List::pop<T>(List<T>* self) -> Maybe<T>
 {
     return List::take::<T>(self, self.tail);
 }
 
-// take the first value out
+// Takes the first value out; Nothing when it is empty.
 func List::shift<T>(List<T>* self) -> Maybe<T>
 {
     return List::take::<T>(self, self.head);
 }
 
+// take node out and give its value, or Nothing when node is 0
 static func List::take<T>(List<T>* self, ListNode<T>* node) -> Maybe<T>
 {
     if (!node)
@@ -119,6 +137,7 @@ static func List::take<T>(List<T>* self, ListNode<T>* node) -> Maybe<T>
     return Maybe::just::<T>(value);
 }
 
+// Frees all its nodes and leaves an empty `List`.
 func List::free<T>(List<T>* self)
 {
     while (self.head)

@@ -1,26 +1,42 @@
 #header "elcl_ord.h"
 
-// the order of two values: below 0 when self comes first, 0 when equal, above 0 after
+// Order of two values, for sorting and search.
+//
+// ```
+// impl Ord for Point::cmp(Point self, Point other) -> int
+// {
+//     return int::cmp(self.x, other.x);
+// }
+// ```
 trait Ord<Self>
 {
+    // Below 0 when `self` comes first, 0 when equal, above 0 when after.
+    //
+    // ```
+    // int::cmp(1, 2); // -1
+    // ```
     func cmp(Self self, Self other) -> int;
 }
 
+// -1, 0 or 1 by `<` and `>`.
 impl Ord for int::cmp(int self, int other) -> int
 {
     return (self > other) - (self < other);
 }
 
+// -1, 0 or 1 by `<` and `>`.
 impl Ord for long::cmp(long self, long other) -> int
 {
     return (self > other) - (self < other);
 }
 
+// -1, 0 or 1 by `<` and `>`.
 impl Ord for char::cmp(char self, char other) -> int
 {
     return (self > other) - (self < other);
 }
 
+// -1, 0 or 1 by `<` and `>`; NaN gives 0.
 impl Ord for double::cmp(double self, double other) -> int
 {
     return (self > other) - (self < other);

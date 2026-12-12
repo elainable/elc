@@ -1,4 +1,5 @@
 #module "./elcl_mem.elc"
 #include <stddef.h>
 
+// A size or address as an unsigned number, the C `size_t`.
 typedef size_t Addr;

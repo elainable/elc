@@ -2,14 +2,26 @@
 #include <stdlib.h>
 #include "./elcl_mem_addr.elc"
 
-// where memory comes from: resize(ctx, old, old_size, size) gives size bytes that start with
-// the old_size bytes of old, and frees old when size is 0. Alloc {} is malloc and free
+// Where memory comes from: `resize` and the `ctx` handed to it.
+//
+// `resize(ctx, old, old_size, size)` gives `size` bytes that start with the
+// `old_size` bytes of `old`, and frees `old` when `size` is 0.
+// `Alloc {}` is `malloc` and `free`.
 struct Alloc
 {
     func(void*, void*, long, long) -> void*    resize;
     void*                                      ctx;
 }
 
+// Asks `self` for `size` bytes that start with the `old_size` bytes of `old`.
+//
+// A `size` of 0 frees `old` and gives 0. An `old` of 0 is a new allocation.
+//
+// ```
+// c_string data = (c_string)Alloc::resize(Alloc {}, 0, 0, 64);
+//
+// Alloc::resize(Alloc {}, data, 64, 0);
+// ```
 func Alloc::resize(Alloc self, void* old, long old_size, long size) -> void*
 inline {
     if (self.resize)
@@ -27,13 +39,21 @@ inline {
     return realloc(old, size);
 }
 
-// room for count values of T from malloc
+// Room for `count` values of `T` from `malloc`, not cleared. `Mem::free` it when done.
+//
+// ```
+// int* nums = Mem::alloc::<int>(10);
+// ```
 func Mem::alloc<T>(int count) -> T*
 inline {
     return malloc(sizeof(T) * count);
 }
 
-// value in its own memory from malloc
+// A copy of `value` in its own memory from `malloc`. `Mem::free` it when done.
+//
+// ```
+// int* n = Mem::box(42);
+// ```
 func Mem::box<T>(T value) -> T*
 {
     T* at = Mem::alloc::<T>(1);
@@ -43,6 +63,7 @@ func Mem::box<T>(T value) -> T*
     return at;
 }
 
+// Frees memory from `malloc`, like `Mem::alloc` or `Mem::box`. 0 does nothing.
 func Mem::free(void* at)
 inline {
     free(at);

@@ -105,7 +105,7 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
     else if (String::ends(before, "::"))
     {
         before.len = before.len - 2;
-        Complete::scoped(&eval, Text::chain(before), out);
+        Complete::scoped(doc, &eval, Text::chain(before), out);
     }
     else
     {

@@ -1,21 +1,36 @@
 #header "elcl_hash.h"
 
-// a number for a value: equal values give the same one
+// A number for a value, for hash tables: equal values give the same one.
+//
+// ```
+// impl Hash for Point::hash(Point self) -> int
+// {
+//     return self.x * 31 + self.y;
+// }
+// ```
 trait Hash<Self>
 {
+    // The hash of `self`, 0 or above.
+    //
+    // ```
+    // int::hash(-1); // 2147483647
+    // ```
     func hash(Self self) -> int;
 }
 
+// `self` without the sign bit.
 impl Hash for int::hash(int self) -> int
 {
     return self & 0x7fffffff;
 }
 
+// Both halves of `self` mixed, without the sign bit.
 impl Hash for long::hash(long self) -> int
 {
     return (int)((self ^ (self >> 32)) & 0x7fffffff);
 }
 
+// `self` as a byte, 0 to 255.
 impl Hash for char::hash(char self) -> int
 {
     return self & 0xff;

@@ -1,18 +1,32 @@
 #header "elcl_maybe.h"
 
+// Which side a `Maybe` is: `Just` holds a value, `Nothing` none.
 enum MaybeKind
 {
     Just,
     Nothing,
 }
 
-// a value that may be missing; value is only set for Just
+// A value that may be missing.
+//
+// `value` is only set when `kind` is `Just`.
+//
+// ```
+// Maybe<int> m = Maybe::just(3);
+//
+// if (m.kind == MaybeKind::Just) { m.value; } // 3
+// ```
 struct Maybe<T>
 {
     MaybeKind   kind;
     T           value;
 }
 
+// A `Maybe` holding `value`.
+//
+// ```
+// Maybe<int> m = Maybe::just(3); // m.value is 3
+// ```
 func Maybe::just<T>(T value) -> Maybe<T>
 {
     return Maybe<T> {
@@ -21,6 +35,11 @@ func Maybe::just<T>(T value) -> Maybe<T>
     };
 }
 
+// An empty `Maybe`; `value` is left unset.
+//
+// ```
+// Maybe<int> m = Maybe::nothing::<int>();
+// ```
 func Maybe::nothing<T>() -> Maybe<T>
 {
     return Maybe<T> {

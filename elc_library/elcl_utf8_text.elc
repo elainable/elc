@@ -1,0 +1,58 @@
+#module "./elcl_utf8.elc"
+
+// 1 when all of `s` is good UTF-8, else 0. An empty `s` is good.
+func Utf8::valid(String s) -> int
+{
+    while (s.len > 0)
+    {
+        if (Utf8::next(&s) < 0)
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+// The byte where code point `n` (from 0) of `s` starts; `s.len` when `s` has fewer.
+//
+// ```
+// Utf8::offset(String::from_cstr("한a"), 1); // 3
+// ```
+func Utf8::offset(String s, int n) -> int
+{
+    String rest = s;
+
+    for (int i = 0; i < n && rest.len > 0; i++)
+    {
+        Utf8::next(&rest);
+    }
+
+    return s.len - rest.len;
+}
+
+// The code points from `start` up to `end`, without `end`: `String::sub` in
+// code points. Past the end is cut to the end. No bytes are copied.
+//
+// ```
+// Utf8::sub(String::from_cstr("안녕 hi"), 1, 4); // "녕 h"
+// ```
+func Utf8::sub(String s, int start, int end) -> String
+{
+    return String::sub(s, Utf8::offset(s, start), Utf8::offset(s, end));
+}
+
+// Adds `s` to `out` with each bad byte as U+FFFD, so `out` is good UTF-8.
+//
+// ```
+// Buf out = Buf {};
+//
+// Utf8::clean(&out, String::from_cstr("a\xFFb")); // "a�b"
+// ```
+func Utf8::clean(Buf* out, String s)
+{
+    while (s.len > 0)
+    {
+        Utf8::add(out, Utf8::next(&s));
+    }
+}

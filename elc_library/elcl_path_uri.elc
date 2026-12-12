@@ -2,7 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-// file:///a/b%20c.elc -> /a/b c.elc
+// The path in a `file://` URI, with `%XX` escapes decoded; other text is kept as is.
+//
+// The caller frees the result.
+//
+// ```
+// Path::from_uri("file:///a/b%20c.elc"); // "/a/b c.elc"
+// ```
 func Path::from_uri(char* uri) -> char*
 inline {
     char    *out = malloc(strlen(uri) + 1);

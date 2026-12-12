@@ -1,4 +1,5 @@
 #module "./elcs.elc"
+#include "./elcs_hover_comment.elc"
 
 // the text of a file, using the open doc when it is that file
 static func Hover::source(Doc* doc, char* file) -> char*
@@ -21,28 +22,6 @@ static func Hover::trim(String self) -> String
     }
 
     return self;
-}
-
-// the // lines right above a line (from 0), without the //
-static func Hover::comments(char* text, int line, Buf* out)
-{
-    int start = line;
-
-    while (start > 0 && String::starts(Hover::trim(Text::line(text, start - 1)), String::from_cstr("//")))
-    {
-        start = start - 1;
-    }
-
-    while (start < line)
-    {
-        String comment = Hover::trim(Text::line(text, start));
-
-        comment.data = comment.data + 2;
-        comment.len = comment.len - 2;
-        Buf::add_str(out, Hover::trim(comment));
-        Buf::add(out, "\n");
-        start = start + 1;
-    }
 }
 
 // C from a header: a #define and its \ lines, a struct up to its }, else the lines up to a ;
@@ -103,7 +82,8 @@ static func Hover::code(char* text, int line, Buf* out)
     }
 }
 
-// the declaration and comments of the name at line and column (from 0), or null
+// the declaration of the name at line and column (from 0), then the comment
+// above it as markdown; null when not found
 func Hover::run(Doc* doc, int line, int column) -> Buf
 {
     Buf     out = Buf {};
@@ -138,6 +118,7 @@ func Hover::run(Doc* doc, int line, int column) -> Buf
         Buf::add(&value, "```c\n");
         Hover::c_code(text, spot.line - 1, &value);
         Buf::add(&value, "```\n");
+        Hover::comments(text, spot.line - 1, &value);
     }
 
     Buf::add(&out, "{\"contents\":{\"kind\":\"markdown\",\"value\":");
