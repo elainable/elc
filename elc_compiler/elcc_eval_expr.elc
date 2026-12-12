@@ -70,6 +70,8 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::cast(self, expr);
         case ExprKind::Sizeof:
             return Eval::sizeof_expr(self, expr);
+        case ExprKind::Type:
+            return Eval::type_arg(self, expr);
         // { 2, 3, 5 }: each value is checked, C checks they fit
         case ExprKind::ArrayLit:
             for (int i = 0; i < expr.args.len; i++)
@@ -117,6 +119,19 @@ static func Eval::cast(Eval* self, Expr* expr) -> Maybe<Type>
     }
 
     return type;
+}
+
+// va_arg(args, char*): the type must be known; it is no value, so it has no type
+static func Eval::type_arg(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    Maybe<Type> type = Eval::resolve(self, expr.types.data[0]);
+
+    if (type.kind == MaybeKind::Just)
+    {
+        Eval::type_ok(self, type.value, expr.line);
+    }
+
+    return Maybe::nothing::<Type>();
 }
 
 // sizeof is an unsigned long, like C's size_t

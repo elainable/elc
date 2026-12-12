@@ -23,6 +23,9 @@ enum ExprKind
     Cast,
     Sizeof,
     ArrayLit,
+
+    // a type as a macro arg: va_arg(args, char*)
+    Type,
 }
 
 struct FieldInit
@@ -54,7 +57,7 @@ struct Expr
     // Path: a::b
     Dynarr<String>      path;
 
-    // Path: ::<T> / StructLit, Cast: type / Sizeof: the type, or lhs is the value
+    // Path: ::<T> / StructLit, Cast, Type: type / Sizeof: the type, or lhs is the value
     Dynarr<Type>        types;
 
     // Call / ArrayLit: the values

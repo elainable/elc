@@ -92,6 +92,18 @@ func Utf8::next(String* rest) -> int
     return c;
 }
 
+// The first code point of `s`, like `Utf8::next` but `s` stays where it is.
+//
+// A bad sequence or an empty `s` gives -1.
+//
+// ```
+// Utf8::peek(String::from_cstr("한a")); // 0xD55C
+// ```
+func Utf8::peek(String s) -> int
+{
+    return Utf8::next(&s);
+}
+
 // The bytes `c` takes in UTF-8, 1 to 4; 0 when `c` is no code point
 // (below 0, a surrogate, or past U+10FFFF).
 //

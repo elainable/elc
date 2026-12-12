@@ -859,6 +859,9 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Transpiler_sizeof_arg(self, expr);
         Buf_add(self->out, ")");
         break;
+        case ExprKind_Type:
+        Transpiler_type(self, expr->types.data[0]);
+        break;
         case ExprKind_Inline:
         Buf_add(self->out, "(");
         Transpiler_raw(self, Inline_value(expr->text));

@@ -12,8 +12,9 @@ static int Complete_directive(Doc* doc, String before, Buf* out);
 static void Complete_items(Doc* doc, int line, String before, Buf* out);
 static void Complete_members(Eval* eval, String receiver, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
-static void Complete_scoped(Eval* eval, String name, Buf* out);
-static void Complete_bound(Eval* eval, String name, Buf* out);
+static void Complete_scoped(Doc* doc, Eval* eval, String name, Buf* out);
+static void Complete_bound(Doc* doc, Eval* eval, String name, Buf* out);
+static void Complete_func(Doc* doc, Decl* decl, Buf* out);
 static void Complete_list(Buf* out, char* words, int kind);
 static void Complete_words(Eval* eval, Buf* out);
 static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int headers, Buf* out);
@@ -25,9 +26,11 @@ static int Define_find_type(Eval* eval, String name);
 static int Define_find_space(Eval* eval, String name);
 static char* Hover_source(Doc* doc, char* file);
 static String Hover_trim(String self);
-static void Hover_comments(char* text, int line, Buf* out);
 static void Hover_c_code(char* text, int line, Buf* out);
 static void Hover_code(char* text, int line, Buf* out);
+static String Hover_drop(String text, int n);
+static String Hover_comment_line(String text);
+static int Hover_comment_start(char* text, int line);
 static int Refs_comment(String text);
 static int Refs_is_at(String text, int column, String name);
 static void Refs_doc(Doc* doc, String name, Spot target, Dynarr_Place* places);
@@ -40,7 +43,6 @@ static String Symbols_name(Decl* decl);
 static void Symbols_item(Buf* out, Decl* decl, int kind);
 static int Signature_open(String before, int* active);
 static Dynarr_String Signature_path(String callee);
-static void Signature_label(Decl* decl, Buf* label, Buf* params);
 static void Rename_range(Buf* out, int line, int start, int end);
 static void Rename_file(Buf* out, Dynarr_Place places, char* path, String name);
 static int Semantic_is_keyword(String name);
@@ -665,7 +667,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     else if (String_ends(before, "::"))
     {
         before.len = before.len - 2;
-        Complete_scoped(&eval, Text_chain(before), out);
+        Complete_scoped(doc, &eval, Text_chain(before), out);
     }
     else
     {
@@ -713,7 +715,7 @@ static void Complete_fields(Decl* decl, Buf* out)
     }
 }
 
-static void Complete_scoped(Eval* eval, String name, Buf* out)
+static void Complete_scoped(Doc* doc, Eval* eval, String name, Buf* out)
 {
     int index = Eval_find(eval, DeclKind_Enum, name);
     int i = 0;
@@ -728,23 +730,37 @@ static void Complete_scoped(Eval* eval, String name, Buf* out)
         Decl* decl = &eval->decls.data[i];
         if (decl->kind == DeclKind_Func && decl->path.len > 1 && String_eq(decl->path.data[0], name))
         {
-            Complete_item(out, decl->path.data[1], 3);
+            Complete_func(doc, decl, out);
         }
         i = i + 1;
     }
-    Complete_bound(eval, name, out);
+    Complete_bound(doc, eval, name, out);
 }
 
-static void Complete_bound(Eval* eval, String name, Buf* out)
+static void Complete_bound(Doc* doc, Eval* eval, String name, Buf* out)
 {
     for (int i = 0; eval->current != 0 && i < eval->current->bounds.len; i++)
     {
         Bound bound = eval->current->bounds.data[i];
         if (String_eq(bound.name, name))
         {
-            Complete_scoped(eval, bound.trait, out);
+            Complete_scoped(doc, eval, bound.trait, out);
         }
     }
+}
+
+static void Complete_func(Doc* doc, Decl* decl, Buf* out)
+{
+    Buf label = (Buf){ 0 };
+    Buf params = (Buf){ 0 };
+    Signature_label(decl, &label, &params);
+    Complete_open(out, decl->path.data[1], 3);
+    Buf_add(out, ",\"detail\":");
+    Buf_add_json(out, Buf_text(label));
+    Hover_add_docs(doc, decl, out);
+    Buf_add(out, "}");
+    Buf_free(&label);
+    Buf_free(&params);
 }
 
 static void Complete_list(Buf* out, char* words, int kind)
@@ -1180,24 +1196,6 @@ static String Hover_trim(String self)
     return self;
 }
 
-static void Hover_comments(char* text, int line, Buf* out)
-{
-    int start = line;
-    while (start > 0 && String_starts(Hover_trim(Text_line(text, start - 1)), String_from_cstr("//")))
-    {
-        start = start - 1;
-    }
-    while (start < line)
-    {
-        String comment = Hover_trim(Text_line(text, start));
-        comment.data = comment.data + 2;
-        comment.len = comment.len - 2;
-        Buf_add_str(out, Hover_trim(comment));
-        Buf_add(out, "\n");
-        start = start + 1;
-    }
-}
-
 static void Hover_c_code(char* text, int line, Buf* out)
 {
     int is_define = String_starts(Hover_trim(Text_line(text, line)), String_from_cstr("#"));
@@ -1269,11 +1267,108 @@ Buf Hover_run(Doc* doc, int line, int column)
         Buf_add(&value, "```c\n");
         Hover_c_code(text, spot.line - 1, &value);
         Buf_add(&value, "```\n");
+        Hover_comments(text, spot.line - 1, &value);
     }
     Buf_add(&out, "{\"contents\":{\"kind\":\"markdown\",\"value\":");
     Buf_add_json(&out, Buf_text(value));
     Buf_add(&out, "}}");
     return out;
+}
+
+static String Hover_drop(String text, int n)
+{
+    return String_sub(text, n, text.len);
+}
+
+static String Hover_comment_line(String text)
+{
+    text = Hover_trim(text);
+    if (String_ends(text, "*/"))
+    {
+        text.len -= 2;
+    }
+    if (String_starts(text, String_from_cstr("//")))
+    {
+        text = Hover_drop(text, 2);
+        while (String_starts(text, String_from_cstr("/")) || String_starts(text, String_from_cstr("!")))
+        {
+            text = Hover_drop(text, 1);
+        }
+    }
+    else if (String_starts(text, String_from_cstr("/*")))
+    {
+        text = Hover_drop(text, 2);
+        while (String_starts(text, String_from_cstr("*")) || String_starts(text, String_from_cstr("!")))
+        {
+            text = Hover_drop(text, 1);
+        }
+    }
+    else if (String_starts(text, String_from_cstr("*")))
+    {
+        text = Hover_drop(text, 1);
+    }
+    if (String_starts(text, String_from_cstr(" ")))
+    {
+        text = Hover_drop(text, 1);
+    }
+    return text;
+}
+
+static int Hover_comment_start(char* text, int line)
+{
+    int start = line;
+    if (line > 0 && String_ends(Hover_trim(Text_line(text, line - 1)), "*/"))
+    {
+        for (start = line - 1; start >= 0 && start > line - 100; start--)
+        {
+            if (String_starts(Hover_trim(Text_line(text, start)), String_from_cstr("/*")))
+            {
+                return start;
+            }
+        }
+        return line;
+    }
+    while (start > 0 && String_starts(Hover_trim(Text_line(text, start - 1)), String_from_cstr("//")))
+    {
+        start--;
+    }
+    return start;
+}
+
+void Hover_comments(char* text, int line, Buf* out)
+{
+    int start = Hover_comment_start(text, line);
+    for (int i = start; i < line; i++)
+    {
+        String comment = Hover_comment_line(Text_line(text, i));
+        if (comment.len > 0 || (i > start && i < line - 1))
+        {
+            Buf_add_str(out, comment);
+            Buf_add(out, "\n");
+        }
+    }
+}
+
+void Hover_add_docs(Doc* doc, Decl* decl, Buf* out)
+{
+    Buf value = (Buf){ 0 };
+    char* text = Hover_source(doc, decl->file);
+    if (text == 0)
+    {
+        return;
+    }
+    Hover_comments(text, decl->line - 1, &value);
+    if (value.len > 0)
+    {
+        Buf_add(out, ",\"documentation\":{\"kind\":\"markdown\",\"value\":");
+        Buf_add_json(out, Buf_text(value));
+        Buf_add(out, "}");
+    }
+    Buf_free(&value);
+    if (text != doc->text)
+    {
+        Mem_free(text);
+    }
 }
 
 static int Refs_comment(String text)
@@ -1611,7 +1706,7 @@ static Dynarr_String Signature_path(String callee)
     return path;
 }
 
-static void Signature_label(Decl* decl, Buf* label, Buf* params)
+void Signature_label(Decl* decl, Buf* label, Buf* params)
 {
     int i = 0;
     while (i < decl->path.len)
@@ -1692,9 +1787,11 @@ Buf Signature_run(Doc* doc, int line, int column)
         Buf_add(&out, "null");
         return out;
     }
-    Signature_label(&doc->unit.value.decls.data[index], &label, &params);
+    Decl* decl = &doc->unit.value.decls.data[index];
+    Signature_label(decl, &label, &params);
     Buf_add(&out, "{\"signatures\":[{\"label\":");
     Buf_add_json(&out, Buf_text(label));
+    Hover_add_docs(doc, decl, &out);
     Buf_add(&out, ",\"parameters\":[");
     Buf_add_str(&out, Buf_text(params));
     Buf_add(&out, "]}],\"activeSignature\":0,\"activeParameter\":");

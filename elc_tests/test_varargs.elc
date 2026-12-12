@@ -1,0 +1,88 @@
+#include <stdio.h>
+#include <stdarg.h>
+#include elcl::{String}
+
+struct Point
+{
+    int x;
+    int y;
+}
+
+func sum(int n, ...) -> int
+{
+    va_list args;
+    int     total = 0;
+
+    va_start(args, n);
+
+    for (int i = 0; i < n; i++)
+    {
+        total += va_arg(args, int);
+    }
+
+    va_end(args);
+
+    return total;
+}
+
+// a type for each letter: i int, s char*, c const char*, d double, p Point, l unsigned long
+func show(char* types, ...)
+{
+    va_list args;
+
+    va_start(args, types);
+
+    for (int i = 0; types[i] != 0; i++)
+    {
+        if (types[i] == 'i')
+        {
+            printf("%d ", va_arg(args, int));
+        }
+        else if (types[i] == 's')
+        {
+            printf("%s ", va_arg(args, char*));
+        }
+        else if (types[i] == 'c')
+        {
+            printf("%s ", va_arg(args, const char*));
+        }
+        else if (types[i] == 'd')
+        {
+            printf("%.1f ", va_arg(args, double));
+        }
+        else if (types[i] == 'p')
+        {
+            Point p = va_arg(args, Point);
+
+            printf("(%d, %d) ", p.x, p.y);
+        }
+        else if (types[i] == 'l')
+        {
+            printf("%lu ", va_arg(args, unsigned long));
+        }
+    }
+
+    va_end(args);
+    printf("\n");
+}
+
+func log(char* format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    vprintf(format, args);
+    va_end(args);
+}
+
+func main() -> int
+{
+    int a = 2;
+    int b = 3;
+
+    printf("%d %d\n", sum(3, 1, 2, 3), sum(2, a * b, a));
+    show("iscdpl", 1, "two", "three", 4.5, Point { .x = 6, .y = 7 }, (unsigned long)8);
+    log("%s %d\n", "log", 9);
+
+    return 0;
+}

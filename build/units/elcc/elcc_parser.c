@@ -13,10 +13,13 @@ static int precedence(String op);
 static String Parser_op(Parser* self);
 static Expr Parser_binary(Parser* self, int min);
 static int Parser_type_parens(Parser self);
+static int Parser_type_ahead(Parser* self);
+static int Parser_is_type_arg(Parser self);
 static Token Parser_after_parens(Parser self);
 static int Parser_is_cast(Parser self);
 static Expr Parser_cast(Parser* self);
 static Expr Parser_unary(Parser* self);
+static Expr Parser_type_arg(Parser* self);
 static Expr Parser_postfix(Parser* self);
 static Expr Parser_primary(Parser* self);
 static Expr Parser_path(Parser* self);
@@ -535,60 +538,75 @@ static Expr Parser_binary(Parser* self, int min)
 
 static int Parser_type_parens(Parser self)
 {
-    int sure = 0;
-    if (!Parser_eat(&self, "(") || self.token.kind != TokenKind_Ident)
+    if (!Parser_eat(&self, "("))
     {
         return 0;
     }
-    if (Parser_eat(&self, "const"))
+    int sure = Parser_type_ahead(&self);
+    return Parser_is(&self, ")") ? sure : 0;
+}
+
+static int Parser_type_ahead(Parser* self)
+{
+    int sure = 0;
+    if (self->token.kind != TokenKind_Ident)
     {
-        return self.token.kind == TokenKind_Ident ? 2 : 0;
+        return 0;
     }
-    if (Parser_eat(&self, "func"))
+    if (Parser_eat(self, "const"))
     {
-        return Parser_is(&self, "(") ? 2 : 0;
+        if (self->token.kind != TokenKind_Ident)
+        {
+            return 0;
+        }
+        sure = 1;
     }
-    Token first = Parser_advance(&self);
+    if (Parser_eat(self, "func"))
+    {
+        return Parser_is(self, "(") ? 2 : 0;
+    }
+    Token first = Parser_advance(self);
     if (String_is(first.text, "struct") || String_is(first.text, "union") || String_is(first.text, "enum"))
     {
-        sure = self.token.kind == TokenKind_Ident;
-        Parser_advance(&self);
+        sure = self->token.kind == TokenKind_Ident;
+        Parser_advance(self);
     }
     if (Parser_is_number_word(first.text))
     {
         sure = 1;
-        while (self.token.kind == TokenKind_Ident && Parser_is_number_word(self.token.text))
+        while (self->token.kind == TokenKind_Ident && Parser_is_number_word(self->token.text))
         {
-            Parser_advance(&self);
+            Parser_advance(self);
         }
     }
-    if (Parser_is(&self, "<"))
+    if (Parser_is(self, "<"))
     {
         int depth = 0;
         sure = 1;
         for (;;)
         {
-            depth += Parser_is(&self, "<") - Parser_is(&self, ">");
-            if (self.token.kind == TokenKind_End || Parser_is(&self, ")"))
+            depth += Parser_is(self, "<") - Parser_is(self, ">");
+            if (self->token.kind == TokenKind_End || Parser_is(self, ")"))
             {
                 return 0;
             }
-            Parser_advance(&self);
+            Parser_advance(self);
             if (depth == 0)
             {
                 break;
             }
         }
     }
-    while (Parser_eat(&self, "*"))
+    while (Parser_eat(self, "*"))
     {
         sure = 1;
     }
-    if (!Parser_is(&self, ")"))
-    {
-        return 0;
-    }
     return sure ? 2 : 1;
+}
+
+static int Parser_is_type_arg(Parser self)
+{
+    return Parser_type_ahead(&self) == 2 && (Parser_is(&self, ",") || Parser_is(&self, ")"));
 }
 
 static Token Parser_after_parens(Parser self)
@@ -645,6 +663,15 @@ static Expr Parser_unary(Parser* self)
     return expr;
 }
 
+static Expr Parser_type_arg(Parser* self)
+{
+    char* start = self->token.text.data;
+    Expr expr = (Expr){ .kind = ExprKind_Type, .line = self->token.line, };
+    Dynarr_push_Type(&expr.types, Parser_type(self));
+    expr.span = Parser_span(self, start);
+    return expr;
+}
+
 static Expr Parser_postfix(Parser* self)
 {
     char* start = self->token.text.data;
@@ -658,7 +685,7 @@ static Expr Parser_postfix(Parser* self)
             next.kind = ExprKind_Call;
             while (Parser_until(self, ")"))
             {
-                Dynarr_push_Expr(&next.args, Parser_expr(self));
+                Dynarr_push_Expr(&next.args, Parser_is_type_arg(*self) ? Parser_type_arg(self) : Parser_expr(self));
                 Parser_eat(self, ",");
             }
         }

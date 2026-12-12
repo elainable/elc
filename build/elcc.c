@@ -156,6 +156,7 @@ typedef enum
     ExprKind_Cast,
     ExprKind_Sizeof,
     ExprKind_ArrayLit,
+    ExprKind_Type,
 } ExprKind;
 
 typedef struct FieldInit FieldInit;
@@ -1198,10 +1199,13 @@ static int precedence(String op);
 static String Parser_op(Parser* self);
 static Expr Parser_binary(Parser* self, int min);
 static int Parser_type_parens(Parser self);
+static int Parser_type_ahead(Parser* self);
+static int Parser_is_type_arg(Parser self);
 static Token Parser_after_parens(Parser self);
 static int Parser_is_cast(Parser self);
 static Expr Parser_cast(Parser* self);
 static Expr Parser_unary(Parser* self);
+static Expr Parser_type_arg(Parser* self);
 static Expr Parser_postfix(Parser* self);
 static Expr Parser_primary(Parser* self);
 static Expr Parser_path(Parser* self);
@@ -1251,6 +1255,7 @@ static int Inline_has_statements(String code);
 static void Eval_var(Eval* self, Decl* decl);
 static char* int_type(String text);
 static Maybe_Type Eval_cast(Eval* self, Expr* expr);
+static Maybe_Type Eval_type_arg(Eval* self, Expr* expr);
 static Maybe_Type Eval_sizeof_expr(Eval* self, Expr* expr);
 static int is_compare(String op);
 static Maybe_Type Eval_unary(Eval* self, Expr* expr);
@@ -2699,60 +2704,75 @@ static Expr Parser_binary(Parser* self, int min)
 
 static int Parser_type_parens(Parser self)
 {
-    int sure = 0;
-    if (!Parser_eat(&self, "(") || self.token.kind != TokenKind_Ident)
+    if (!Parser_eat(&self, "("))
     {
         return 0;
     }
-    if (Parser_eat(&self, "const"))
+    int sure = Parser_type_ahead(&self);
+    return Parser_is(&self, ")") ? sure : 0;
+}
+
+static int Parser_type_ahead(Parser* self)
+{
+    int sure = 0;
+    if (self->token.kind != TokenKind_Ident)
     {
-        return self.token.kind == TokenKind_Ident ? 2 : 0;
+        return 0;
     }
-    if (Parser_eat(&self, "func"))
+    if (Parser_eat(self, "const"))
     {
-        return Parser_is(&self, "(") ? 2 : 0;
+        if (self->token.kind != TokenKind_Ident)
+        {
+            return 0;
+        }
+        sure = 1;
     }
-    Token first = Parser_advance(&self);
+    if (Parser_eat(self, "func"))
+    {
+        return Parser_is(self, "(") ? 2 : 0;
+    }
+    Token first = Parser_advance(self);
     if (String_is(first.text, "struct") || String_is(first.text, "union") || String_is(first.text, "enum"))
     {
-        sure = self.token.kind == TokenKind_Ident;
-        Parser_advance(&self);
+        sure = self->token.kind == TokenKind_Ident;
+        Parser_advance(self);
     }
     if (Parser_is_number_word(first.text))
     {
         sure = 1;
-        while (self.token.kind == TokenKind_Ident && Parser_is_number_word(self.token.text))
+        while (self->token.kind == TokenKind_Ident && Parser_is_number_word(self->token.text))
         {
-            Parser_advance(&self);
+            Parser_advance(self);
         }
     }
-    if (Parser_is(&self, "<"))
+    if (Parser_is(self, "<"))
     {
         int depth = 0;
         sure = 1;
         for (;;)
         {
-            depth += Parser_is(&self, "<") - Parser_is(&self, ">");
-            if (self.token.kind == TokenKind_End || Parser_is(&self, ")"))
+            depth += Parser_is(self, "<") - Parser_is(self, ">");
+            if (self->token.kind == TokenKind_End || Parser_is(self, ")"))
             {
                 return 0;
             }
-            Parser_advance(&self);
+            Parser_advance(self);
             if (depth == 0)
             {
                 break;
             }
         }
     }
-    while (Parser_eat(&self, "*"))
+    while (Parser_eat(self, "*"))
     {
         sure = 1;
     }
-    if (!Parser_is(&self, ")"))
-    {
-        return 0;
-    }
     return sure ? 2 : 1;
+}
+
+static int Parser_is_type_arg(Parser self)
+{
+    return Parser_type_ahead(&self) == 2 && (Parser_is(&self, ",") || Parser_is(&self, ")"));
 }
 
 static Token Parser_after_parens(Parser self)
@@ -2809,6 +2829,15 @@ static Expr Parser_unary(Parser* self)
     return expr;
 }
 
+static Expr Parser_type_arg(Parser* self)
+{
+    char* start = self->token.text.data;
+    Expr expr = (Expr){ .kind = ExprKind_Type, .line = self->token.line, };
+    Dynarr_push_Type(&expr.types, Parser_type(self));
+    expr.span = Parser_span(self, start);
+    return expr;
+}
+
 static Expr Parser_postfix(Parser* self)
 {
     char* start = self->token.text.data;
@@ -2822,7 +2851,7 @@ static Expr Parser_postfix(Parser* self)
             next.kind = ExprKind_Call;
             while (Parser_until(self, ")"))
             {
-                Dynarr_push_Expr(&next.args, Parser_expr(self));
+                Dynarr_push_Expr(&next.args, Parser_is_type_arg(*self) ? Parser_type_arg(self) : Parser_expr(self));
                 Parser_eat(self, ",");
             }
         }
@@ -4545,6 +4574,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_cast(self, expr);
         case ExprKind_Sizeof:
         return Eval_sizeof_expr(self, expr);
+        case ExprKind_Type:
+        return Eval_type_arg(self, expr);
         case ExprKind_ArrayLit:
         for (int i = 0; i < expr->args.len; i++)
         {
@@ -4579,6 +4610,16 @@ static Maybe_Type Eval_cast(Eval* self, Expr* expr)
         Eval_type_ok(self, type.value, expr->line);
     }
     return type;
+}
+
+static Maybe_Type Eval_type_arg(Eval* self, Expr* expr)
+{
+    Maybe_Type type = Eval_resolve(self, expr->types.data[0]);
+    if (type.kind == MaybeKind_Just)
+    {
+        Eval_type_ok(self, type.value, expr->line);
+    }
+    return Maybe_nothing_Type();
 }
 
 static Maybe_Type Eval_sizeof_expr(Eval* self, Expr* expr)
@@ -4774,7 +4815,13 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
     {
         Eval_error(self, expr->line, expr->span, "wrong number of args to", macro->name);
     }
-    Eval_args(self, expr, 0);
+    for (int i = 0; i < expr->args.len; i++)
+    {
+        if (!Eval_type_path(self, &expr->args.data[i]))
+        {
+            Eval_expr(self, &expr->args.data[i]);
+        }
+    }
     return Maybe_nothing_Type();
 }
 
@@ -8236,6 +8283,9 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         Buf_add(self->out, "sizeof(");
         Transpiler_sizeof_arg(self, expr);
         Buf_add(self->out, ")");
+        break;
+        case ExprKind_Type:
+        Transpiler_type(self, expr->types.data[0]);
         break;
         case ExprKind_Inline:
         Buf_add(self->out, "(");

@@ -69,7 +69,7 @@ func main() -> int
 | | |
 |---|---|
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
-| C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value |
+| C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
 | Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |
 | Types | `struct`, `union`, `enum`, `typedef T Name;`, `const`, `int a[3]`, `func(int) -> int f` |
 | Funcs | `func Point::add(Point a, Point b) -> Point`, `static func`, `func f(char* fmt, ...)` |
@@ -100,7 +100,7 @@ func main() -> int
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
 | `String` | `find`, `sub`, `trim`, `next`, `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
 | `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
-| `Utf8` | `next`, `prev` (a code point off a `String`, -1 if bad), `add`, `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
+| `Utf8` | `next`, `prev` (a code point off a `String`, -1 if bad), `peek`, `add`, `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
 | `Mem` | `alloc`, `box`, `free` (malloc) |
 | `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
 | `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |

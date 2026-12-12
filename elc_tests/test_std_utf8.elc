@@ -50,6 +50,7 @@ func main() -> int
     String word = String::from_cstr("안녕 hi");
     String part = Utf8::sub(word, 1, 4);
 
+    printf("peek %x %d %.*s\n", Utf8::peek(word), Utf8::peek(String::from_cstr("")), word.len, word.data);
     printf("size %d %d %d %d %d\n", Utf8::size('a'), Utf8::size(0xE9), Utf8::size(0xD55C), Utf8::size(0x1F600), Utf8::size(0xD800));
     printf("valid %d %d\n", Utf8::valid(word), Utf8::valid(String::from_cstr("a\xFF")));
     printf("offset %d %d sub %.*s\n", Utf8::offset(word, 2), Utf8::offset(word, 99), part.len, part.data);

@@ -86,6 +86,9 @@ func Transpiler::expr(Transpiler* self, Expr* expr)
             Transpiler::sizeof_arg(self, expr);
             Buf::add(self.out, ")");
             break;
+        case ExprKind::Type:
+            Transpiler::type(self, expr.types.data[0]);
+            break;
         // one C expression, so no ({ }) is needed
         case ExprKind::Inline:
             Buf::add(self.out, "(");

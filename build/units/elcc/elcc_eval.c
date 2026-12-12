@@ -21,6 +21,7 @@ static int Inline_has_statements(String code);
 static void Eval_var(Eval* self, Decl* decl);
 static char* int_type(String text);
 static Maybe_Type Eval_cast(Eval* self, Expr* expr);
+static Maybe_Type Eval_type_arg(Eval* self, Expr* expr);
 static Maybe_Type Eval_sizeof_expr(Eval* self, Expr* expr);
 static int is_compare(String op);
 static Maybe_Type Eval_unary(Eval* self, Expr* expr);
@@ -961,6 +962,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_cast(self, expr);
         case ExprKind_Sizeof:
         return Eval_sizeof_expr(self, expr);
+        case ExprKind_Type:
+        return Eval_type_arg(self, expr);
         case ExprKind_ArrayLit:
         for (int i = 0; i < expr->args.len; i++)
         {
@@ -995,6 +998,16 @@ static Maybe_Type Eval_cast(Eval* self, Expr* expr)
         Eval_type_ok(self, type.value, expr->line);
     }
     return type;
+}
+
+static Maybe_Type Eval_type_arg(Eval* self, Expr* expr)
+{
+    Maybe_Type type = Eval_resolve(self, expr->types.data[0]);
+    if (type.kind == MaybeKind_Just)
+    {
+        Eval_type_ok(self, type.value, expr->line);
+    }
+    return Maybe_nothing_Type();
 }
 
 static Maybe_Type Eval_sizeof_expr(Eval* self, Expr* expr)
@@ -1190,7 +1203,13 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
     {
         Eval_error(self, expr->line, expr->span, "wrong number of args to", macro->name);
     }
-    Eval_args(self, expr, 0);
+    for (int i = 0; i < expr->args.len; i++)
+    {
+        if (!Eval_type_path(self, &expr->args.data[i]))
+        {
+            Eval_expr(self, &expr->args.data[i]);
+        }
+    }
     return Maybe_nothing_Type();
 }
 

@@ -4,31 +4,50 @@
 // (struct tm*); 1 when only a name is, like (x); else 0
 static func Parser::type_parens(Parser self) -> int
 {
+    if (!Parser::eat(&self, "("))
+    {
+        return 0;
+    }
+
+    int sure = Parser::type_ahead(&self);
+
+    return Parser::is(&self, ")") ? sure : 0;
+}
+
+// how a type at the cursor looks, moving past it: 2 sure, 1 a name that may be one, 0 not;
+// give it a copy of the parser when the cursor must stay
+static func Parser::type_ahead(Parser* self) -> int
+{
     int sure = 0;
 
-    if (!Parser::eat(&self, "(") || self.token.kind != TokenKind::Ident)
+    if (self.token.kind != TokenKind::Ident)
     {
         return 0;
     }
 
     // (const char*): a value does not start with const
-    if (Parser::eat(&self, "const"))
+    if (Parser::eat(self, "const"))
     {
-        return self.token.kind == TokenKind::Ident ? 2 : 0;
+        if (self.token.kind != TokenKind::Ident)
+        {
+            return 0;
+        }
+
+        sure = 1;
     }
 
     // (func(int) -> int): a value does not start with func(
-    if (Parser::eat(&self, "func"))
+    if (Parser::eat(self, "func"))
     {
-        return Parser::is(&self, "(") ? 2 : 0;
+        return Parser::is(self, "(") ? 2 : 0;
     }
 
-    Token first = Parser::advance(&self);
+    Token first = Parser::advance(self);
 
     if (String::is(first.text, "struct") || String::is(first.text, "union") || String::is(first.text, "enum"))
     {
         sure = self.token.kind == TokenKind::Ident;
-        Parser::advance(&self);
+        Parser::advance(self);
     }
 
     if (Parser::is_number_word(first.text))
@@ -37,11 +56,11 @@ static func Parser::type_parens(Parser self) -> int
 
         while (self.token.kind == TokenKind::Ident && Parser::is_number_word(self.token.text))
         {
-            Parser::advance(&self);
+            Parser::advance(self);
         }
     }
 
-    if (Parser::is(&self, "<"))
+    if (Parser::is(self, "<"))
     {
         int depth = 0;
 
@@ -49,14 +68,14 @@ static func Parser::type_parens(Parser self) -> int
 
         for (;;)
         {
-            depth += Parser::is(&self, "<") - Parser::is(&self, ">");
+            depth += Parser::is(self, "<") - Parser::is(self, ">");
 
-            if (self.token.kind == TokenKind::End || Parser::is(&self, ")"))
+            if (self.token.kind == TokenKind::End || Parser::is(self, ")"))
             {
                 return 0;
             }
 
-            Parser::advance(&self);
+            Parser::advance(self);
 
             if (depth == 0)
             {
@@ -65,17 +84,18 @@ static func Parser::type_parens(Parser self) -> int
         }
     }
 
-    while (Parser::eat(&self, "*"))
+    while (Parser::eat(self, "*"))
     {
         sure = 1;
     }
 
-    if (!Parser::is(&self, ")"))
-    {
-        return 0;
-    }
-
     return sure ? 2 : 1;
+}
+
+// a macro arg that is surely a type, like the char* of va_arg(args, char*)
+static func Parser::is_type_arg(Parser self) -> int
+{
+    return Parser::type_ahead(&self) == 2 && (Parser::is(&self, ",") || Parser::is(&self, ")"));
 }
 
 // the token after the ( ... ) at the cursor
@@ -158,6 +178,21 @@ static func Parser::unary(Parser* self) -> Expr
     return expr;
 }
 
+// a type as an arg, kept for the macro: va_arg(args, char*)
+static func Parser::type_arg(Parser* self) -> Expr
+{
+    c_string    start = self.token.text.data;
+    Expr        expr = Expr {
+        .kind = ExprKind::Type,
+        .line = self.token.line,
+    };
+
+    Dynarr::push(&expr.types, Parser::type(self));
+    expr.span = Parser::span(self, start);
+
+    return expr;
+}
+
 static func Parser::postfix(Parser* self) -> Expr
 {
     c_string    start = self.token.text.data;
@@ -178,7 +213,7 @@ static func Parser::postfix(Parser* self) -> Expr
 
             while (Parser::until(self, ")"))
             {
-                Dynarr::push(&next.args, Parser::expr(self));
+                Dynarr::push(&next.args, Parser::is_type_arg(*self) ? Parser::type_arg(self) : Parser::expr(self));
                 Parser::eat(self, ",");
             }
         }
