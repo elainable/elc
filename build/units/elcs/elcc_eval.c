@@ -192,7 +192,7 @@ static int is_number(String name)
     }
     while (rest.len > 0)
     {
-        String word = String_next(&rest, ' ');
+        String word = String_cut(&rest, ' ');
         if (word.len > 0 && !String_is_any(word, "int char long short float double unsigned signed"))
         {
             return 0;
@@ -1748,6 +1748,10 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     else if (stat->kind == StatKind_Return)
     {
         Eval_ret(self, stat);
+    }
+    else if (stat->kind == StatKind_Directive && stat->decl != 0)
+    {
+        Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
     }
     return Maybe_just_Type(Type_named("void"));
 }

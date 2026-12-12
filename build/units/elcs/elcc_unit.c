@@ -480,7 +480,7 @@ static void Unit_add_pkg_flags(String output)
 {
     while (output.len > 0)
     {
-        String word = String_trim(String_next(&output, ' '));
+        String word = String_trim(String_cut(&output, ' '));
         if (word.len == 0)
         {
             continue;
@@ -781,7 +781,7 @@ static void Pre_split_dirs(Dynarr_charp* dirs, char* text)
     String rest = String_from_cstr(text);
     while (rest.len > 0)
     {
-        String dir = String_next(&rest, ':');
+        String dir = String_cut(&rest, ':');
         if (dir.len > 0)
         {
             Dynarr_push_charp(dirs, String_to_c(dir));
@@ -836,7 +836,7 @@ static void Pre_add_flags(char* dir, String text)
     int next_is_define = 0;
     while (text.len > 0)
     {
-        String line = String_trim(String_next(&text, '\n'));
+        String line = String_trim(String_cut(&text, '\n'));
         if (next_is_dir)
         {
             Pre_add_flag_dir(dir, line);

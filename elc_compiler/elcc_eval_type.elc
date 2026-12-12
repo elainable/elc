@@ -12,7 +12,7 @@ static func is_number(String name) -> int
 
     while (rest.len > 0)
     {
-        String word = String::next(&rest, ' ');
+        String word = String::cut(&rest, ' ');
 
         if (word.len > 0 && !String::is_any(word, "int char long short float double unsigned signed"))
         {

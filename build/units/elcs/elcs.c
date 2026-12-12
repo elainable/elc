@@ -2377,7 +2377,7 @@ static int is_number(String name)
     }
     while (rest.len > 0)
     {
-        String word = String_next(&rest, ' ');
+        String word = String_cut(&rest, ' ');
         if (word.len > 0 && !String_is_any(word, "int char long short float double unsigned signed"))
         {
             return 0;

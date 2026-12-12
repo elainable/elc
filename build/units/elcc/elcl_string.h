@@ -55,7 +55,7 @@ int String_has(String self, char c);
 int String_find(String self, String part);
 String String_sub(String self, int start, int end);
 String String_trim(String self);
-String String_next(String* rest, char sep);
+String String_cut(String* rest, char sep);
 int String_is_any(String self, char* words);
 String String_dup(String self);
 char* String_to_c(String self);

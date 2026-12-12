@@ -124,7 +124,7 @@ static int String_is_space(char c)
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-String String_next(String* rest, char sep)
+String String_cut(String* rest, char sep)
 {
     int i = 0;
     while (i < rest->len && rest->data[i] != sep)
@@ -146,7 +146,7 @@ int String_is_any(String self, char* words)
     String rest = String_from_cstr(words);
     while (rest.len > 0)
     {
-        if (String_eq(String_next(&rest, ' '), self))
+        if (String_eq(String_cut(&rest, ' '), self))
         {
             return 1;
         }

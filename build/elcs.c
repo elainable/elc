@@ -174,6 +174,7 @@ typedef enum
     StatKind_Case,
     StatKind_Default,
     StatKind_Defer,
+    StatKind_Directive,
 } StatKind;
 
 typedef enum
@@ -695,6 +696,7 @@ struct Stat
     int line;
     Expr* expr;
     Decl* decl;
+    String text;
     Expr* body;
     Stat* init;
     Expr* step;
@@ -1042,7 +1044,7 @@ int double_cmp(double self, double other);
 int String_find(String self, String part);
 String String_sub(String self, int start, int end);
 String String_trim(String self);
-String String_next(String* rest, char sep);
+String String_cut(String* rest, char sep);
 int String_is_any(String self, char* words);
 String String_dup(String self);
 char* String_to_c(String self);
@@ -1271,6 +1273,7 @@ static Expr Parser_path(Parser* self);
 static int Parser_is_struct_lit(Parser self);
 static Expr Parser_struct_lit(Parser* self);
 static void Parser_end(Parser* self);
+static Stat Parser_directive_stat(Parser* self, Stat stat);
 static void Parser_cond(Parser* self, Stat* stat);
 static Stat Parser_if_stat(Parser* self, Stat stat);
 static Stat Parser_for_stat(Parser* self, Stat stat);
@@ -1480,9 +1483,9 @@ static Expr* Mem_box_Expr(Expr value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_FieldInit(Dynarr_FieldInit* self, FieldInit value);
 static Stat* Mem_box_Stat(Stat value);
+static Decl* Mem_box_Decl(Decl value);
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static Type* Mem_box_Type(Type value);
-static Decl* Mem_box_Decl(Decl value);
 static void Dynarr_push_Attr(Dynarr_Attr* self, Attr value);
 static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value);
@@ -1523,8 +1526,8 @@ static void Dynarr_push_Place(Dynarr_Place* self, Place value);
 static Maybe_Unit Maybe_just_Unit(Unit value);
 static Expr* Mem_alloc_Expr(int count);
 static Stat* Mem_alloc_Stat(int count);
-static Type* Mem_alloc_Type(int count);
 static Decl* Mem_alloc_Decl(int count);
+static Type* Mem_alloc_Type(int count);
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
 static Slice_String Slice_of_String(String* data, int len);
@@ -1748,7 +1751,7 @@ static int String_is_space(char c)
     return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-String String_next(String* rest, char sep)
+String String_cut(String* rest, char sep)
 {
     int i = 0;
     while (i < rest->len && rest->data[i] != sep)
@@ -1770,7 +1773,7 @@ int String_is_any(String self, char* words)
     String rest = String_from_cstr(words);
     while (rest.len > 0)
     {
-        if (String_eq(String_next(&rest, ' '), self))
+        if (String_eq(String_cut(&rest, ' '), self))
         {
             return 1;
         }
@@ -3048,6 +3051,10 @@ Stat Parser_stat(Parser* self)
         Parser_cond(self, &stat);
         return stat;
     }
+    if (Parser_is(self, "#"))
+    {
+        return Parser_directive_stat(self, stat);
+    }
     if (Parser_is(self, "{"))
     {
         stat.expr = Mem_box_Expr(Parser_block(self));
@@ -3097,6 +3104,32 @@ static void Parser_end(Parser* self)
         Dynarr_push_Diag(&self->diags, diag);
     }
     Parser_fail(self, ";");
+}
+
+static Stat Parser_directive_stat(Parser* self, Stat stat)
+{
+    Token hash = Parser_advance(self);
+    if (Parser_eat(self, "inline"))
+    {
+        stat.expr = Mem_box_Expr(Parser_inline_c(self));
+        return stat;
+    }
+    stat.kind = StatKind_Directive;
+    if (Parser_is(self, "define") || Parser_is(self, "undef"))
+    {
+        Decl macro = (Decl){ .kind = DeclKind_Macro, .line = stat.line, };
+        int is_define = Parser_is(self, "define");
+        Parser_advance(self);
+        macro.name = Parser_ident(self);
+        if (is_define)
+        {
+            stat.decl = Mem_box_Decl(macro);
+        }
+    }
+    String rest = Lexer_rest(&self->lexer, self->last);
+    stat.text = (String){ .data = hash.text.data, .len = (int)(rest.data + rest.len - hash.text.data), };
+    self->token = Lexer_next(&self->lexer);
+    return stat;
 }
 
 Expr Parser_block(Parser* self)
@@ -3782,7 +3815,7 @@ static int is_number(String name)
     }
     while (rest.len > 0)
     {
-        String word = String_next(&rest, ' ');
+        String word = String_cut(&rest, ' ');
         if (word.len > 0 && !String_is_any(word, "int char long short float double unsigned signed"))
         {
             return 0;
@@ -5339,6 +5372,10 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     {
         Eval_ret(self, stat);
     }
+    else if (stat->kind == StatKind_Directive && stat->decl != 0)
+    {
+        Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+    }
     return Maybe_just_Type(Type_named("void"));
 }
 
@@ -5731,7 +5768,7 @@ static void Unit_add_pkg_flags(String output)
 {
     while (output.len > 0)
     {
-        String word = String_trim(String_next(&output, ' '));
+        String word = String_trim(String_cut(&output, ' '));
         if (word.len == 0)
         {
             continue;
@@ -6032,7 +6069,7 @@ static void Pre_split_dirs(Dynarr_charp* dirs, char* text)
     String rest = String_from_cstr(text);
     while (rest.len > 0)
     {
-        String dir = String_next(&rest, ':');
+        String dir = String_cut(&rest, ':');
         if (dir.len > 0)
         {
             Dynarr_push_charp(dirs, String_to_c(dir));
@@ -6087,7 +6124,7 @@ static void Pre_add_flags(char* dir, String text)
     int next_is_define = 0;
     while (text.len > 0)
     {
-        String line = String_trim(String_next(&text, '\n'));
+        String line = String_trim(String_cut(&text, '\n'));
         if (next_is_dir)
         {
             Pre_add_flag_dir(dir, line);
@@ -10004,6 +10041,13 @@ static Stat* Mem_box_Stat(Stat value)
     return at;
 }
 
+static Decl* Mem_box_Decl(Decl value)
+{
+    Decl* at = Mem_alloc_Decl(1);
+    at[0] = value;
+    return at;
+}
+
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 {
     if (self->len == self->cap)
@@ -10020,13 +10064,6 @@ static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 static Type* Mem_box_Type(Type value)
 {
     Type* at = Mem_alloc_Type(1);
-    at[0] = value;
-    return at;
-}
-
-static Decl* Mem_box_Decl(Decl value)
-{
-    Decl* at = Mem_alloc_Decl(1);
     at[0] = value;
     return at;
 }
@@ -10465,14 +10502,14 @@ static Stat* Mem_alloc_Stat(int count)
     return malloc(sizeof(Stat) * count);
 }
 
-static Type* Mem_alloc_Type(int count)
-{
-    return malloc(sizeof(Type) * count);
-}
-
 static Decl* Mem_alloc_Decl(int count)
 {
     return malloc(sizeof(Decl) * count);
+}
+
+static Type* Mem_alloc_Type(int count)
+{
+    return malloc(sizeof(Type) * count);
 }
 
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)

@@ -31,5 +31,13 @@ func main() -> int
 
     printf("\nend %d %d\n", Stream::more(&in), Stream::peek(&in).kind == MaybeKind::Nothing);
 
+    // a String is a stream of its code points too
+    String text = String::from_cstr("(가나)다");
+
+    Stream::eat(&text, '(');
+    printf("string %d %x ", skip_until(&text, ')'), Stream::peek(&text).value);
+    Stream::next(&text);
+    printf("%s %d\n", Utf8::encode(Stream::next(&text).value), Stream::more(&text));
+
     return 0;
 }

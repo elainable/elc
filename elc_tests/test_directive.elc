@@ -1,0 +1,43 @@
+#include <stdio.h>
+
+func level() -> int
+{
+#ifdef DEBUG
+    int n = 2;
+#elif defined(QUIET)
+    int n = 0;
+#else
+    int n = 1;
+#endif
+
+    return n;
+}
+
+func main() -> int
+{
+    #define TWICE(x) ((x) * 2)
+    #define BASE 10
+
+    int total = TWICE(BASE) + level();
+
+    #undef BASE
+
+    if (total > 0)
+    {
+#if 0
+        printf("never\n");
+#endif
+        #inline {
+            printf("raw C %d\n", total);
+        }
+    }
+
+    for (int i = 0; i < 2; i++)
+    {
+        #ifndef DEBUG
+        printf("loop %d\n", i);
+        #endif
+    }
+
+    return 0;
+}

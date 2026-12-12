@@ -103,6 +103,7 @@ typedef enum
     StatKind_Case,
     StatKind_Default,
     StatKind_Defer,
+    StatKind_Directive,
 } StatKind;
 
 
@@ -276,6 +277,7 @@ struct Stat
     int line;
     Expr* expr;
     Decl* decl;
+    String text;
     Expr* body;
     Stat* init;
     Expr* step;

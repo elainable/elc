@@ -64,6 +64,9 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
             break;
         case StatKind::Defer:
             break;
+        case StatKind::Directive:
+            Buf::add_str(self.out, stat.text);
+            break;
     }
 }
 

@@ -60,6 +60,11 @@ func Parser::stat(Parser* self) -> Stat
         return stat;
     }
 
+    if (Parser::is(self, "#"))
+    {
+        return Parser::directive_stat(self, stat);
+    }
+
     // a block is a statement, not a value: C99 has no ({ })
     if (Parser::is(self, "{"))
     {
@@ -128,4 +133,49 @@ static func Parser::end(Parser* self)
     }
 
     Parser::fail(self, ";");
+}
+
+// #inline { C } in a block is inline { C }; other # lines, like #ifdef X, #else, #endif and
+// #define, go to C as they are, so C picks the branch and elc checks them all
+static func Parser::directive_stat(Parser* self, Stat stat) -> Stat
+{
+    Token hash = Parser::advance(self);
+
+    if (Parser::eat(self, "inline"))
+    {
+        stat.expr = Mem::box(Parser::inline_c(self));
+
+        return stat;
+    }
+
+    stat.kind = StatKind::Directive;
+
+    // #define NAME: the name is known to the rest of the block
+    if (Parser::is(self, "define") || Parser::is(self, "undef"))
+    {
+        Decl macro = Decl {
+            .kind = DeclKind::Macro,
+            .line = stat.line,
+        };
+
+        int is_define = Parser::is(self, "define");
+
+        Parser::advance(self);
+        macro.name = Parser::ident(self);
+
+        if (is_define)
+        {
+            stat.decl = Mem::box(macro);
+        }
+    }
+
+    String rest = Lexer::rest(&self.lexer, self.last);
+
+    stat.text = String {
+        .data = hash.text.data,
+        .len = (int)(rest.data + rest.len - hash.text.data),
+    };
+    self.token = Lexer::next(&self.lexer);
+
+    return stat;
 }

@@ -9,7 +9,7 @@ func main() -> int
 
     while (rest.len > 0)
     {
-        String word = String::next(&rest, ' ');
+        String word = String::cut(&rest, ' ');
 
         if (word.len > 0)
         {

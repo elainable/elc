@@ -47,7 +47,7 @@ static func Pre::split_dirs(Dynarr<c_string>* dirs, c_string text)
 
     while (rest.len > 0)
     {
-        String dir = String::next(&rest, ':');
+        String dir = String::cut(&rest, ':');
 
         if (dir.len > 0)
         {

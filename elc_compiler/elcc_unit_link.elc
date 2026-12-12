@@ -57,7 +57,7 @@ static func Unit::add_pkg_flags(String output)
 {
     while (output.len > 0)
     {
-        String word = String::trim(String::next(&output, ' '));
+        String word = String::trim(String::cut(&output, ' '));
 
         if (word.len == 0)
         {

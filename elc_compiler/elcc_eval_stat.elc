@@ -55,6 +55,11 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     {
         Eval::ret(self, stat);
     }
+    else if (stat.kind == StatKind::Directive && stat.decl != 0)
+    {
+        // a #define in a block: C works out what the name is
+        Eval::push_var(self, Maybe::nothing::<Type>(), stat.decl.name, stat.line);
+    }
 
     return Maybe::just(Type::named("void"));
 }

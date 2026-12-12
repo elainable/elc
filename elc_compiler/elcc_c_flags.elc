@@ -37,7 +37,7 @@ static func Pre::add_flags(c_string dir, String text)
 
     while (text.len > 0)
     {
-        String line = String::trim(String::next(&text, '\n'));
+        String line = String::trim(String::cut(&text, '\n'));
 
         if (next_is_dir)
         {

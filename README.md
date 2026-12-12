@@ -70,6 +70,7 @@ func main() -> int
 |---|---|
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
+| In a block | `#ifdef X` / `#if` / `#elif` / `#else` / `#endif`, `#define`, `#undef`: to C as they are, C picks the branch; `#inline { C }` |
 | Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |
 | Types | `struct`, `union`, `enum`, `typedef T Name;`, `typedef char Name[5];`, `const`, `int a[3]`, `func(int) -> int f` |
 | Funcs | `func Point::add(Point a, Point b) -> Point`, `static func`, `func f(char* fmt, ...)` |
@@ -99,10 +100,10 @@ func main() -> int
 | `HashMap<K, V>` | `set`, `get`, `has`, `remove`, `clear`, `free` |
 | `HashSet<K>` | `add`, `has`, `remove`, `free` |
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
-| `String` | `find`, `sub`, `trim`, `next`, `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
+| `String` | `find`, `sub`, `trim`, `cut` (up to a `char`), `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
 | `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
-| `Stream` | `from` (a `String`'s code points), `next`, `peek` (`Nothing` at the end), `more`, `eat` |
-| `Utf8` | `next`, `prev` (a code point off a `String`, -1 if bad), `peek`, `add`, `encode` (for `%s`), `encode_out`, `first` (into a `Utf8Char`), `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
+| `Stream` | `next`, `peek` (`Nothing` at the end), `more`, `eat`; for a `String`'s code points, or `from` to keep `at` |
+| `Utf8` | `Utf8Code` (a code point, an `int`), `next`, `prev` (one off a `String`, -1 if bad), `peek`, `add`, `encode` (for `%s`), `encode_out`, `first` (into a `Utf8Char`), `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
 | `Mem` | `alloc`, `box`, `free` (malloc) |
 | `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
 | `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |

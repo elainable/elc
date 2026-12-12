@@ -534,6 +534,9 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
         break;
         case StatKind_Defer:
         break;
+        case StatKind_Directive:
+        Buf_add_str(self->out, stat->text);
+        break;
     }
 }
 

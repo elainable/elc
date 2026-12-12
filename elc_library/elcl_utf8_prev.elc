@@ -10,7 +10,7 @@
 //
 // Utf8::prev(&rest); // 0xD55C, rest is "a"
 // ```
-func Utf8::prev(String* rest) -> int
+func Utf8::prev(String* rest) -> Utf8Code
 {
     if (rest.len == 0)
     {

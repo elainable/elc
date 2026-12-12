@@ -3,7 +3,10 @@
 #include "./elcl_utf8_prev.elc"
 #include "./elcl_utf8_text.elc"
 
-// Takes the first code point off the front of `rest`, like `String::next`.
+// A Unicode code point, like 0xD55C for 한, or -1 for a bad sequence; an `int` in C.
+typedef int Utf8Code;
+
+// Takes the first code point off the front of `rest`, like `String::cut` takes a word.
 //
 // A bad sequence (cut short, overlong, a surrogate, past U+10FFFF) gives -1
 // and moves one byte, so a loop always ends. An empty `rest` gives -1.
@@ -16,7 +19,7 @@
 //     int c = Utf8::next(&rest); // 0x61, then 0xD55C
 // }
 // ```
-func Utf8::next(String* rest) -> int
+func Utf8::next(String* rest) -> Utf8Code
 {
     if (rest.len == 0)
     {
@@ -99,7 +102,7 @@ func Utf8::next(String* rest) -> int
 // ```
 // Utf8::peek(String::from_cstr("한a")); // 0xD55C
 // ```
-func Utf8::peek(String s) -> int
+func Utf8::peek(String s) -> Utf8Code
 {
     return Utf8::next(&s);
 }
@@ -111,7 +114,7 @@ func Utf8::peek(String s) -> int
 // Utf8::size('a');    // 1
 // Utf8::size(0xD55C); // 3, 한
 // ```
-func Utf8::size(int c) -> int
+func Utf8::size(Utf8Code c) -> int
 {
     if (c < 0 || c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF))
     {
@@ -140,7 +143,7 @@ typedef char Utf8Char[5];
 //
 // printf("%s\n", Utf8::encode_out(0xD55C, ch)); // 한
 // ```
-func Utf8::encode_out(int c, Utf8Char out) -> char*
+func Utf8::encode_out(Utf8Code c, Utf8Char out) -> char*
 {
 
     int size = Utf8::size(c);
@@ -192,7 +195,7 @@ static int      utf8_text_next = 0;
 // ```
 // printf("%s%s\n", Utf8::encode(0xD55C), Utf8::encode(0xAE00)); // 한글
 // ```
-func Utf8::encode(int c) -> char*
+func Utf8::encode(Utf8Code c) -> char*
 {
     char* out = Utf8::encode_out(c, utf8_texts[utf8_text_next]);
 
@@ -230,7 +233,7 @@ func Utf8::first(String s, Utf8Char out) -> char*
 //
 // Utf8::add(&out, 0xD55C); // "한"
 // ```
-func Utf8::add(Buf* out, int c)
+func Utf8::add(Buf* out, Utf8Code c)
 {
     Utf8Char ch;
 

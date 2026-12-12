@@ -71,10 +71,10 @@ static func String::is_space(char c) -> int
 //
 // while (rest.len > 0)
 // {
-//     String word = String::next(&rest, ' '); // "a", "b", "c"
+//     String word = String::cut(&rest, ' '); // "a", "b", "c"
 // }
 // ```
-func String::next(String* rest, char sep) -> String
+func String::cut(String* rest, char sep) -> String
 {
     int i = 0;
 
@@ -107,7 +107,7 @@ func String::is_any(String self, char* words) -> int
 
     while (rest.len > 0)
     {
-        if (String::eq(String::next(&rest, ' '), self))
+        if (String::eq(String::cut(&rest, ' '), self))
         {
             return 1;
         }

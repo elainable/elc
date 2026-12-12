@@ -36,13 +36,13 @@ func Utf8Stream::rest(Utf8Stream self) -> String
 }
 
 // Takes the next code point and moves `at` past it; `Nothing` at the end.
-impl Stream for Utf8Stream::next(Utf8Stream* self) -> Maybe<int>
+impl Stream for Utf8Stream::next(Utf8Stream* self) -> Maybe<Utf8Code>
 {
     String rest = Utf8Stream::rest(self[0]);
 
     if (rest.len == 0)
     {
-        return Maybe::nothing::<int>();
+        return Maybe::nothing::<Utf8Code>();
     }
 
     int c = Utf8::next(&rest);
@@ -53,9 +53,37 @@ impl Stream for Utf8Stream::next(Utf8Stream* self) -> Maybe<int>
 }
 
 // The next code point, with `at` left where it is; `Nothing` at the end.
-impl Stream for Utf8Stream::peek(Utf8Stream* self) -> Maybe<int>
+impl Stream for Utf8Stream::peek(Utf8Stream* self) -> Maybe<Utf8Code>
 {
     Utf8Stream copy = self[0];
 
     return Utf8Stream::next(&copy);
+}
+
+// Takes the next code point off the front of `self`; `Nothing` at the end.
+//
+// A bad sequence is -1 and one byte, as in `Utf8::next`. To keep where it is in the
+// whole text, use `Stream::from` and its `at`.
+//
+// ```
+// String rest = String::from_cstr("한a");
+//
+// Stream::next(&rest).value; // 0xD55C, rest is "a"
+// ```
+impl Stream for String::next(String* self) -> Maybe<Utf8Code>
+{
+    if (self.len == 0)
+    {
+        return Maybe::nothing::<Utf8Code>();
+    }
+
+    return Maybe::just(Utf8::next(self));
+}
+
+// The next code point of `self`, which stays as it is; `Nothing` at the end.
+impl Stream for String::peek(String* self) -> Maybe<Utf8Code>
+{
+    String copy = self[0];
+
+    return String::next(&copy);
 }
