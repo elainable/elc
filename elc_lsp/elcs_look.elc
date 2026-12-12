@@ -88,3 +88,48 @@ func Look::struct_of(Eval* eval, String text) -> Decl*
 
     return &eval.decls.data[index];
 }
+
+// Stream::next(&in) calls the impl of the trait func for the type of in, Bytes::next: the
+// place of that impl, or index when it is no trait func or the args do not tell.
+// after is the text right after the func name, from its (
+func Look::impl_of(Eval* eval, int index, String after) -> int
+{
+    Decl*   member = &eval.decls.data[index];
+    Buf     text = Buf {};
+    int     depth = 0;
+    int     end = -1;
+
+    for (int i = 0; i < after.len && end < 0; i++)
+    {
+        depth += (after.data[i] == '(') - (after.data[i] == ')');
+
+        if (depth == 0)
+        {
+            end = i;
+        }
+    }
+
+    if (member.path.len != 2 || after.len == 0 || after.data[0] != '(' || end < 0)
+    {
+        return index;
+    }
+
+    Buf::addf(&text, "%.*s::%.*s", member.path.data[0].len, member.path.data[0].data, member.path.data[1].len, member.path.data[1].data);
+    Buf::add_str(&text, String::head(after, end + 1));
+
+    Parser  parser = Parser::new(text.data);
+    Expr    expr = Parser::expr(&parser);
+
+    if (parser.diags.len > 0 || expr.kind != ExprKind::Call)
+    {
+        return index;
+    }
+
+    // its errors are not the file's
+    int errors = eval.diags.len;
+    int impl = Eval::trait_impl(eval, &expr, member);
+
+    eval.diags.len = errors;
+
+    return impl >= 0 ? impl : index;
+}

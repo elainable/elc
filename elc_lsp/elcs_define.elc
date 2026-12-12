@@ -93,7 +93,9 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
     {
         before.len = before.len - 2;
 
-        return Define::scoped(&eval, Text::chain(before), name, spot);
+        String after = String::sub(text, Text::word_end(text, column), text.len);
+
+        return Define::scoped(&eval, Text::chain(before), name, after, spot);
     }
 
     // struct tm: the C struct is called `struct tm`

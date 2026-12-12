@@ -30,8 +30,9 @@ func Define::member(Eval* eval, String receiver, String name, Spot* spot) -> int
     return 0;
 }
 
-// X::name: the func X::name, or the enum X for a member
-func Define::scoped(Eval* eval, String scope, String name, Spot* spot) -> int
+// X::name: the func X::name, or the enum X for a member; after is the text after name,
+// so Stream::next(&in) leads to the impl for in
+func Define::scoped(Eval* eval, String scope, String name, String after, Spot* spot) -> int
 {
     Dynarr<String> path = Dynarr<String> {};
 
@@ -50,6 +51,7 @@ func Define::scoped(Eval* eval, String scope, String name, Spot* spot) -> int
         return 0;
     }
 
+    index = Look::impl_of(eval, index, after);
     spot.file = eval.decls.data[index].file;
     spot.line = eval.decls.data[index].line;
 

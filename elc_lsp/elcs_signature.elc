@@ -176,6 +176,12 @@ func Signature::run(Doc* doc, int line, int column) -> Buf
         Dynarr<String>  path = Signature::path(String::head(before, open));
 
         index = Eval::find_call(&eval, path);
+
+        // Stream::next(&in): the impl for in, once the ) is written
+        if (index >= 0)
+        {
+            index = Look::impl_of(&eval, index, String::sub(Text::line(doc.text, line), open, Text::line(doc.text, line).len));
+        }
     }
 
     if (index < 0)

@@ -579,6 +579,38 @@ Decl* Look_struct_of(Eval* eval, String text)
     return &eval->decls.data[index];
 }
 
+int Look_impl_of(Eval* eval, int index, String after)
+{
+    Decl* member = &eval->decls.data[index];
+    Buf text = (Buf){ 0 };
+    int depth = 0;
+    int end = -1;
+    for (int i = 0; i < after.len && end < 0; i++)
+    {
+        depth += (after.data[i] == '(') - (after.data[i] == ')');
+        if (depth == 0)
+        {
+            end = i;
+        }
+    }
+    if (member->path.len != 2 || after.len == 0 || after.data[0] != '(' || end < 0)
+    {
+        return index;
+    }
+    Buf_addf(&text, "%.*s::%.*s", member->path.data[0].len, member->path.data[0].data, member->path.data[1].len, member->path.data[1].data);
+    Buf_add_str(&text, String_head(after, end + 1));
+    Parser parser = Parser_new(text.data);
+    Expr expr = Parser_expr(&parser);
+    if (parser.diags.len > 0 || expr.kind != ExprKind_Call)
+    {
+        return index;
+    }
+    int errors = eval->diags.len;
+    int impl = Eval_trait_impl(eval, &expr, member);
+    eval->diags.len = errors;
+    return impl >= 0 ? impl : index;
+}
+
 static void Complete_open(Buf* out, String label, int kind)
 {
     if (out->len > 1)
@@ -993,7 +1025,8 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     if (String_ends(before, "::"))
     {
         before.len = before.len - 2;
-        return Define_scoped(&eval, Text_chain(before), name, spot);
+        String after = String_sub(text, Text_word_end(text, column), text.len);
+        return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
     if (String_ends(before, "struct ") || String_ends(before, "union "))
     {
@@ -1090,7 +1123,7 @@ int Define_member(Eval* eval, String receiver, String name, Spot* spot)
     return 0;
 }
 
-int Define_scoped(Eval* eval, String scope, String name, Spot* spot)
+int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spot)
 {
     Dynarr_String path = (Dynarr_String){ 0 };
     Dynarr_push_String(&path, scope);
@@ -1104,6 +1137,7 @@ int Define_scoped(Eval* eval, String scope, String name, Spot* spot)
     {
         return 0;
     }
+    index = Look_impl_of(eval, index, after);
     spot->file = eval->decls.data[index].file;
     spot->line = eval->decls.data[index].line;
     return 1;
@@ -1226,13 +1260,13 @@ static void Hover_code(char* text, int line, Buf* out)
     {
         return;
     }
-    for (;;)
+    for (int end = line + 100; line < end;)
     {
         line = line + 1;
         String next = Text_line(text, line);
         Buf_add_str(out, next);
         Buf_add(out, "\n");
-        if (next.len == 0 || String_starts(next, String_from_cstr("}")))
+        if (String_starts(next, String_from_cstr("}")) || (next.len == 0 && Text_line(text, line + 1).len == 0))
         {
             return;
         }
@@ -1781,6 +1815,10 @@ Buf Signature_run(Doc* doc, int line, int column)
         Eval eval = Look_eval(doc, line);
         Dynarr_String path = Signature_path(String_head(before, open));
         index = Eval_find_call(&eval, path);
+        if (index >= 0)
+        {
+            index = Look_impl_of(&eval, index, String_sub(Text_line(doc->text, line), open, Text_line(doc->text, line).len));
+        }
     }
     if (index < 0)
     {
