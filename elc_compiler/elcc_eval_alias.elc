@@ -2,7 +2,8 @@
 
 // a typedef name to its type, also inside <>: Ptr<c_string> -> Ptr<char*>, keeping the
 // pointers; a generic one gets its args: List<Decl> -> Ptr<Decl>.
-// With c_too also C's (size_t -> long unsigned int), else only elc's
+// With c_too also C's (size_t -> long unsigned int), else only elc's that are no array:
+// C keeps typedef char Name[5], as an array can not be written as a type
 static func Eval::open_alias(Eval* self, Type type, int c_too) -> Type
 {
     int             index = Eval::find(self, DeclKind::Alias, type.name);
@@ -10,7 +11,7 @@ static func Eval::open_alias(Eval* self, Type type, int c_too) -> Type
     Dynarr<Type>    args = Dynarr<Type> {};
 
     // a typedef can point to another one; stop on a loop
-    while (index >= 0 && (c_too || !self.decls.data[index].is_c) && depth < 16)
+    while (index >= 0 && (c_too || (!self.decls.data[index].is_c && self.decls.data[index].sizes.len == 0)) && depth < 16)
     {
         Decl*       alias = &self.decls.data[index];
         Maybe<Type> target = Type::subst(alias.type[0], alias.generics, type.args);

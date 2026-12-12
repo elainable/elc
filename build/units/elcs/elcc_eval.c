@@ -32,7 +32,12 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr);
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
 static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
+static Maybe_Type Eval_no_impl(Eval* self, Expr* expr, Decl* member);
 static Maybe_Type Eval_call(Eval* self, Expr* expr);
+static int Eval_format_param(Decl* func, String name);
+static void Eval_format_kinds(String format, Buf* kinds);
+static char Eval_format_kind(Eval* self, Type type);
+static String Eval_format_want(char kind);
 static int Eval_has_field(Decl* decl, String name);
 static Maybe_Type Eval_member(Eval* self, Expr* expr);
 static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr);
@@ -52,8 +57,8 @@ static int Slice_eq_String(Slice_String self, Slice_String other);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static int Slice_has_String(Slice_String self, String value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
-static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
+static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
 static Slice_String Slice_of_String(String* data, int len);
@@ -204,6 +209,32 @@ Type Type_named(char* name)
 int Type_is_number(Type self)
 {
     return self.is_ptr == 0 && is_number(self.name);
+}
+
+int Type_rank(Type self)
+{
+    if (String_find(self.name, String_from_cstr("double")) >= 0)
+    {
+        return String_find(self.name, String_from_cstr("long")) >= 0 ? 6 : 5;
+    }
+    if (String_is(self.name, "float"))
+    {
+        return 4;
+    }
+    if (String_find(self.name, String_from_cstr("long long")) >= 0)
+    {
+        return 3;
+    }
+    return String_find(self.name, String_from_cstr("long")) >= 0 ? 2 : 1;
+}
+
+Type Type_promote(Type self)
+{
+    if (Type_rank(self) == 1 && String_find(self.name, String_from_cstr("int")) < 0 && !String_is(self.name, "unsigned"))
+    {
+        return Type_named("int");
+    }
+    return self;
 }
 
 int Type_is_void_ptr(Type self)
@@ -384,7 +415,7 @@ static Type Eval_open_alias(Eval* self, Type type, int c_too)
     int index = Eval_find(self, DeclKind_Alias, type.name);
     int depth = 0;
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    while (index >= 0 && (c_too || !self->decls.data[index].is_c) && depth < 16)
+    while (index >= 0 && (c_too || (!self->decls.data[index].is_c && self->decls.data[index].sizes.len == 0)) && depth < 16)
     {
         Decl* alias = &self->decls.data[index];
         Maybe_Type target = Type_subst(alias->type[0], alias->generics, type.args);
@@ -706,6 +737,37 @@ static int Eval_same_subst(Type got, Type want, Dynarr_String names, Dynarr_Type
     return type.kind == MaybeKind_Nothing || Type_same(got, type.value);
 }
 
+Maybe_Type Eval_trait_self(Eval* self, Expr* call, Decl* member)
+{
+    if (member->path.len != 2 || !Eval_is_member(member, member->path.data[0]) || member->generics.len == 0)
+    {
+        return Maybe_nothing_Type();
+    }
+    int diags = self->diags.len;
+    Dynarr_Maybe_Type types = (Dynarr_Maybe_Type){ 0 };
+    for (int i = 0; i < call->args.len; i++)
+    {
+        Dynarr_push_Maybe_Type(&types, Eval_unalias_maybe(self, Eval_expr(self, &call->args.data[i])));
+    }
+    self->diags.len = diags;
+    Dynarr_Type found = Eval_type_args(self, call->lhs, member, types);
+    if (found.len == 0 || found.data[0].name.len == 0)
+    {
+        return Maybe_nothing_Type();
+    }
+    return Eval_resolve(self, found.data[0]);
+}
+
+int Eval_trait_impl(Eval* self, Expr* call, Decl* member)
+{
+    Maybe_Type type = Eval_trait_self(self, call, member);
+    if (type.kind == MaybeKind_Nothing || Eval_generic(self, type.value.name) >= 0)
+    {
+        return -1;
+    }
+    return Eval_impl_of(self, member, type.value.name);
+}
+
 Dynarr_Type Eval_type_args(Eval* self, Expr* callee, Decl* func, Dynarr_Maybe_Type got)
 {
     if (callee->types.len > 0 || func->generics.len == 0)
@@ -774,10 +836,11 @@ Maybe_Type Eval_ret_type(Eval* self, Decl* func, Dynarr_Type args)
 
 void Eval_infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args)
 {
+    int generic = self->current != 0 && self->current->generics.len > 0;
+    int trait = func->path.len == 2 && Eval_find(self, DeclKind_Trait, func->path.data[0]) >= 0;
     for (int i = 0; i < args.len; i++)
     {
-        int generic = self->current != 0 && self->current->generics.len > 0;
-        if (args.data[i].name.len == 0 && (!generic || !Eval_uses(func, func->generics.data[i])))
+        if (args.data[i].name.len == 0 && (!generic || (!trait && !Eval_uses(func, func->generics.data[i]))))
         {
             Eval_error(self, callee->line, callee->span, "cannot find the type arg, write ::<...> for", func->generics.data[i]);
             return;
@@ -935,6 +998,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Maybe_just_Type(Type_named((String_ends(expr->text, "f") || String_ends(expr->text, "F")) ? "float" : "double"));
         case ExprKind_CharLit:
         return Maybe_just_Type(Type_named("char"));
+        case ExprKind_StringLit:
+        return Maybe_just_Type((Type){ .name = String_from_cstr("char"), .is_ptr = 1, });
         case ExprKind_Path:
         return Eval_path(self, expr);
         case ExprKind_Unary:
@@ -1086,6 +1151,11 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr)
     {
         return Maybe_just_Type(Type_named("int"));
     }
+    if (both && Type_is_number(lhs.value) && Type_is_number(rhs.value))
+    {
+        int shift = String_is(expr->text, "<<") || String_is(expr->text, ">>");
+        return Maybe_just_Type(Type_promote((shift || Type_rank(lhs.value) >= Type_rank(rhs.value)) ? lhs.value : rhs.value));
+    }
     return lhs;
 }
 
@@ -1191,7 +1261,7 @@ static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
         {
             Field param = func->fields.data[i];
             Maybe_Type want = Type_erase(param.type, func->generics);
-            Eval_check(self, expr->line, expr->args.data[i].span, want, got);
+            Eval_check(self, expr->args.data[i].line, expr->args.data[i].span, want, got);
         }
     }
     return types;
@@ -1236,6 +1306,22 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
     return Maybe_just_Type(func.args.data[0]);
 }
 
+static Maybe_Type Eval_no_impl(Eval* self, Expr* expr, Decl* member)
+{
+    Maybe_Type type = Eval_trait_self(self, expr, member);
+    if (type.kind == MaybeKind_Just && Eval_generic(self, type.value.name) < 0)
+    {
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->lhs->span, .msg = "no impl of", .name = member->path.data[0], .join = "for", .other = Type_text(type.value), };
+        Dynarr_push_Diag(&self->diags, diag);
+    }
+    else if (type.kind == MaybeKind_Nothing)
+    {
+        Eval_error(self, expr->line, expr->lhs->span, "cannot tell Self from the args of", expr->lhs->span);
+    }
+    Eval_args(self, expr, 0);
+    return Maybe_nothing_Type();
+}
+
 static Maybe_Type Eval_call(Eval* self, Expr* expr)
 {
     Expr* callee = expr->lhs;
@@ -1255,12 +1341,23 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
         Eval_args(self, expr, 0);
         return Maybe_nothing_Type();
     }
+    int impl = Eval_trait_impl(self, expr, &self->decls.data[index]);
+    if (impl >= 0)
+    {
+        index = impl;
+    }
+    else if (Eval_is_member(&self->decls.data[index], callee->path.data[0]))
+    {
+        return Eval_no_impl(self, expr, &self->decls.data[index]);
+    }
     Decl* func = &self->decls.data[index];
     if (func->fields.len != expr->args.len && !(func->is_variadic && expr->args.len > func->fields.len))
     {
         Eval_error(self, expr->line, expr->span, "wrong number of args to", name);
     }
-    Dynarr_Type args = Eval_type_args(self, callee, func, Eval_args(self, expr, func));
+    Dynarr_Maybe_Type types = Eval_args(self, expr, func);
+    Eval_format_ok(self, expr, func, name, types);
+    Dynarr_Type args = Eval_type_args(self, callee, func, types);
     Eval_infer_ok(self, callee, func, args);
     Eval_bounds_ok(self, callee, func, args);
     if (func->type == 0)
@@ -1268,6 +1365,179 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
         return Maybe_just_Type(Type_named("void"));
     }
     return Eval_ret_type(self, func, args);
+}
+
+static int Eval_format_param(Decl* func, String name)
+{
+    if (!func->is_variadic || func->fields.len == 0 || String_find(name, String_from_cstr("scanf")) >= 0 || !String_is_any(func->fields.data[func->fields.len - 1].name, "format fmt __format __fmt"))
+    {
+        return -1;
+    }
+    return func->fields.len - 1;
+}
+
+static void Eval_format_kinds(String format, Buf* kinds)
+{
+    for (int i = 0; i < format.len; i++)
+    {
+        if (format.data[i] == '\\')
+        {
+            i++;
+            continue;
+        }
+        if (format.data[i] != '%' || i + 1 >= format.len)
+        {
+            continue;
+        }
+        i++;
+        if (format.data[i] == '%')
+        {
+            continue;
+        }
+        while (i < format.len && String_has(String_from_cstr("-+ #0123456789.*'"), format.data[i]))
+        {
+            if (format.data[i] == '*')
+            {
+                Buf_add_char(kinds, 'i');
+            }
+            i++;
+        }
+        String rest = String_sub(format, i, format.len);
+        int size = 0;
+        if (String_starts(rest, String_from_cstr("hh")) || String_starts(rest, String_from_cstr("ll")))
+        {
+            size = rest.data[0] == 'l' ? 2 : 0;
+            i += 2;
+        }
+        else if (rest.len > 0 && String_has(String_from_cstr("hlzjtqL"), rest.data[0]))
+        {
+            size = rest.data[0] == 'h' ? 0 : (rest.data[0] == 'q' ? 2 : (rest.data[0] == 'L' ? 3 : 1));
+            i++;
+        }
+        char c = i < format.len ? format.data[i] : 0;
+        if (c != 0 && String_has(String_from_cstr("diouxX"), c))
+        {
+            Buf_add_char(kinds, size == 3 ? '?' : (size == 2 ? 'L' : (size == 1 ? 'l' : 'i')));
+        }
+        else if (c != 0 && String_has(String_from_cstr("fFeEgGaA"), c))
+        {
+            Buf_add_char(kinds, size == 3 ? 'D' : 'd');
+        }
+        else if (c == 'c' || c == 's')
+        {
+            Buf_add_char(kinds, size == 1 ? '?' : (c == 'c' ? 'i' : 's'));
+        }
+        else if (c == 'p' || c == 'n')
+        {
+            Buf_add_char(kinds, 'p');
+        }
+        else
+        {
+            Buf_add_char(kinds, '!');
+            return;
+        }
+    }
+}
+
+static char Eval_format_kind(Eval* self, Type type)
+{
+    if (Type_is_func(type))
+    {
+        return 'p';
+    }
+    if (type.is_ptr > 0)
+    {
+        return (type.is_ptr == 1 && String_ends(type.name, "char")) ? 's' : 'p';
+    }
+    if (Eval_find(self, DeclKind_Enum, type.name) >= 0)
+    {
+        return 'i';
+    }
+    if (Eval_find(self, DeclKind_Struct, type.name) >= 0)
+    {
+        return 'x';
+    }
+    if (!is_number(type.name))
+    {
+        return 0;
+    }
+    if (String_find(type.name, String_from_cstr("double")) >= 0 || String_is(type.name, "float"))
+    {
+        return String_is(type.name, "long double") ? 'D' : 'd';
+    }
+    if (String_find(type.name, String_from_cstr("long long")) >= 0)
+    {
+        return 'L';
+    }
+    return String_find(type.name, String_from_cstr("long")) >= 0 ? 'l' : 'i';
+}
+
+static String Eval_format_want(char kind)
+{
+    switch (kind)
+    {
+        case 'l':
+        return String_from_cstr("long");
+        case 'L':
+        return String_from_cstr("long long");
+        case 'd':
+        return String_from_cstr("double");
+        case 'D':
+        return String_from_cstr("long double");
+        case 's':
+        return String_from_cstr("char*");
+        case 'p':
+        return String_from_cstr("a pointer");
+        default:
+        return String_from_cstr("int");
+    }
+}
+
+void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Maybe_Type types)
+{
+    int index = Eval_format_param(func, name);
+    if (index < 0 || index >= expr->args.len || expr->args.data[index].kind != ExprKind_StringLit)
+    {
+        return;
+    }
+    Expr* format = &expr->args.data[index];
+    Buf kinds = (Buf){ 0 };
+    int arg = index + 1;
+    Eval_format_kinds(String_sub(format->text, 1, format->text.len - 1), &kinds);
+    for (int i = 0; i < kinds.len; i++)
+    {
+        char want = kinds.data[i];
+        arg = index + 1 + i;
+        if (want == '!')
+        {
+            {
+                Buf_free(&kinds);
+                return;
+            }
+        }
+        if (arg >= expr->args.len)
+        {
+            Eval_error(self, format->line, format->span, "too few args for the format", (String){ 0 });
+            {
+                Buf_free(&kinds);
+                return;
+            }
+        }
+        Maybe_Type got = types.data[arg];
+        char kind = got.kind == MaybeKind_Just ? Eval_format_kind(self, got.value) : 0;
+        if (want == '?' || kind == 0 || kind == want || (want == 'p' && kind == 's'))
+        {
+            continue;
+        }
+        Diag diag = (Diag){ .file = self->file, .line = expr->args.data[arg].line, .span = expr->args.data[arg].span, .msg = "the format wants", .name = Eval_format_want(want), .join = "but got", .other = Type_text(got.value), };
+        Dynarr_push_Diag(&self->diags, diag);
+    }
+    arg = index + 1 + kinds.len;
+    if (arg < expr->args.len)
+    {
+        Eval_error(self, expr->args.data[arg].line, expr->args.data[arg].span, "too many args for the format", (String){ 0 });
+    }
+    Buf_free(&kinds);
 }
 
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line)
@@ -1704,19 +1974,6 @@ static void Dynarr_push_String(Dynarr_String* self, String value)
     self->data[self->len++] = value;
 }
 
-static void Dynarr_push_Var(Dynarr_Var* self, Var value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(Var) * self->cap, sizeof(Var) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 {
     if (self->len == self->cap)
@@ -1724,6 +1981,19 @@ static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
         int cap = self->cap > 0 ? self->cap * 2 : 4;
 
         self->data = Alloc_resize(self->alloc, self->data, sizeof(Maybe_Type) * self->cap, sizeof(Maybe_Type) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static void Dynarr_push_Var(Dynarr_Var* self, Var value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Var) * self->cap, sizeof(Var) * cap);
         self->cap = cap;
     }
 

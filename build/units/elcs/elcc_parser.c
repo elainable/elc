@@ -1245,6 +1245,7 @@ static Decl Parser_typedef_decl(Parser* self, Decl decl)
     decl.type = Mem_box_Type(Parser_type(self));
     decl.name = Parser_ident(self);
     Parser_names(self, &decl.generics);
+    Parser_sizes(self, &decl.sizes, decl.type);
     Parser_expect(self, ";");
     return decl;
 }

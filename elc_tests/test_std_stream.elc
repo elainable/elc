@@ -1,0 +1,35 @@
+#include <stdio.h>
+#include elcl::{String, Maybe, Stream, Utf8}
+
+// the values up to stop, taken off; for any Stream
+func skip_until<S: Stream>(S* in, int stop) -> int
+{
+    int n = 0;
+
+    while (Stream::more(in) && S::peek(in).value != stop)
+    {
+        S::next(in);
+        n++;
+    }
+
+    return n;
+}
+
+func main() -> int
+{
+    Utf8Stream in = Stream::from(String::from_cstr("한글 (tts)\xFF!"));
+
+    printf("skipped %d, at %d\n", skip_until(&in, ' '), in.at);
+    printf("eat %d %d %d %d\n", Stream::eat(&in, ' '), Stream::eat(&in, ')'), Stream::eat(&in, '('), in.at);
+
+    while (Stream::more(&in))
+    {
+        int c = Stream::next(&in).value;
+
+        printf("%s(%d) ", c < 0 ? "bad" : Utf8::encode(c), in.at);
+    }
+
+    printf("\nend %d %d\n", Stream::more(&in), Stream::peek(&in).kind == MaybeKind::Nothing);
+
+    return 0;
+}

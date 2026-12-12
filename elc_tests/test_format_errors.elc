@@ -1,0 +1,37 @@
+#include <stdio.h>
+#include elcl::{String, Buf}
+
+struct Point
+{
+    int x;
+}
+
+func log(char* format, ...)
+{
+}
+
+func main() -> int
+{
+    String  s = String::from_cstr("hi");
+    Buf     out = Buf {};
+    long    l = 1;
+    Point   p = Point { .x = 1 };
+    char    c = 'c';
+
+    // all good
+    printf("%d %s %c %ld %zu %f %p %% %-3d %.*s %ld\n", 1, "a", c, l, sizeof(p), 1.5, &s, c, s.len, s.data, l + 1);
+    printf("%m\n");
+
+    printf("%s\n", 1);
+    printf("%d\n", l);
+    printf("%d %d\n", 1);
+    printf("%d\n", 1, 2);
+    printf("%s\n", s);
+    printf("%d\n", p);
+    printf("%f\n", 1);
+    log("%s", 1);
+    Buf::addf("%d", 1);
+    Buf::addf(&out, "%s", 3);
+
+    return 0;
+}

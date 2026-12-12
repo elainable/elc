@@ -18,6 +18,12 @@ func Transpiler::path(Transpiler* self, Expr* expr)
     }
     else if (index >= 0)
     {
+        // Stream::next(&in) is written as Utf8Stream_next(&in)
+        if (self.call != 0 && self.call.lhs == expr && Eval::trait_impl(&self.eval, self.call, &self.eval.decls.data[index]) >= 0)
+        {
+            index = Eval::trait_impl(&self.eval, self.call, &self.eval.decls.data[index]);
+        }
+
         Transpiler::func_ref(self, expr, &self.eval.decls.data[index]);
     }
     else

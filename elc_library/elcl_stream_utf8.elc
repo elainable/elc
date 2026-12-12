@@ -1,0 +1,61 @@
+#module "./elcl_stream.elc"
+
+// The code points of `text`, read from the front as a `Stream`; `Stream::from` makes one.
+//
+// `at` is the byte where the next one starts. A bad sequence is -1 and one byte,
+// as in `Utf8::next`.
+//
+// ```
+// Utf8Stream in = Stream::from(String::from_cstr("한a"));
+//
+// Utf8Stream::next(&in).value; // 0xD55C, in.at is 3
+// ```
+struct Utf8Stream
+{
+    String  text;
+    int     at;
+}
+
+// A stream of the code points of `text`, from its start.
+//
+// ```
+// Utf8Stream in = Stream::from(String::from_cstr("한글"));
+// ```
+func Stream::from(String text) -> Utf8Stream
+{
+    return Utf8Stream {
+        .text = text,
+        .at = 0,
+    };
+}
+
+// The text from `at` to the end.
+func Utf8Stream::rest(Utf8Stream self) -> String
+{
+    return String::sub(self.text, self.at, self.text.len);
+}
+
+// Takes the next code point and moves `at` past it; `Nothing` at the end.
+impl Stream for Utf8Stream::next(Utf8Stream* self) -> Maybe<int>
+{
+    String rest = Utf8Stream::rest(self[0]);
+
+    if (rest.len == 0)
+    {
+        return Maybe::nothing::<int>();
+    }
+
+    int c = Utf8::next(&rest);
+
+    self.at = self.text.len - rest.len;
+
+    return Maybe::just(c);
+}
+
+// The next code point, with `at` left where it is; `Nothing` at the end.
+impl Stream for Utf8Stream::peek(Utf8Stream* self) -> Maybe<int>
+{
+    Utf8Stream copy = self[0];
+
+    return Utf8Stream::next(&copy);
+}

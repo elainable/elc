@@ -52,5 +52,9 @@ func main() -> int
     outer::<Point>(Point { .x = 1, .y = 2 });
     twice::<int>(7);
 
+    // a trait func on a known type is its impl
+    Show::show(Show::id(Point { .x = 3, .y = 4 }));
+    Show::show(8);
+
     return 0;
 }

@@ -79,6 +79,14 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
         return Maybe::just(Type::named("int"));
     }
 
+    if (both && Type::is_number(lhs.value) && Type::is_number(rhs.value))
+    {
+        // a << n has the type of a
+        int shift = String::is(expr.text, "<<") || String::is(expr.text, ">>");
+
+        return Maybe::just(Type::promote(shift || Type::rank(lhs.value) >= Type::rank(rhs.value) ? lhs.value : rhs.value));
+    }
+
     return lhs;
 }
 

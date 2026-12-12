@@ -94,7 +94,7 @@ struct Decl
     // Func: return / Var, Alias (typedef): type
     Type*           type;
 
-    // Var: int counts[16], like Field sizes
+    // Var: int counts[16], like Field sizes / Alias: typedef char Name[5]
     Dynarr<Expr>    sizes;
 
     // Func: body, none in a trait / Var: value

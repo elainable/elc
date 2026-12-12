@@ -1,0 +1,53 @@
+#header "elcl_stream.h"
+#include elcl::{Maybe, String, Utf8}
+#include "./elcl_stream_utf8.elc"
+
+// Values read one at a time from the front, like the code points of a text.
+//
+// `next` takes one off, `peek` looks at it and leaves it; both give `Nothing` at the end.
+// Call them on the stream, `Stream::next(&in)`, or as `S::next(in)` with `<S: Stream>`.
+//
+// ```
+// Utf8Stream in = Stream::from(String::from_cstr("한글"));
+//
+// while (Stream::more(&in))
+// {
+//     int c = Stream::next(&in).value; // 0xD55C, then 0xAE00
+// }
+// ```
+trait Stream<Self, T>
+{
+    // Takes the next value off the front; `Nothing` at the end.
+    func next(Self* self) -> Maybe<T>;
+
+    // The next value, without taking it; `Nothing` at the end.
+    func peek(Self* self) -> Maybe<T>;
+}
+
+// 1 when `in` has a next value, 0 at the end.
+func Stream::more<S: Stream>(S* in) -> int
+{
+    return S::peek(in).kind == MaybeKind::Just;
+}
+
+// Takes the next value when it is `value` and gives 1; else leaves it and gives 0.
+// It compares with `==`, so it is for streams of numbers, like the code points of `Utf8Stream`.
+//
+// ```
+// Utf8Stream in = Stream::from(String::from_cstr("(한)"));
+//
+// Stream::eat(&in, '(');    // 1
+// Stream::eat(&in, 0xD55C); // 1
+// Stream::eat(&in, '(');    // 0, the next is ')'
+// ```
+func Stream::eat<S: Stream, T>(S* in, T value) -> int
+{
+    if (S::peek(in).kind == MaybeKind::Just && S::peek(in).value == value)
+    {
+        S::next(in);
+
+        return 1;
+    }
+
+    return 0;
+}

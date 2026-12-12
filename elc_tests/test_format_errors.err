@@ -1,0 +1,11 @@
+25:20: error: the format wants `char*` but got `int`
+26:20: error: the format wants `int` but got `long`
+27:12: error: too few args for the format
+28:23: error: too many args for the format
+29:20: error: the format wants `char*` but got `String`
+30:20: error: the format wants `int` but got `Point`
+31:20: error: the format wants `double` but got `int`
+32:15: error: the format wants `char*` but got `int`
+33:15: error: type mismatch `Buf*` and `char*`
+33:21: error: type mismatch `char*` and `int`
+34:27: error: the format wants `char*` but got `int`

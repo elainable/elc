@@ -71,7 +71,7 @@ func main() -> int
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
 | Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |
-| Types | `struct`, `union`, `enum`, `typedef T Name;`, `const`, `int a[3]`, `func(int) -> int f` |
+| Types | `struct`, `union`, `enum`, `typedef T Name;`, `typedef char Name[5];`, `const`, `int a[3]`, `func(int) -> int f` |
 | Funcs | `func Point::add(Point a, Point b) -> Point`, `static func`, `func f(char* fmt, ...)` |
 | Generics | `func Dynarr::push<T>(...)`, `struct Pair<A, B>`, `Dynarr::push(&d, 1)` (type args found) |
 | Traits | `trait Hash<Self> { func hash(Self self) -> int; }`, `impl Hash for Point::hash(...)`, `<K: Hash + Eq>`, `K::hash(key)` |
@@ -82,7 +82,8 @@ func main() -> int
 - No `->`: `.` reads through pointers.
 - `union { T ok; E err; };` in a struct: read as `r.ok`.
 - `defer` runs when its block is left, last first; `return x` gets `x` before.
-- Traits are static: `K::hash(key)` is `String_hash(key)` in C.
+- Traits are static: `K::hash(key)` is `String_hash(key)` in C; `Show::show(3, &out)` is `int_show(3, &out)`.
+- A `"..."` format is checked against its args: `printf`, `Buf::addf`, any `func f(char* format, ...)`.
 - `#include <stdio.h>` is read by elc itself, so C funcs, types and macros are checked.
   Headers: `-I` dirs, then `$ELC_INCLUDE`, else gcc's, `/usr/local/include`, `/usr/include`.
 
@@ -92,7 +93,7 @@ func main() -> int
 
 | | |
 |---|---|
-| Traits | `Hash`, `Eq`, `Ord`, `Show`, `Index` (for `int`, `long`, `char`, `double`, `String`) |
+| Traits | `Hash`, `Eq`, `Ord`, `Show`, `Index` (for `int`, `long`, `char`, `double`, `String`), `Stream` |
 | `Slice<T>` | `of`, `sub`, `sort`, `search`, `find`, `has`, `fill`, `reverse`, `copy` |
 | `Dynarr<T>` | `push`, `pop`, `last`, `insert`, `remove`, `swap_remove`, `extend`, `reserve`, `clone`, `clear`, `slice`, `free` |
 | `HashMap<K, V>` | `set`, `get`, `has`, `remove`, `clear`, `free` |
@@ -100,7 +101,8 @@ func main() -> int
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
 | `String` | `find`, `sub`, `trim`, `next`, `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
 | `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
-| `Utf8` | `next`, `prev` (a code point off a `String`, -1 if bad), `peek`, `add`, `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
+| `Stream` | `from` (a `String`'s code points), `next`, `peek` (`Nothing` at the end), `more`, `eat` |
+| `Utf8` | `next`, `prev` (a code point off a `String`, -1 if bad), `peek`, `add`, `encode` (for `%s`), `encode_out`, `first` (into a `Utf8Char`), `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |
 | `Mem` | `alloc`, `box`, `free` (malloc) |
 | `Alloc` | where memory comes from: `.alloc` of `Dynarr`, `HashMap`, `Buf`, `List`; `Alloc {}` is malloc |
 | `Arena` | `alloc`, `bytes`, `as_alloc`, `mark`, `reset`, `free` |

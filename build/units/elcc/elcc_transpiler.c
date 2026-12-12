@@ -37,6 +37,7 @@ static void Transpiler_anon(Transpiler* self, Maybe_Type owner, String name);
 static void Transpiler_include(Transpiler* self, Decl* decl);
 static void Transpiler_macro(Transpiler* self, Decl* decl);
 static void Transpiler_global(Transpiler* self, Decl* decl);
+static void Transpiler_array_typedef(Transpiler* self, Decl* decl);
 static void Transpiler_decl(Transpiler* self, Decl* decl);
 static char* Transpiler_guard_name(char* unit);
 static void Transpiler_guard(Buf* out, char* unit);
@@ -1074,6 +1075,10 @@ void Transpiler_path(Transpiler* self, Expr* expr)
     }
     else if (index >= 0)
     {
+        if (self->call != 0 && self->call->lhs == expr && Eval_trait_impl(&self->eval, self->call, &self->eval.decls.data[index]) >= 0)
+        {
+            index = Eval_trait_impl(&self->eval, self->call, &self->eval.decls.data[index]);
+        }
         Transpiler_func_ref(self, expr, &self->eval.decls.data[index]);
     }
     else
@@ -1237,6 +1242,20 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     }
 }
 
+static void Transpiler_array_typedef(Transpiler* self, Decl* decl)
+{
+    Buf* out = self->out;
+    Buf line = (Buf){ 0 };
+    self->eval.current = decl;
+    self->out = &line;
+    Buf_add(self->out, "typedef ");
+    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    Buf_add(self->out, ";\n");
+    self->out = out;
+    Buf_add_str(&self->structs, Buf_text(line));
+    Buf_free(&line);
+}
+
 static void Transpiler_decl(Transpiler* self, Decl* decl)
 {
     if (decl->is_c || (self->unit != 0 && decl->unit != self->unit))
@@ -1272,6 +1291,10 @@ static void Transpiler_decl(Transpiler* self, Decl* decl)
     {
         Buf_add_str(&self->types, decl->code);
         Buf_add(&self->types, "\n");
+    }
+    else if (decl->kind == DeclKind_Alias && decl->sizes.len > 0)
+    {
+        Transpiler_array_typedef(self, decl);
     }
 }
 

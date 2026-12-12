@@ -86,14 +86,16 @@ func Eval::ret_type(Eval* self, Decl* func, Dynarr<Type> args) -> Maybe<Type>
 }
 
 // a type arg that could not be found: one no param uses must be written, Dynarr::new::<int>();
-// in a generic func the args may only be known when it is written for its type args
+// in a generic func the args may only be known when it is written for its type args,
+// like the T of S::next with <S: Stream>: the impl for S has it
 func Eval::infer_ok(Eval* self, Expr* callee, Decl* func, Dynarr<Type> args)
 {
+    int generic = self.current != 0 && self.current.generics.len > 0;
+    int trait = func.path.len == 2 && Eval::find(self, DeclKind::Trait, func.path.data[0]) >= 0;
+
     for (int i = 0; i < args.len; i++)
     {
-        int generic = self.current != 0 && self.current.generics.len > 0;
-
-        if (args.data[i].name.len == 0 && (!generic || !Eval::uses(func, func.generics.data[i])))
+        if (args.data[i].name.len == 0 && (!generic || (!trait && !Eval::uses(func, func.generics.data[i]))))
         {
             Eval::error(self, callee.line, callee.span, "cannot find the type arg, write ::<...> for", func.generics.data[i]);
 

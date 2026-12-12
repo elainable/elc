@@ -16,7 +16,7 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func) -> Dynarr<Maybe<Type>
             Field       param = func.fields.data[i];
             Maybe<Type> want = Type::erase(param.type, func.generics);
 
-            Eval::check(self, expr.line, expr.args.data[i].span, want, got);
+            Eval::check(self, expr.args.data[i].line, expr.args.data[i].span, want, got);
         }
     }
 
@@ -74,6 +74,36 @@ static func Eval::call_value(Eval* self, Expr* expr, Maybe<Type> callee) -> Mayb
     return Maybe::just(func.args.data[0]);
 }
 
+// Show::show(p, &out) with no impl Show for Point, or with args that do not tell Self;
+// T::show in a func with <T: Show> is fine, T is known when it is written
+static func Eval::no_impl(Eval* self, Expr* expr, Decl* member) -> Maybe<Type>
+{
+    Maybe<Type> type = Eval::trait_self(self, expr, member);
+
+    if (type.kind == MaybeKind::Just && Eval::generic(self, type.value.name) < 0)
+    {
+        Diag diag = Diag {
+            .file = self.file,
+            .line = expr.line,
+            .span = expr.lhs.span,
+            .msg = "no impl of",
+            .name = member.path.data[0],
+            .join = "for",
+            .other = Type::text(type.value),
+        };
+
+        Dynarr::push(&self.diags, diag);
+    }
+    else if (type.kind == MaybeKind::Nothing)
+    {
+        Eval::error(self, expr.line, expr.lhs.span, "cannot tell Self from the args of", expr.lhs.span);
+    }
+
+    Eval::args(self, expr, 0);
+
+    return Maybe::nothing::<Type>();
+}
+
 static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
 {
     Expr* callee = expr.lhs;
@@ -104,6 +134,18 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
         return Maybe::nothing::<Type>();
     }
 
+    // Stream::next(&in) is Utf8Stream::next
+    int impl = Eval::trait_impl(self, expr, &self.decls.data[index]);
+
+    if (impl >= 0)
+    {
+        index = impl;
+    }
+    else if (Eval::is_member(&self.decls.data[index], callee.path.data[0]))
+    {
+        return Eval::no_impl(self, expr, &self.decls.data[index]);
+    }
+
     Decl* func = &self.decls.data[index];
 
     if (func.fields.len != expr.args.len && !(func.is_variadic && expr.args.len > func.fields.len))
@@ -111,7 +153,11 @@ static func Eval::call(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::error(self, expr.line, expr.span, "wrong number of args to", name);
     }
 
-    Dynarr<Type> args = Eval::type_args(self, callee, func, Eval::args(self, expr, func));
+    Dynarr<Maybe<Type>> types = Eval::args(self, expr, func);
+
+    Eval::format_ok(self, expr, func, name, types);
+
+    Dynarr<Type> args = Eval::type_args(self, callee, func, types);
 
     Eval::infer_ok(self, callee, func, args);
     Eval::bounds_ok(self, callee, func, args);

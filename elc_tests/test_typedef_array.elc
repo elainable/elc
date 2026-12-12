@@ -1,0 +1,38 @@
+#include <stdio.h>
+
+struct Point
+{
+    int x;
+    int y;
+}
+
+typedef char Name[8];
+typedef Point Line[2];
+typedef int Grid[2][3];
+
+struct Named
+{
+    Name    name;
+    Line    line;
+}
+
+func fill(Name out, char* text) -> char*
+{
+    snprintf(out, sizeof(Name), "%s", text);
+
+    return out;
+}
+
+func main() -> int
+{
+    Name    a;
+    Grid    g;
+    Named   n;
+
+    g[1][2] = 7;
+    n.line[1].y = 4;
+    fill(n.name, "named");
+    printf("%s %d %d %s %d %d\n", fill(a, "hello"), (int)sizeof(Name), g[1][2], n.name, n.line[1].y, (int)sizeof(Grid));
+
+    return 0;
+}

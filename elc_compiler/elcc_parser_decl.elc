@@ -188,13 +188,14 @@ static func Parser::inner(Parser* self, Decl* owner) -> Field
     return field;
 }
 
-// typedef Ptr<Decl> Decls; typedef Ptr<T> List<T>;
+// typedef Ptr<Decl> Decls; typedef Ptr<T> List<T>; typedef char Utf8Char[5];
 static func Parser::typedef_decl(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Alias;
     decl.type = Mem::box(Parser::type(self));
     decl.name = Parser::ident(self);
     Parser::names(self, &decl.generics);
+    Parser::sizes(self, &decl.sizes, decl.type);
     Parser::expect(self, ";");
 
     return decl;

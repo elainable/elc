@@ -84,6 +84,23 @@ static func Transpiler::global(Transpiler* self, Decl* decl)
     }
 }
 
+// typedef char Utf8Char[5]: C keeps it, as an array can not be written as its type.
+// It goes with the struct bodies, after the ones its type needs: writing the type adds them
+static func Transpiler::array_typedef(Transpiler* self, Decl* decl)
+{
+    Buf*    out = self.out;
+    Buf     line = Buf {};
+
+    self.eval.current = decl;
+    self.out = &line;
+    Buf::add(self.out, "typedef ");
+    Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
+    Buf::add(self.out, ";\n");
+    self.out = out;
+    Buf::add_str(&self.structs, Buf::text(line));
+    Buf::free(&line);
+}
+
 static func Transpiler::decl(Transpiler* self, Decl* decl)
 {
     // C decls are in their header, other units' decls in theirs
@@ -124,5 +141,9 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
     {
         Buf::add_str(&self.types, decl.code);
         Buf::add(&self.types, "\n");
+    }
+    else if (decl.kind == DeclKind::Alias && decl.sizes.len > 0)
+    {
+        Transpiler::array_typedef(self, decl);
     }
 }

@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include elcl::{String, Buf, Utf8}
 
 func main() -> int
@@ -51,6 +52,14 @@ func main() -> int
     String part = Utf8::sub(word, 1, 4);
 
     printf("peek %x %d %.*s\n", Utf8::peek(word), Utf8::peek(String::from_cstr("")), word.len, word.data);
+    Utf8Char a;
+    Utf8Char b;
+    Utf8Char c;
+    Utf8Char d;
+
+    printf("encode_out %s %s %s %d\n", Utf8::encode_out('a', a), Utf8::encode_out(Utf8::peek(word), b), Utf8::encode_out(-1, c), (int)strlen(Utf8::encode_out(0x1F600, d)));
+    printf("first %s [%s] %s\n", Utf8::first(word, a), Utf8::first(String::from_cstr(""), b), Utf8::first(String::from_cstr("\xFFa"), c));
+    printf("encode %s%s %s\n", Utf8::encode(0xD55C), Utf8::encode(0xAE00), Utf8::encode(Utf8::peek(word)));
     printf("size %d %d %d %d %d\n", Utf8::size('a'), Utf8::size(0xE9), Utf8::size(0xD55C), Utf8::size(0x1F600), Utf8::size(0xD800));
     printf("valid %d %d\n", Utf8::valid(word), Utf8::valid(String::from_cstr("a\xFF")));
     printf("offset %d %d sub %.*s\n", Utf8::offset(word, 2), Utf8::offset(word, 99), part.len, part.data);

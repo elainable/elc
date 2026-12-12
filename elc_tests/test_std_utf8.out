@@ -4,6 +4,9 @@ count 5
 Aé한😀� 13
 ffffffff 20 ffffffff ffffffff 1f600 d55c 61 
 peek c548 -1 안녕 hi
+encode_out a 안 � 4
+first 안 [] �
+encode 한글 안
 size 1 2 3 4 0
 valid 1 0
 offset 6 9 sub 녕 h

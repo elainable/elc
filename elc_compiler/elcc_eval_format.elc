@@ -1,0 +1,223 @@
+#module "./elcc_eval.elc"
+
+// the param that is a printf format: the last one of a func with ..., named like format;
+// printf, Buf::addf, func log(char* format, ...). -1 when there is none; scanf takes pointers
+static func Eval::format_param(Decl* func, String name) -> int
+{
+    if (!func.is_variadic || func.fields.len == 0 || String::find(name, String::from_cstr("scanf")) >= 0
+        || !String::is_any(func.fields.data[func.fields.len - 1].name, "format fmt __format __fmt"))
+    {
+        return -1;
+    }
+
+    return func.fields.len - 1;
+}
+
+// the args a printf format takes, a letter each: i int, l long, L long long, d double,
+// D long double, s char*, p any pointer, ? not checked; "%*d %s" gives "iis".
+// A conversion elc does not know, like %m, ends it with !
+static func Eval::format_kinds(String format, Buf* kinds)
+{
+    for (int i = 0; i < format.len; i++)
+    {
+        if (format.data[i] == '\\')
+        {
+            i++;
+
+            continue;
+        }
+
+        if (format.data[i] != '%' || i + 1 >= format.len)
+        {
+            continue;
+        }
+
+        i++;
+
+        if (format.data[i] == '%')
+        {
+            continue;
+        }
+
+        // flags, width and precision; a * takes an int
+        while (i < format.len && String::has(String::from_cstr("-+ #0123456789.*'"), format.data[i]))
+        {
+            if (format.data[i] == '*')
+            {
+                Buf::add_char(kinds, 'i');
+            }
+
+            i++;
+        }
+
+        // the size: 0 int (hh and h too), 1 long, 2 long long, 3 long double
+        String  rest = String::sub(format, i, format.len);
+        int     size = 0;
+
+        if (String::starts(rest, String::from_cstr("hh")) || String::starts(rest, String::from_cstr("ll")))
+        {
+            size = rest.data[0] == 'l' ? 2 : 0;
+            i += 2;
+        }
+        else if (rest.len > 0 && String::has(String::from_cstr("hlzjtqL"), rest.data[0]))
+        {
+            size = rest.data[0] == 'h' ? 0 : rest.data[0] == 'q' ? 2 : rest.data[0] == 'L' ? 3 : 1;
+            i++;
+        }
+
+        char c = i < format.len ? format.data[i] : 0;
+
+        if (c != 0 && String::has(String::from_cstr("diouxX"), c))
+        {
+            Buf::add_char(kinds, size == 3 ? '?' : size == 2 ? 'L' : size == 1 ? 'l' : 'i');
+        }
+        else if (c != 0 && String::has(String::from_cstr("fFeEgGaA"), c))
+        {
+            Buf::add_char(kinds, size == 3 ? 'D' : 'd');
+        }
+        else if (c == 'c' || c == 's')
+        {
+            // %lc and %ls are wide: not checked
+            Buf::add_char(kinds, size == 1 ? '?' : c == 'c' ? 'i' : 's');
+        }
+        else if (c == 'p' || c == 'n')
+        {
+            Buf::add_char(kinds, 'p');
+        }
+        else
+        {
+            Buf::add_char(kinds, '!');
+
+            return;
+        }
+    }
+}
+
+// the letter of format_kinds that a value of type goes with; 0 when elc can not tell
+static func Eval::format_kind(Eval* self, Type type) -> char
+{
+    if (Type::is_func(type))
+    {
+        return 'p';
+    }
+
+    if (type.is_ptr > 0)
+    {
+        return type.is_ptr == 1 && String::ends(type.name, "char") ? 's' : 'p';
+    }
+
+    if (Eval::find(self, DeclKind::Enum, type.name) >= 0)
+    {
+        return 'i';
+    }
+
+    if (Eval::find(self, DeclKind::Struct, type.name) >= 0)
+    {
+        return 'x';
+    }
+
+    if (!is_number(type.name))
+    {
+        return 0;
+    }
+
+    if (String::find(type.name, String::from_cstr("double")) >= 0 || String::is(type.name, "float"))
+    {
+        return String::is(type.name, "long double") ? 'D' : 'd';
+    }
+
+    if (String::find(type.name, String::from_cstr("long long")) >= 0)
+    {
+        return 'L';
+    }
+
+    return String::find(type.name, String::from_cstr("long")) >= 0 ? 'l' : 'i';
+}
+
+// the type a format letter wants, for errors
+static func Eval::format_want(char kind) -> String
+{
+    switch (kind)
+    {
+        case 'l':
+            return String::from_cstr("long");
+        case 'L':
+            return String::from_cstr("long long");
+        case 'd':
+            return String::from_cstr("double");
+        case 'D':
+            return String::from_cstr("long double");
+        case 's':
+            return String::from_cstr("char*");
+        case 'p':
+            return String::from_cstr("a pointer");
+        default:
+            return String::from_cstr("int");
+    }
+}
+
+// printf("%s", 1): the args after a format "..." must be what it asks for, as many as it asks
+func Eval::format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr<Maybe<Type>> types)
+{
+    int index = Eval::format_param(func, name);
+
+    if (index < 0 || index >= expr.args.len || expr.args.data[index].kind != ExprKind::StringLit)
+    {
+        return;
+    }
+
+    Expr*   format = &expr.args.data[index];
+    Buf     kinds = Buf {};
+    int     arg = index + 1;
+
+    defer Buf::free(&kinds);
+
+    // without the quotes
+    Eval::format_kinds(String::sub(format.text, 1, format.text.len - 1), &kinds);
+
+    for (int i = 0; i < kinds.len; i++)
+    {
+        char want = kinds.data[i];
+
+        arg = index + 1 + i;
+
+        if (want == '!')
+        {
+            return;
+        }
+
+        if (arg >= expr.args.len)
+        {
+            Eval::error(self, format.line, format.span, "too few args for the format", String {});
+
+            return;
+        }
+
+        Maybe<Type>     got = types.data[arg];
+        char            kind = got.kind == MaybeKind::Just ? Eval::format_kind(self, got.value) : 0;
+
+        if (want == '?' || kind == 0 || kind == want || (want == 'p' && kind == 's'))
+        {
+            continue;
+        }
+
+        Diag diag = Diag {
+            .file = self.file,
+            .line = expr.args.data[arg].line,
+            .span = expr.args.data[arg].span,
+            .msg = "the format wants",
+            .name = Eval::format_want(want),
+            .join = "but got",
+            .other = Type::text(got.value),
+        };
+
+        Dynarr::push(&self.diags, diag);
+    }
+
+    arg = index + 1 + kinds.len;
+
+    if (arg < expr.args.len)
+    {
+        Eval::error(self, expr.args.data[arg].line, expr.args.data[arg].span, "too many args for the format", String {});
+    }
+}

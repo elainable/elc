@@ -36,6 +36,8 @@ func main() -> int
 {
     twice::<P>(P {});
     twice::<long>(1);
+    Show::show(1L);
+    Show::show(0);
 
     return 0;
 }

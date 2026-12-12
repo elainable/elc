@@ -41,6 +41,9 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Maybe::just(Type::named(String::ends(expr.text, "f") || String::ends(expr.text, "F") ? "float" : "double"));
         case ExprKind::CharLit:
             return Maybe::just(Type::named("char"));
+        // char*, as in C: it goes where a char* or a const char* is
+        case ExprKind::StringLit:
+            return Maybe::just(Type { .name = String::from_cstr("char"), .is_ptr = 1 });
         case ExprKind::Path:
             return Eval::path(self, expr);
         case ExprKind::Unary:
@@ -87,7 +90,7 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             break;
     }
 
-    // StringLit, Inline: the type is not known
+    // Inline: the type is not known
     return Maybe::nothing::<Type>();
 }
 

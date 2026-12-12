@@ -264,3 +264,48 @@ static func Eval::same_subst(Type got, Type want, Dynarr<String> names, Dynarr<T
 
     return type.kind == MaybeKind::Nothing || Type::same(got, type.value);
 }
+
+// Self of a call to a trait func, from the args: int for Show::show(3, &out);
+// nothing when the call is no trait func or the args do not tell
+func Eval::trait_self(Eval* self, Expr* call, Decl* member) -> Maybe<Type>
+{
+    if (member.path.len != 2 || !Eval::is_member(member, member.path.data[0]) || member.generics.len == 0)
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    // the arg types only: their errors come when the args are checked
+    int                 diags = self.diags.len;
+    Dynarr<Maybe<Type>> types = Dynarr<Maybe<Type>> {};
+
+    for (int i = 0; i < call.args.len; i++)
+    {
+        Dynarr::push(&types, Eval::unalias_maybe(self, Eval::expr(self, &call.args.data[i])));
+    }
+
+    self.diags.len = diags;
+
+    Dynarr<Type> found = Eval::type_args(self, call.lhs, member, types);
+
+    if (found.len == 0 || found.data[0].name.len == 0)
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    return Eval::resolve(self, found.data[0]);
+}
+
+// Show::show(3, &out) and Stream::next(&in): a trait func called with Self known from the
+// args is its impl, int::show; -1 when Self is not known yet, like a T of a generic func
+// while checking, or it has no impl
+func Eval::trait_impl(Eval* self, Expr* call, Decl* member) -> int
+{
+    Maybe<Type> type = Eval::trait_self(self, call, member);
+
+    if (type.kind == MaybeKind::Nothing || Eval::generic(self, type.value.name) >= 0)
+    {
+        return -1;
+    }
+
+    return Eval::impl_of(self, member, type.value.name);
+}

@@ -17,6 +17,7 @@
 #include "./elcc_eval_op.elc"
 #include "./elcc_eval_path.elc"
 #include "./elcc_eval_call.elc"
+#include "./elcc_eval_format.elc"
 #include "./elcc_eval_field.elc"
 #include "./elcc_eval_index.elc"
 #include "./elcc_eval_block.elc"

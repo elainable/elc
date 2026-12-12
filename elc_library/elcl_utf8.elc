@@ -121,17 +121,28 @@ func Utf8::size(int c) -> int
     return c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
 }
 
-// Adds `c` to `out` as 1 to 4 bytes.
-//
-// A `c` that is no code point, like the -1 of `Utf8::next`, is added as U+FFFD.
+// Room for one code point as text: 1 to 4 bytes and a 0.
 //
 // ```
-// Buf out = Buf {};
+// Utf8Char ch;
 //
-// Utf8::add(&out, 0xD55C); // "한"
+// printf("%s\n", Utf8::encode_out(0xD55C, ch)); // 한
 // ```
-func Utf8::add(Buf* out, int c)
+typedef char Utf8Char[5];
+
+// Writes `c` into `out` as 1 to 4 bytes and a 0, and gives `out` back, so it goes
+// where a `%s` or a `char*` is.
+//
+// A `c` that is no code point, like the -1 of `Utf8::next`, is U+FFFD.
+//
+// ```
+// Utf8Char ch;
+//
+// printf("%s\n", Utf8::encode_out(0xD55C, ch)); // 한
+// ```
+func Utf8::encode_out(int c, Utf8Char out) -> char*
 {
+
     int size = Utf8::size(c);
 
     if (size == 0)
@@ -142,26 +153,88 @@ func Utf8::add(Buf* out, int c)
 
     if (size == 1)
     {
-        Buf::add_char(out, (char)c);
+        out[0] = (char)c;
     }
     else if (size == 2)
     {
-        Buf::add_char(out, (char)(0xC0 | c >> 6));
-        Buf::add_char(out, (char)(0x80 | c & 0x3F));
+        out[0] = (char)(0xC0 | c >> 6);
+        out[1] = (char)(0x80 | c & 0x3F);
     }
     else if (size == 3)
     {
-        Buf::add_char(out, (char)(0xE0 | c >> 12));
-        Buf::add_char(out, (char)(0x80 | c >> 6 & 0x3F));
-        Buf::add_char(out, (char)(0x80 | c & 0x3F));
+        out[0] = (char)(0xE0 | c >> 12);
+        out[1] = (char)(0x80 | c >> 6 & 0x3F);
+        out[2] = (char)(0x80 | c & 0x3F);
     }
     else
     {
-        Buf::add_char(out, (char)(0xF0 | c >> 18));
-        Buf::add_char(out, (char)(0x80 | c >> 12 & 0x3F));
-        Buf::add_char(out, (char)(0x80 | c >> 6 & 0x3F));
-        Buf::add_char(out, (char)(0x80 | c & 0x3F));
+        out[0] = (char)(0xF0 | c >> 18);
+        out[1] = (char)(0x80 | c >> 12 & 0x3F);
+        out[2] = (char)(0x80 | c >> 6 & 0x3F);
+        out[3] = (char)(0x80 | c & 0x3F);
     }
+
+    out[size] = 0;
+
+    return out;
+}
+
+// the buffers of Utf8::encode, used in turn
+static Utf8Char utf8_texts[8];
+static int      utf8_text_next = 0;
+
+// `c` as 1 to 4 bytes and a 0, in a buffer the library keeps, so it goes where a
+// `%s` or a `char*` is. A `c` that is no code point is U+FFFD.
+//
+// There are 8 of them used in turn: the text stays good for the next 7 calls,
+// so a few can go in one `printf`. Not for threads; to keep it, use `Utf8::encode_out`.
+//
+// ```
+// printf("%s%s\n", Utf8::encode(0xD55C), Utf8::encode(0xAE00)); // 한글
+// ```
+func Utf8::encode(int c) -> char*
+{
+    char* out = Utf8::encode_out(c, utf8_texts[utf8_text_next]);
+
+    utf8_text_next = (utf8_text_next + 1) % 8;
+
+    return out;
+}
+
+// The first code point of `s` as text in `out`: `Utf8::encode_out` of `Utf8::peek`.
+// `s` stays where it is.
+//
+// A bad sequence is U+FFFD; an empty `s` gives "".
+//
+// ```
+// Utf8Char ch;
+//
+// printf("%s\n", Utf8::first(String::from_cstr("한a"), ch)); // 한
+// ```
+func Utf8::first(String s, Utf8Char out) -> char*
+{
+    if (s.len == 0)
+    {
+        out[0] = 0;
+
+        return out;
+    }
+
+    return Utf8::encode_out(Utf8::peek(s), out);
+}
+
+// Adds `c` to `out` as 1 to 4 bytes, as `Utf8::encode_out` makes them.
+//
+// ```
+// Buf out = Buf {};
+//
+// Utf8::add(&out, 0xD55C); // "한"
+// ```
+func Utf8::add(Buf* out, int c)
+{
+    Utf8Char ch;
+
+    Buf::add(out, Utf8::encode_out(c, ch));
 }
 
 // The code points in `s`; a bad byte counts as one, as `Utf8::next` reads it.

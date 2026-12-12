@@ -35,6 +35,40 @@ func Type::is_number(Type self) -> int
     return self.is_ptr == 0 && is_number(self.name);
 }
 
+// how wide a number type is, as C picks the type of a + b: 1 int and smaller,
+// 2 long, 3 long long, 4 float, 5 double, 6 long double
+func Type::rank(Type self) -> int
+{
+    if (String::find(self.name, String::from_cstr("double")) >= 0)
+    {
+        return String::find(self.name, String::from_cstr("long")) >= 0 ? 6 : 5;
+    }
+
+    if (String::is(self.name, "float"))
+    {
+        return 4;
+    }
+
+    if (String::find(self.name, String::from_cstr("long long")) >= 0)
+    {
+        return 3;
+    }
+
+    return String::find(self.name, String::from_cstr("long")) >= 0 ? 2 : 1;
+}
+
+// char and short become int in a + b, as in C
+func Type::promote(Type self) -> Type
+{
+    if (Type::rank(self) == 1 && String::find(self.name, String::from_cstr("int")) < 0
+        && !String::is(self.name, "unsigned"))
+    {
+        return Type::named("int");
+    }
+
+    return self;
+}
+
 func Type::is_void_ptr(Type self) -> int
 {
     return self.is_ptr == 1 && String::is(self.name, "void");
