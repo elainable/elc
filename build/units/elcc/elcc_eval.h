@@ -169,6 +169,8 @@ struct Eval
     int scope;
     int body_scope;
     int cond_depth;
+    int try_ok;
+    int in_for_init;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -270,6 +272,8 @@ int Eval_anon_of(Eval* self, Decl* decl, String name);
 int Eval_index_func(Eval* self, Type type);
 Maybe_Type Eval_block(Eval* self, Expr* expr);
 void Eval_directives_ok(Eval* self, Expr* block);
+int Eval_try_kind(Type type);
+Maybe_Type Eval_try_expr(Eval* self, Expr* expr);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
 void Eval_struct_decl(Eval* self, Decl* decl);
 void Eval_func(Eval* self, Decl* decl);

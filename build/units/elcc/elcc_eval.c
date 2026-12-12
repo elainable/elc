@@ -44,6 +44,7 @@ static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr);
 static Maybe_Type Eval_index(Eval* self, Expr* expr);
 static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type);
 static String Eval_directive_word(String text);
+static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat);
 static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
@@ -1045,6 +1046,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_sizeof_expr(self, expr);
         case ExprKind_Type:
         return Eval_type_arg(self, expr);
+        case ExprKind_Try:
+        return Eval_try_expr(self, expr);
         case ExprKind_ArrayLit:
         for (int i = 0; i < expr->args.len; i++)
         {
@@ -1146,8 +1149,14 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_binary(Eval* self, Expr* expr)
 {
+    int try_ok = self->try_ok;
     Maybe_Type lhs = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
+    if (String_is(expr->text, "&&") || String_is(expr->text, "||"))
+    {
+        self->try_ok = 0;
+    }
     Maybe_Type rhs = Eval_unalias_maybe(self, Eval_expr(self, expr->rhs));
+    self->try_ok = try_ok;
     int both = lhs.kind == MaybeKind_Just && rhs.kind == MaybeKind_Just;
     if (both && lhs.value.is_ptr > 0 && rhs.value.is_ptr > 0 && String_is(expr->text, "-"))
     {
@@ -1177,9 +1186,12 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr)
 
 static Maybe_Type Eval_cond(Eval* self, Expr* expr)
 {
+    int try_ok = self->try_ok;
     Eval_expr(self, expr->lhs);
+    self->try_ok = 0;
     Maybe_Type a = Eval_expr(self, expr->rhs);
     Maybe_Type b = Eval_expr(self, expr->other);
+    self->try_ok = try_ok;
     Eval_check(self, expr->line, expr->span, a, b);
     if (a.kind == MaybeKind_Nothing)
     {
@@ -1783,7 +1795,66 @@ void Eval_directives_ok(Eval* self, Expr* block)
     Dynarr_free_int(&has_else);
 }
 
+int Eval_try_kind(Type type)
+{
+    if (type.is_ptr > 0)
+    {
+        return 0;
+    }
+    if (String_is(type.name, "Maybe") && type.args.len == 1)
+    {
+        return 1;
+    }
+    return (String_is(type.name, "Result") && type.args.len == 2) ? 2 : 0;
+}
+
+Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
+{
+    int try_ok = self->try_ok;
+    Maybe_Type got = Eval_unalias_maybe(self, Eval_expr(self, expr->lhs));
+    self->try_ok = try_ok;
+    if (!self->try_ok)
+    {
+        Eval_error(self, expr->line, expr->span, "? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?:", expr->span);
+    }
+    if (got.kind == MaybeKind_Nothing)
+    {
+        return got;
+    }
+    int kind = Eval_try_kind(got.value);
+    if (kind == 0)
+    {
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "? takes a Maybe or a Result, not", .name = Type_text(got.value), };
+        Dynarr_push_Diag(&self->diags, diag);
+        return Maybe_nothing_Type();
+    }
+    Maybe_Type ret = Maybe_nothing_Type();
+    if (self->current != 0 && self->current->type != 0)
+    {
+        ret = Eval_unalias_maybe(self, Eval_resolve(self, self->current->type[0]));
+    }
+    else if (self->current != 0)
+    {
+        ret = Maybe_just_Type(Type_named("void"));
+    }
+    if (ret.kind == MaybeKind_Just && (Eval_try_kind(ret.value) != kind || (kind == 2 && !Type_same(ret.value.args.data[1], got.value.args.data[1]))))
+    {
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe, not" : "? returns its Fail, so the func must return a Result with the same error, not", .name = Type_text(ret.value), };
+        Dynarr_push_Diag(&self->diags, diag);
+    }
+    return Maybe_just_Type(got.value.args.data[0]);
+}
+
 Maybe_Type Eval_stat(Eval* self, Stat* stat)
+{
+    int try_ok = self->try_ok;
+    self->try_ok = (stat->kind == StatKind_Expr || stat->kind == StatKind_Decl || stat->kind == StatKind_Return) && !self->in_for_init && self->in_defer == 0;
+    Maybe_Type type = Eval_stat_kind(self, stat);
+    self->try_ok = try_ok;
+    return type;
+}
+
+static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
 {
     if (stat->kind == StatKind_Expr)
     {
@@ -1850,7 +1921,9 @@ static void Eval_for_stat(Eval* self, Stat* stat)
     self->scope = vars_len;
     if (stat->init != 0)
     {
+        self->in_for_init = 1;
         Eval_stat(self, stat->init);
+        self->in_for_init = 0;
     }
     if (stat->expr != 0)
     {

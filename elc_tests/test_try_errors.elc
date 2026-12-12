@@ -1,0 +1,46 @@
+#include elcl::{Maybe, Result}
+
+func m() -> Maybe<int>
+{
+    return Maybe::just(1);
+}
+
+func r() -> Result<int, char*>
+{
+    return Result::success::<int, char*>(1);
+}
+
+func plain() -> int
+{
+    int a = m()?;
+
+    return a;
+}
+
+func wrong_error() -> Result<int, int>
+{
+    int a = r()?;
+
+    return Result::success::<int, int>(a);
+}
+
+func places() -> Maybe<int>
+{
+    int x = 3;
+    int y = x?;
+
+    if (m()? > 0)
+    {
+    }
+
+    while (m()? > 0)
+    {
+    }
+
+    int z = x > 0 && m()? > 0;
+    int w = x > 0 ? m()? : 0;
+
+    defer m()?;
+
+    return Maybe::just(x ? 1 : 2);
+}

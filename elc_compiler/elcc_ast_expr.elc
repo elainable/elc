@@ -26,6 +26,9 @@ enum ExprKind
 
     // a type as a macro arg: va_arg(args, char*)
     Type,
+
+    // x?: the value of a Maybe or Result in lhs, or a return of its Nothing or Fail
+    Try,
 }
 
 struct FieldInit
@@ -42,7 +45,8 @@ struct Expr
     // the source text of the whole expression, for errors
     String              span;
 
-    // Ident, literals, Member name, Inline code, Unary/Binary/Postfix/Assign operator
+    // Ident, literals, Member name, Inline code, Unary/Binary/Postfix/Assign operator /
+    // Try: the C variable it is kept in, set while writing C
     String              text;
 
     // Assign target, Unary, Binary, Call callee, Index, Member

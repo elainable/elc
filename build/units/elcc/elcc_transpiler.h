@@ -138,6 +138,7 @@ struct Transpiler
     int continue_at;
     Expr* call;
     int bare;
+    int tries;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -201,6 +202,8 @@ void Transpiler_block(Transpiler* self, Expr* expr);
 void Transpiler_declarator(Transpiler* self, Type type, String name, Dynarr_Expr sizes);
 void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_run_defers(Transpiler* self, int from);
+void Transpiler_tries(Transpiler* self, Expr* expr);
+void Transpiler_try_value(Transpiler* self, Expr* expr);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_value(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);

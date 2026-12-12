@@ -75,6 +75,8 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Eval::sizeof_expr(self, expr);
         case ExprKind::Type:
             return Eval::type_arg(self, expr);
+        case ExprKind::Try:
+            return Eval::try_expr(self, expr);
         // { 2, 3, 5 }: each value is checked, C checks they fit
         case ExprKind::ArrayLit:
             for (int i = 0; i < expr.args.len; i++)

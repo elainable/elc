@@ -1,0 +1,76 @@
+#include <stdio.h>
+#include elcl::{String, Maybe, Result, Stream, Utf8}
+
+func half(int n) -> Maybe<int>
+{
+    if (n % 2 != 0)
+    {
+        return Maybe::nothing::<int>();
+    }
+
+    return Maybe::just(n / 2);
+}
+
+// the bytes of two code points off the front; Nothing when there are not two
+func pair(String* s) -> Maybe<int>
+{
+    int a = Stream::next(s)?;
+    int b = Stream::next(s)?;
+
+    return Maybe::just(Utf8::size(a) + Utf8::size(b));
+}
+
+func quarter(int n) -> Maybe<int>
+{
+    defer printf("(quarter %d done) ", n);
+
+    return Maybe::just(half(half(n)?)?);
+}
+
+func parse(char* text) -> Result<int, char*>
+{
+    if (text[0] == 0)
+    {
+        return Result::fail::<int, char*>("empty");
+    }
+
+    return Result::success::<int, char*>(text[0] - '0');
+}
+
+func sum(char* a, char* b) -> Result<int, char*>
+{
+    int x = parse(a)?;
+    int y = parse(b)?;
+
+    return Result::success::<int, char*>(x + y);
+}
+
+func show(Maybe<int> m)
+{
+    if (m.kind == MaybeKind::Just)
+    {
+        printf("%d\n", m.value);
+    }
+    else
+    {
+        printf("nothing\n");
+    }
+}
+
+func main() -> int
+{
+    String s = String::from_c("한글");
+    String one = String::from_c("한");
+
+    show(pair(&s));
+    show(pair(&one));
+    show(quarter(8));
+    show(quarter(6));
+
+    Result<int, char*> r = sum("3", "4");
+    Result<int, char*> e = sum("3", "");
+
+    printf("%d %s\n", r.value, e.error);
+
+    return 0;
+}

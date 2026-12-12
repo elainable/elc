@@ -1,0 +1,8 @@
+15:13: error: ? returns its Nothing, so the func must return a Maybe, not `int`
+22:13: error: ? returns its Fail, so the func must return a Result with the same error, not `Result<int, int>`
+30:13: error: ? takes a Maybe or a Result, not `int`
+32:9: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+36:12: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+40:22: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+41:21: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+43:11: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`

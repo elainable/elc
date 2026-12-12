@@ -1,0 +1,137 @@
+#module "./elcc_transpiler.elc"
+
+// x? in expr, the inner ones first, as C runs them: each is kept in a variable and its
+// Nothing or Fail returned before the statement, which then reads the variable
+func Transpiler::tries(Transpiler* self, Expr* expr)
+{
+    // a block has statements of its own
+    if (expr == 0 || expr.kind == ExprKind::Block)
+    {
+        return;
+    }
+
+    Transpiler::tries(self, expr.lhs);
+    Transpiler::tries(self, expr.rhs);
+    Transpiler::tries(self, expr.other);
+
+    for (int i = 0; i < expr.args.len; i++)
+    {
+        Transpiler::tries(self, &expr.args.data[i]);
+    }
+
+    for (int i = 0; i < expr.fields.len; i++)
+    {
+        Transpiler::tries(self, expr.fields.data[i].value);
+    }
+
+    if (expr.kind == ExprKind::Try)
+    {
+        Transpiler::try_check(self, expr);
+    }
+}
+
+// Maybe_int elc_try0 = f(); if (elc_try0.kind == MaybeKind_Nothing) { return ...; }
+static func Transpiler::try_check(Transpiler* self, Expr* expr)
+{
+    Maybe<Type> type = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs));
+    Buf         name = Buf {};
+
+    if (type.kind == MaybeKind::Nothing)
+    {
+        return;
+    }
+
+    Buf::addf(&name, "elc_try%d", self.tries++);
+    expr.text = Buf::text(name);
+
+    Transpiler::declarator(self, type.value, expr.text, Dynarr<Expr> {});
+    Buf::add(self.out, " = ");
+    Transpiler::value(self, expr.lhs);
+    Buf::add(self.out, ";");
+    Eval::push_var(&self.eval, type, expr.text, expr.line);
+
+    Stat ret = Stat {
+        .kind = StatKind::Return,
+        .line = expr.line,
+        .expr = Mem::box(Transpiler::try_return(self, expr, Eval::try_kind(type.value))),
+    };
+
+    Transpiler::newline(self);
+    Buf::add(self.out, "if (");
+    Buf::add_str(self.out, expr.text);
+    Buf::add(self.out, Eval::try_kind(type.value) == 1 ? ".kind == MaybeKind_Nothing)" : ".kind == ResultKind_Fail)");
+    Transpiler::newline(self);
+
+    // with defers the return is a block already
+    if (self.defers.len > 0)
+    {
+        Transpiler::ret(self, &ret);
+        Transpiler::newline(self);
+
+        return;
+    }
+
+    Buf::add(self.out, "{");
+    self.indent++;
+    Transpiler::newline(self);
+    Transpiler::ret(self, &ret);
+    self.indent--;
+    Transpiler::newline(self);
+    Buf::add(self.out, "}");
+    Transpiler::newline(self);
+}
+
+// what x? returns: Maybe::nothing::<U>(), or Result::fail::<U, E>(elc_try0.error)
+static func Transpiler::try_return(Transpiler* self, Expr* expr, int kind) -> Expr
+{
+    Type ret = Eval::unalias(&self.eval, Eval::resolve(&self.eval, self.eval.current.type[0]).value);
+
+    Expr callee = Expr {
+        .kind = ExprKind::Path,
+        .line = expr.line,
+        .types = ret.args,
+    };
+
+    Expr call = Expr {
+        .kind = ExprKind::Call,
+        .line = expr.line,
+    };
+
+    Dynarr::push(&callee.path, String::from_c(kind == 1 ? "Maybe" : "Result"));
+    Dynarr::push(&callee.path, String::from_c(kind == 1 ? "nothing" : "fail"));
+
+    if (kind == 2)
+    {
+        Dynarr::push(&call.args, Transpiler::try_field(expr, "error"));
+    }
+
+    call.lhs = Mem::box(callee);
+
+    return call;
+}
+
+// elc_try0.value or elc_try0.error, as an expr, so a field in a nameless union is found
+static func Transpiler::try_field(Expr* expr, c_string field) -> Expr
+{
+    Expr var = Expr {
+        .kind = ExprKind::Path,
+        .line = expr.line,
+    };
+
+    Dynarr::push(&var.path, expr.text);
+
+    return Expr {
+        .kind = ExprKind::Member,
+        .line = expr.line,
+        .lhs = Mem::box(var),
+        .text = String::from_c(field),
+    };
+}
+
+// x? in the statement: the value kept before it
+func Transpiler::try_value(Transpiler* self, Expr* expr)
+{
+    Expr value = Transpiler::try_field(expr, "value");
+
+    Transpiler::member(self, &value);
+}

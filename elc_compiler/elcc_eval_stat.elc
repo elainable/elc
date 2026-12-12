@@ -3,6 +3,20 @@
 // the type of an expression statement, else void
 func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
 {
+    int try_ok = self.try_ok;
+
+    self.try_ok = (stat.kind == StatKind::Expr || stat.kind == StatKind::Decl || stat.kind == StatKind::Return)
+        && !self.in_for_init && self.in_defer == 0;
+
+    Maybe<Type> type = Eval::stat_kind(self, stat);
+
+    self.try_ok = try_ok;
+
+    return type;
+}
+
+static func Eval::stat_kind(Eval* self, Stat* stat) -> Maybe<Type>
+{
     if (stat.kind == StatKind::Expr)
     {
         return Eval::expr(self, stat.expr);
@@ -82,7 +96,9 @@ static func Eval::for_stat(Eval* self, Stat* stat)
 
     if (stat.init != 0)
     {
+        self.in_for_init = 1;
         Eval::stat(self, stat.init);
+        self.in_for_init = 0;
     }
 
     if (stat.expr != 0)

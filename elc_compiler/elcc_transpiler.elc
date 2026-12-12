@@ -63,6 +63,9 @@ struct Transpiler
 
     // the expr being written stands on its own: no parentheses around it, see value
     int                 bare;
+
+    // how many x? were written: each is kept in its own elc_try<n>
+    int                 tries;
 }
 
 func Transpiler::new(Unit* unit) -> Transpiler

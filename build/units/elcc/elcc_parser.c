@@ -19,6 +19,7 @@ static Token Parser_after_parens(Parser self);
 static int Parser_is_cast(Parser self);
 static Expr Parser_cast(Parser* self);
 static Expr Parser_unary(Parser* self);
+static int Parser_is_try(Parser self);
 static Expr Parser_type_arg(Parser* self);
 static Expr Parser_postfix(Parser* self);
 static Expr Parser_primary(Parser* self);
@@ -664,6 +665,15 @@ static Expr Parser_unary(Parser* self)
     return expr;
 }
 
+static int Parser_is_try(Parser self)
+{
+    if (!Parser_eat(&self, "?"))
+    {
+        return 0;
+    }
+    return self.token.kind == TokenKind_Symbol && !String_is_any(self.token.text, "( - + * & ! ~ ++ -- {");
+}
+
 static Expr Parser_type_arg(Parser* self)
 {
     char* start = self->token.text.data;
@@ -705,6 +715,11 @@ static Expr Parser_postfix(Parser* self)
         {
             next.kind = ExprKind_Postfix;
             next.text = Parser_advance(self).text;
+        }
+        else if (Parser_is_try(*self))
+        {
+            next.kind = ExprKind_Try;
+            Parser_advance(self);
         }
         else
         {

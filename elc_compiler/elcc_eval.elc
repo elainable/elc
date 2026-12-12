@@ -22,6 +22,7 @@
 #include "./elcc_eval_index.elc"
 #include "./elcc_eval_block.elc"
 #include "./elcc_eval_directive.elc"
+#include "./elcc_eval_try.elc"
 #include "./elcc_eval_stat.elc"
 #include "./elcc_eval_struct.elc"
 #include "./elcc_eval_func.elc"
@@ -52,6 +53,11 @@ struct Eval
 
     // how many #if lines are open: a var in one is not told as declared twice
     int             cond_depth;
+
+    // x? may be here: in a statement, a declaration or a return, not where only some
+    // of it runs, like after && or in a loop condition; C gets it before the statement
+    int             try_ok;
+    int             in_for_init;
 }
 
 // all decls are used for lookup; only the first check_len are checked.

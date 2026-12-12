@@ -77,6 +77,7 @@ typedef enum
     ExprKind_Sizeof,
     ExprKind_ArrayLit,
     ExprKind_Type,
+    ExprKind_Try,
 } ExprKind;
 
 typedef struct FieldInit FieldInit;

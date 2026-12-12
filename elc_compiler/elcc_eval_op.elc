@@ -47,8 +47,18 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
 
 static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 {
+    int         try_ok = self.try_ok;
     Maybe<Type> lhs = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs));
+
+    // the right of && and || does not always run
+    if (String::is(expr.text, "&&") || String::is(expr.text, "||"))
+    {
+        self.try_ok = 0;
+    }
+
     Maybe<Type> rhs = Eval::unalias_maybe(self, Eval::expr(self, expr.rhs));
+
+    self.try_ok = try_ok;
 
     int both = lhs.kind == MaybeKind::Just && rhs.kind == MaybeKind::Just;
 
@@ -93,10 +103,17 @@ static func Eval::binary(Eval* self, Expr* expr) -> Maybe<Type>
 // cond ? a : b has the type of a and b
 static func Eval::cond(Eval* self, Expr* expr) -> Maybe<Type>
 {
+    int try_ok = self.try_ok;
+
     Eval::expr(self, expr.lhs);
+
+    // only one of them runs
+    self.try_ok = 0;
 
     Maybe<Type> a = Eval::expr(self, expr.rhs);
     Maybe<Type> b = Eval::expr(self, expr.other);
+
+    self.try_ok = try_ok;
 
     Eval::check(self, expr.line, expr.span, a, b);
 

@@ -78,6 +78,7 @@ func main() -> int
 | Traits | `trait Hash<Self> { func hash(Self self) -> int; }`, `impl Hash for Point::hash(...)`, `<K: Hash + Eq>`, `K::hash(key)` |
 | Index | `d[i]` on a struct that impls `Index` |
 | Control | `if`, `while`, `for`, `switch`, `break`, `continue`, `return`, `defer` |
+| `?` | `int c = Stream::next(&s)?;`: the value of a `Maybe` / `Result`, or return its `Nothing` / `Fail` (defers run) |
 | Ops | as in C, with `& \| ^ ~ << >>`, `a ? b : c`, `(T)x`, `sizeof`, `p - q` |
 
 - No `->`: `.` reads through pointers.

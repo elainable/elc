@@ -3,6 +3,7 @@
 #include "./elcc_transpiler_var.elc"
 #include "./elcc_transpiler_if.elc"
 #include "./elcc_transpiler_defer.elc"
+#include "./elcc_transpiler_try.elc"
 
 func Transpiler::stat(Transpiler* self, Stat* stat)
 {
@@ -16,6 +17,16 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
 
     Transpiler::line(self, stat.line);
     Transpiler::newline(self);
+
+    // the x? in it come first
+    if (stat.kind == StatKind::Expr || stat.kind == StatKind::Return)
+    {
+        Transpiler::tries(self, stat.expr);
+    }
+    else if (stat.kind == StatKind::Decl)
+    {
+        Transpiler::tries(self, stat.decl.body);
+    }
 
     switch (stat.kind)
     {

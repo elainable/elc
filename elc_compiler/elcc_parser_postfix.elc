@@ -178,6 +178,18 @@ static func Parser::unary(Parser* self) -> Expr
     return expr;
 }
 
+// x? has a symbol after it that cannot start a value, like ; ) . > ==; a ? b : c has a value
+// after its ?. One that can, like - * & (, is read as a ? b : c: write (x?) * 2
+static func Parser::is_try(Parser self) -> int
+{
+    if (!Parser::eat(&self, "?"))
+    {
+        return 0;
+    }
+
+    return self.token.kind == TokenKind::Symbol && !String::is_any(self.token.text, "( - + * & ! ~ ++ -- {");
+}
+
 // a type as an arg, kept for the macro: va_arg(args, char*)
 static func Parser::type_arg(Parser* self) -> Expr
 {
@@ -232,6 +244,11 @@ static func Parser::postfix(Parser* self) -> Expr
         {
             next.kind = ExprKind::Postfix;
             next.text = Parser::advance(self).text;
+        }
+        else if (Parser::is_try(*self))
+        {
+            next.kind = ExprKind::Try;
+            Parser::advance(self);
         }
         else
         {

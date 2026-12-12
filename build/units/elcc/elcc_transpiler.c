@@ -17,6 +17,9 @@ static int Transpiler_is_jump(Stat* stat);
 static void Transpiler_jump(Transpiler* self, char* word, int from);
 static void Transpiler_ret_defers(Transpiler* self, Stat* stat);
 static void Transpiler_loop_body(Transpiler* self, Expr* body, int is_loop);
+static void Transpiler_try_check(Transpiler* self, Expr* expr);
+static Expr Transpiler_try_return(Transpiler* self, Expr* expr, int kind);
+static Expr Transpiler_try_field(Expr* expr, char* field);
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr);
 static void Transpiler_bool_lit(Transpiler* self, Expr* expr);
 static int Transpiler_open(Transpiler* self);
@@ -50,10 +53,13 @@ static int is_alpha(char c);
 static int is_digit(char c);
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static void Eval_var(Eval* self, Decl* decl);
+static Expr* Mem_box_Expr(Expr value);
+static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static Maybe_Type Maybe_just_Type(Type value);
 static int Slice_find_String(Slice_String self, String value);
 static Slice_String Slice_of_String(String* data, int len);
+static Expr* Mem_alloc_Expr(int count);
 
 Transpiler Transpiler_new(Unit* unit)
 {
@@ -487,6 +493,14 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
     }
     Transpiler_line(self, stat->line);
     Transpiler_newline(self);
+    if (stat->kind == StatKind_Expr || stat->kind == StatKind_Return)
+    {
+        Transpiler_tries(self, stat->expr);
+    }
+    else if (stat->kind == StatKind_Decl)
+    {
+        Transpiler_tries(self, stat->decl->body);
+    }
     switch (stat->kind)
     {
         case StatKind_Expr:
@@ -783,6 +797,94 @@ static void Transpiler_loop_body(Transpiler* self, Expr* body, int is_loop)
     self->continue_at = continue_at;
 }
 
+void Transpiler_tries(Transpiler* self, Expr* expr)
+{
+    if (expr == 0 || expr->kind == ExprKind_Block)
+    {
+        return;
+    }
+    Transpiler_tries(self, expr->lhs);
+    Transpiler_tries(self, expr->rhs);
+    Transpiler_tries(self, expr->other);
+    for (int i = 0; i < expr->args.len; i++)
+    {
+        Transpiler_tries(self, &expr->args.data[i]);
+    }
+    for (int i = 0; i < expr->fields.len; i++)
+    {
+        Transpiler_tries(self, expr->fields.data[i].value);
+    }
+    if (expr->kind == ExprKind_Try)
+    {
+        Transpiler_try_check(self, expr);
+    }
+}
+
+static void Transpiler_try_check(Transpiler* self, Expr* expr)
+{
+    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Buf name = (Buf){ 0 };
+    if (type.kind == MaybeKind_Nothing)
+    {
+        return;
+    }
+    Buf_addf(&name, "elc_try%d", self->tries++);
+    expr->text = Buf_text(name);
+    Transpiler_declarator(self, type.value, expr->text, (Dynarr_Expr){ 0 });
+    Buf_add(self->out, " = ");
+    Transpiler_value(self, expr->lhs);
+    Buf_add(self->out, ";");
+    Eval_push_var(&self->eval, type, expr->text, expr->line);
+    Stat ret = (Stat){ .kind = StatKind_Return, .line = expr->line, .expr = Mem_box_Expr(Transpiler_try_return(self, expr, Eval_try_kind(type.value))), };
+    Transpiler_newline(self);
+    Buf_add(self->out, "if (");
+    Buf_add_str(self->out, expr->text);
+    Buf_add(self->out, Eval_try_kind(type.value) == 1 ? ".kind == MaybeKind_Nothing)" : ".kind == ResultKind_Fail)");
+    Transpiler_newline(self);
+    if (self->defers.len > 0)
+    {
+        Transpiler_ret(self, &ret);
+        Transpiler_newline(self);
+        return;
+    }
+    Buf_add(self->out, "{");
+    self->indent++;
+    Transpiler_newline(self);
+    Transpiler_ret(self, &ret);
+    self->indent--;
+    Transpiler_newline(self);
+    Buf_add(self->out, "}");
+    Transpiler_newline(self);
+}
+
+static Expr Transpiler_try_return(Transpiler* self, Expr* expr, int kind)
+{
+    Type ret = Eval_unalias(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
+    Expr callee = (Expr){ .kind = ExprKind_Path, .line = expr->line, .types = ret.args, };
+    Expr call = (Expr){ .kind = ExprKind_Call, .line = expr->line, };
+    Dynarr_push_String(&callee.path, String_from_c(kind == 1 ? "Maybe" : "Result"));
+    Dynarr_push_String(&callee.path, String_from_c(kind == 1 ? "nothing" : "fail"));
+    if (kind == 2)
+    {
+        Dynarr_push_Expr(&call.args, Transpiler_try_field(expr, "error"));
+    }
+    call.lhs = Mem_box_Expr(callee);
+    return call;
+}
+
+static Expr Transpiler_try_field(Expr* expr, char* field)
+{
+    Expr var = (Expr){ .kind = ExprKind_Path, .line = expr->line, };
+    Dynarr_push_String(&var.path, expr->text);
+    return (Expr){ .kind = ExprKind_Member, .line = expr->line, .lhs = Mem_box_Expr(var), .text = String_from_c(field), };
+}
+
+void Transpiler_try_value(Transpiler* self, Expr* expr)
+{
+    Expr value = Transpiler_try_field(expr, "value");
+    Transpiler_member(self, &value);
+}
+
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr)
 {
     if (expr->types.len > 0)
@@ -865,6 +967,9 @@ void Transpiler_expr(Transpiler* self, Expr* expr)
         break;
         case ExprKind_Type:
         Transpiler_type(self, expr->types.data[0]);
+        break;
+        case ExprKind_Try:
+        Transpiler_try_value(self, expr);
         break;
         case ExprKind_Inline:
         Buf_add(self->out, "(");
@@ -1443,6 +1548,26 @@ static void Eval_var(Eval* self, Decl* decl)
     Eval_push_var(self, type, decl->name, decl->line);
 }
 
+static Expr* Mem_box_Expr(Expr value)
+{
+    Expr* at = Mem_alloc_Expr(1);
+    at[0] = value;
+    return at;
+}
+
+static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Expr) * self->cap, sizeof(Expr) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value)
 {
     if (self->len == self->cap)
@@ -1476,5 +1601,10 @@ static int Slice_find_String(Slice_String self, String value)
 static Slice_String Slice_of_String(String* data, int len)
 {
     return (Slice_String){ .data = data, .len = len, };
+}
+
+static Expr* Mem_alloc_Expr(int count)
+{
+    return malloc(sizeof(Expr) * count);
 }
 

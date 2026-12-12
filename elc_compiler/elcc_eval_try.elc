@@ -1,0 +1,83 @@
+#module "./elcc_eval.elc"
+
+// 1 for a Maybe<T>, 2 for a Result<T, E>, else 0
+func Eval::try_kind(Type type) -> int
+{
+    if (type.is_ptr > 0)
+    {
+        return 0;
+    }
+
+    if (String::is(type.name, "Maybe") && type.args.len == 1)
+    {
+        return 1;
+    }
+
+    return String::is(type.name, "Result") && type.args.len == 2 ? 2 : 0;
+}
+
+// x?: the T of a Maybe<T> or Result<T, E>. Its Nothing or Fail is returned, so the func
+// returns a Maybe, or a Result with the same E
+func Eval::try_expr(Eval* self, Expr* expr) -> Maybe<Type>
+{
+    int         try_ok = self.try_ok;
+    Maybe<Type> got = Eval::unalias_maybe(self, Eval::expr(self, expr.lhs));
+
+    self.try_ok = try_ok;
+
+    if (!self.try_ok)
+    {
+        Eval::error(self, expr.line, expr.span, "? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?:", expr.span);
+    }
+
+    if (got.kind == MaybeKind::Nothing)
+    {
+        return got;
+    }
+
+    int kind = Eval::try_kind(got.value);
+
+    if (kind == 0)
+    {
+        Diag diag = Diag {
+            .file = self.file,
+            .line = expr.line,
+            .span = expr.span,
+            .msg = "? takes a Maybe or a Result, not",
+            .name = Type::text(got.value),
+        };
+
+        Dynarr::push(&self.diags, diag);
+
+        return Maybe::nothing::<Type>();
+    }
+
+    Maybe<Type> ret = Maybe::nothing::<Type>();
+
+    if (self.current != 0 && self.current.type != 0)
+    {
+        ret = Eval::unalias_maybe(self, Eval::resolve(self, self.current.type[0]));
+    }
+    else if (self.current != 0)
+    {
+        ret = Maybe::just(Type::named("void"));
+    }
+
+    // a generic func is checked when it is written for its type args
+    if (ret.kind == MaybeKind::Just && (Eval::try_kind(ret.value) != kind
+        || (kind == 2 && !Type::same(ret.value.args.data[1], got.value.args.data[1]))))
+    {
+        Diag diag = Diag {
+            .file = self.file,
+            .line = expr.line,
+            .span = expr.span,
+            .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe, not"
+                : "? returns its Fail, so the func must return a Result with the same error, not",
+            .name = Type::text(ret.value),
+        };
+
+        Dynarr::push(&self.diags, diag);
+    }
+
+    return Maybe::just(got.value.args.data[0]);
+}

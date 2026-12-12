@@ -89,6 +89,9 @@ func Transpiler::expr(Transpiler* self, Expr* expr)
         case ExprKind::Type:
             Transpiler::type(self, expr.types.data[0]);
             break;
+        case ExprKind::Try:
+            Transpiler::try_value(self, expr);
+            break;
         // one C expression, so no ({ }) is needed
         case ExprKind::Inline:
             Buf::add(self.out, "(");
