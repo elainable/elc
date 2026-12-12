@@ -4,6 +4,7 @@ count 5
 Aé한😀� 13
 ffffffff 20 ffffffff ffffffff 1f600 d55c 61 
 peek c548 -1 안녕 hi
+code ac00 1100 -1
 encode_out a 안 � 4
 first 안 [] �
 encode 한글 안

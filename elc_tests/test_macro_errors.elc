@@ -1,0 +1,18 @@
+#include elcl::{Utf8}
+
+#define UTF8_CODE(c) Utf8::peek(#c)
+#define ATTR [[gnu::unused]]
+#macro SELF(x) SELF(x)
+#macro BAD(x) x +
+#macro TWO(a, b) a + b
+#macro NOARG 1
+
+func main() -> int
+{
+    int a = SELF(1);
+    int b = BAD(1);
+    int c = TWO(1);
+    int d = NOARG(1);
+    int e = TWO;
+    return 0;
+}

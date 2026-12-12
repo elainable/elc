@@ -31,6 +31,14 @@ static func Eval::macro_call(Eval* self, Expr* expr, Decl* macro) -> Maybe<Type>
     {
         Eval::error(self, expr.line, expr.span, "wrong number of args to", macro.name);
     }
+    else if (macro.is_elc && !macro.has_params)
+    {
+        Eval::error(self, expr.line, expr.span, "args to a macro without params", macro.name);
+    }
+    else if (macro.is_elc)
+    {
+        return Eval::macro_expand(self, expr, macro);
+    }
 
     // a type for the macro, like the int of va_arg(args, int), is no value
     for (int i = 0; i < expr.args.len; i++)

@@ -107,6 +107,18 @@ func Utf8::peek(String s) -> Utf8Code
     return Utf8::next(&s);
 }
 
+// The first code point of the C string `text`: a character written as itself.
+//
+// A bad sequence or an empty `text` gives -1.
+//
+// ```
+// Utf8::code("가"); // 0xAC00
+// ```
+func Utf8::code(char* text) -> Utf8Code
+{
+    return Utf8::peek(String::from_c(text));
+}
+
 // The bytes `c` takes in UTF-8, 1 to 4; 0 when `c` is no code point
 // (below 0, a surrogate, or past U+10FFFF).
 //

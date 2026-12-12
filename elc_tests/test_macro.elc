@@ -1,0 +1,19 @@
+#include <stdio.h>
+#include elcl::{String, Utf8}
+
+#macro CODE(c) Utf8::peek(String::from_c(#c))
+#macro GA CODE(A)
+#macro ADD(a, b) a + b
+#macro CAT(a, b) a ## b
+#macro FIRST(x, ...) x
+#macro LONG(a) \
+    a * 10
+
+func main() -> int
+{
+    int ab = 7;
+    printf("%d %d\n", CODE(A), GA);
+    printf("%d\n", 2 * ADD(1, 2));
+    printf("%d %d %d\n", CAT(a, b), FIRST(5, 6, 7), LONG(3));
+    return 0;
+}

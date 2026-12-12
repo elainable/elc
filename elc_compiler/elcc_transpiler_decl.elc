@@ -133,7 +133,7 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
     {
         Transpiler::global(self, decl);
     }
-    else if (decl.kind == DeclKind::Macro)
+    else if (decl.kind == DeclKind::Macro && !decl.is_elc)
     {
         Transpiler::macro(self, decl);
     }

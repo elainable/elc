@@ -32,9 +32,20 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
         return Maybe::just(type);
     }
 
-    // a macro: C works out the type
+    // a #macro is expanded; a #define is C's, C works out the type
     if (expr.path.len == 1 && Eval::find(self, DeclKind::Macro, last) >= 0)
     {
+        Decl* macro = &self.decls.data[Eval::find(self, DeclKind::Macro, last)];
+
+        if (macro.is_elc && macro.has_params)
+        {
+            Eval::error(self, expr.line, expr.span, "no args to a macro with params", macro.name);
+        }
+        else if (macro.is_elc)
+        {
+            return Eval::macro_expand(self, expr, macro);
+        }
+
         return Maybe::nothing::<Type>();
     }
 

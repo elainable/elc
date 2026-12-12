@@ -2,6 +2,7 @@
 #include elcl::{C, String, Mem, Maybe, Buf, Dynarr, HashMap}
 #include "./elcc_ast.elc"
 #include "./elcc_diag.elc"
+#include "./elcc_parser.elc"
 #include "./elcc_eval_error.elc"
 #include "./elcc_eval_type.elc"
 #include "./elcc_eval_subst.elc"
@@ -16,6 +17,7 @@
 #include "./elcc_eval_expr.elc"
 #include "./elcc_eval_op.elc"
 #include "./elcc_eval_path.elc"
+#include "./elcc_eval_macro.elc"
 #include "./elcc_eval_call.elc"
 #include "./elcc_eval_format.elc"
 #include "./elcc_eval_field.elc"
@@ -58,6 +60,9 @@ struct Eval
     // of it runs, like after && or in a loop condition; C gets it before the statement
     int             try_ok;
     int             in_for_init;
+
+    // #macro uses being expanded inside each other: a macro that uses itself stops
+    int             macro_depth;
 }
 
 // all decls are used for lookup; only the first check_len are checked.
@@ -146,6 +151,10 @@ func Eval::run(Eval* self) -> int
         else if (decl.kind == DeclKind::Var)
         {
             Eval::global(self, decl);
+        }
+        else if (decl.kind == DeclKind::Macro && !decl.is_elc)
+        {
+            Eval::define_text(self, decl);
         }
         else if (decl.kind == DeclKind::Alias)
         {

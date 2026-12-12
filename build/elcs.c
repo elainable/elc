@@ -519,6 +519,7 @@ struct Eval
     int cond_depth;
     int try_ok;
     int in_for_init;
+    int macro_depth;
 };
 
 struct Lexer
@@ -645,6 +646,7 @@ struct Decl
     int is_union;
     int has_params;
     int is_variadic;
+    int is_elc;
     int is_macro;
     Dynarr_String path;
     Dynarr_String names;
@@ -1355,6 +1357,13 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr);
 static Maybe_Type Eval_cond(Eval* self, Expr* expr);
 static Maybe_Type Eval_assign(Eval* self, Expr* expr);
 static Maybe_Type Eval_path(Eval* self, Expr* expr);
+static int Eval_macro_param(Decl* macro, String name);
+static void Eval_macro_arg(Buf* out, Expr* expr, Decl* macro, String name);
+static int Eval_is_macro_param(Decl* macro, Token tok);
+static void Eval_macro_quote(Buf* out, Expr* expr, Decl* macro, String name);
+static Buf Eval_macro_text(Decl* macro, Expr* expr);
+static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro);
+static void Eval_define_text(Eval* self, Decl* decl);
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
 static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
@@ -3566,6 +3575,11 @@ static Decl Parser_directive(Parser* self, Decl decl)
     {
         decl = Parser_define(self, decl);
     }
+    else if (Parser_eat(self, "macro"))
+    {
+        decl = Parser_define(self, decl);
+        decl.is_elc = 1;
+    }
     else if (Parser_eat(self, "link"))
     {
         decl.kind = DeclKind_Link;
@@ -3821,6 +3835,10 @@ int Eval_run(Eval* self)
         else if (decl->kind == DeclKind_Var)
         {
             Eval_global(self, decl);
+        }
+        else if (decl->kind == DeclKind_Macro && !decl->is_elc)
+        {
+            Eval_define_text(self, decl);
         }
         else if (decl->kind == DeclKind_Alias)
         {
@@ -4932,6 +4950,15 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
     }
     if (expr->path.len == 1 && Eval_find(self, DeclKind_Macro, last) >= 0)
     {
+        Decl* macro = &self->decls.data[Eval_find(self, DeclKind_Macro, last)];
+        if (macro->is_elc && macro->has_params)
+        {
+            Eval_error(self, expr->line, expr->span, "no args to a macro with params", macro->name);
+        }
+        else if (macro->is_elc)
+        {
+            return Eval_macro_expand(self, expr, macro);
+        }
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
@@ -4964,6 +4991,181 @@ Type Eval_func_type(Decl* decl)
     return type;
 }
 
+static int Eval_macro_param(Decl* macro, String name)
+{
+    for (int i = 0; i < macro->names.len; i++)
+    {
+        if (String_eq(macro->names.data[i], name))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void Eval_macro_arg(Buf* out, Expr* expr, Decl* macro, String name)
+{
+    if (macro->is_variadic && String_is(name, "__VA_ARGS__"))
+    {
+        for (int i = macro->names.len; i < expr->args.len; i++)
+        {
+            if (i > macro->names.len)
+            {
+                Buf_add(out, ", ");
+            }
+            Buf_add_str(out, expr->args.data[i].span);
+        }
+        return;
+    }
+    Buf_add_str(out, expr->args.data[Eval_macro_param(macro, name)].span);
+}
+
+static int Eval_is_macro_param(Decl* macro, Token tok)
+{
+    return tok.kind == TokenKind_Ident && (Eval_macro_param(macro, tok.text) >= 0 || (macro->is_variadic && String_is(tok.text, "__VA_ARGS__")));
+}
+
+static void Eval_macro_quote(Buf* out, Expr* expr, Decl* macro, String name)
+{
+    Buf arg = (Buf){ 0 };
+    Eval_macro_arg(&arg, expr, macro, name);
+    Buf_add_char(out, '"');
+    for (int i = 0; i < arg.len; i++)
+    {
+        if (arg.data[i] == '"' || arg.data[i] == '\\')
+        {
+            Buf_add_char(out, '\\');
+        }
+        Buf_add_char(out, arg.data[i]);
+    }
+    Buf_add_char(out, '"');
+}
+
+static Buf Eval_macro_text(Decl* macro, Expr* expr)
+{
+    Buf body = (Buf){ 0 };
+    for (int i = 0; i < macro->code.len; i++)
+    {
+        if (macro->code.data[i] == '\\' && i + 1 < macro->code.len && macro->code.data[i + 1] == '\n')
+        {
+            Buf_add_char(&body, ' ');
+            i++;
+        }
+        else
+        {
+            Buf_add_char(&body, macro->code.data[i]);
+        }
+    }
+    Buf_add_char(&body, ' ');
+    Buf out = (Buf){ 0 };
+    Lexer lexer = Lexer_new(body.data);
+    Token tok = Lexer_next(&lexer);
+    Token next = Lexer_next(&lexer);
+    char* end = body.data;
+    int glue = 0;
+    while (tok.kind != TokenKind_End)
+    {
+        String space = (String){ .data = end, .len = tok.text.data - end, };
+        if (String_is(tok.text, "#") && String_is(next.text, "#") && next.text.data == tok.text.data + 1)
+        {
+            glue = 1;
+            end = next.text.data + 1;
+            tok = Lexer_next(&lexer);
+            next = Lexer_next(&lexer);
+            continue;
+        }
+        if (!glue)
+        {
+            Buf_add_str(&out, space);
+        }
+        glue = 0;
+        if (String_is(tok.text, "#") && Eval_is_macro_param(macro, next))
+        {
+            Eval_macro_quote(&out, expr, macro, next.text);
+            end = next.text.data + next.text.len;
+            tok = Lexer_next(&lexer);
+            next = Lexer_next(&lexer);
+            continue;
+        }
+        if (Eval_is_macro_param(macro, tok))
+        {
+            Eval_macro_arg(&out, expr, macro, tok.text);
+        }
+        else
+        {
+            Buf_add_str(&out, tok.text);
+        }
+        end = tok.text.data + tok.text.len;
+        tok = next;
+        next = Lexer_next(&lexer);
+    }
+    Buf_add_char(&out, ' ');
+    return out;
+}
+
+static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro)
+{
+    if (self->macro_depth >= 64)
+    {
+        Eval_error(self, expr->line, expr->span, "macro uses itself", macro->name);
+        return Maybe_nothing_Type();
+    }
+    Buf text = Eval_macro_text(macro, expr);
+    Lexer lexer = Lexer_new(text.data);
+    lexer.line = expr->line;
+    Parser parser = (Parser){ .lexer = lexer, };
+    parser.token = Lexer_next(&parser.lexer);
+    Expr value = Parser_expr(&parser);
+    if (parser.lexer.error != 0 || parser.diags.len > 0 || parser.token.kind != TokenKind_End)
+    {
+        Eval_error(self, expr->line, expr->span, "no expression from macro", macro->name);
+        return Maybe_nothing_Type();
+    }
+    value.span = expr->span;
+    (*expr) = value;
+    self->macro_depth++;
+    Maybe_Type type = Eval_expr(self, expr);
+    self->macro_depth--;
+    return type;
+}
+
+static void Eval_define_text(Eval* self, Decl* decl)
+{
+    Buf text = (Buf){ 0 };
+    Buf_add_str(&text, decl->code);
+    Buf_add_char(&text, ' ');
+    Lexer lexer = Lexer_new(text.data);
+    Token last = Lexer_next(&lexer);
+    Token tok = Lexer_next(&lexer);
+    int attr = 0;
+    while (tok.kind != TokenKind_End)
+    {
+        Token next = Lexer_next(&lexer);
+        if (String_is(last.text, "[") && String_is(tok.text, "["))
+        {
+            attr = 1;
+        }
+        else if (String_is(last.text, "]") && String_is(tok.text, "]"))
+        {
+            attr = 0;
+        }
+        else if (!attr && String_is(tok.text, "::") && last.kind == TokenKind_Ident && next.kind == TokenKind_Ident)
+        {
+            int at = last.text.data - text.data;
+            String path = (String){ .data = decl->code.data + at, .len = next.text.data + next.text.len - last.text.data, };
+            Buf c_name = (Buf){ 0 };
+            Buf_add_str(&c_name, last.text);
+            Buf_add_char(&c_name, '_');
+            Buf_add_str(&c_name, next.text);
+            Diag diag = (Diag){ .file = self->file, .line = decl->line, .span = path, .msg = "C does not know", .name = path, .join = "in a #define; use #macro, or the C name", .other = Buf_text(c_name), };
+            Dynarr_push_Diag(&self->diags, diag);
+            return;
+        }
+        last = tok;
+        tok = next;
+    }
+}
+
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
 {
     Dynarr_Maybe_Type types = (Dynarr_Maybe_Type){ 0 };
@@ -4986,6 +5188,14 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
     if (macro->has_params && macro->names.len != expr->args.len && !(macro->is_variadic && expr->args.len >= macro->names.len))
     {
         Eval_error(self, expr->line, expr->span, "wrong number of args to", macro->name);
+    }
+    else if (macro->is_elc && !macro->has_params)
+    {
+        Eval_error(self, expr->line, expr->span, "args to a macro without params", macro->name);
+    }
+    else if (macro->is_elc)
+    {
+        return Eval_macro_expand(self, expr, macro);
     }
     for (int i = 0; i < expr->args.len; i++)
     {

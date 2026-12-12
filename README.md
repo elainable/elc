@@ -69,6 +69,7 @@ func main() -> int
 | | |
 |---|---|
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
+| Macros | `#macro CODE(c) Utf8::peek(String::from_c(#c))`: elc text, elc expands it to an expression where it is used (`#x`, `a ## b`, `...` and `__VA_ARGS__`); C never sees it. `#define` text is C: an elc path like `Utf8::peek` in it is an error |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
 | In a block | `#ifdef X` / `#if` / `#elif` / `#else` / `#endif`, `#define`, `#undef`: to C as they are, C picks the branch; `#inline { C }` |
 | Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |

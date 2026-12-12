@@ -1,0 +1,256 @@
+#module "./elcc_eval.elc"
+
+// #macro: elc expands it where it is used, then checks what it became.
+// #define text goes to C as it is; #macro text is elc, so Utf8::peek works in it.
+//
+// ```
+// #macro CODE(c) Utf8::peek(String::from_c(#c))
+// CODE(가) // Utf8::peek(String::from_c("가"))
+// ```
+
+// which param name is, or -1
+static func Eval::macro_param(Decl* macro, String name) -> int
+{
+    for (int i = 0; i < macro.names.len; i++)
+    {
+        if (String::eq(macro.names.data[i], name))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+// the arg text for a param; __VA_ARGS__ is all the args after the named ones
+static func Eval::macro_arg(Buf* out, Expr* expr, Decl* macro, String name)
+{
+    if (macro.is_variadic && String::is(name, "__VA_ARGS__"))
+    {
+        for (int i = macro.names.len; i < expr.args.len; i++)
+        {
+            if (i > macro.names.len)
+            {
+                Buf::add(out, ", ");
+            }
+
+            Buf::add_str(out, expr.args.data[i].span);
+        }
+
+        return;
+    }
+
+    Buf::add_str(out, expr.args.data[Eval::macro_param(macro, name)].span);
+}
+
+static func Eval::is_macro_param(Decl* macro, Token tok) -> int
+{
+    return tok.kind == TokenKind::Ident && (Eval::macro_param(macro, tok.text) >= 0
+        || (macro.is_variadic && String::is(tok.text, "__VA_ARGS__")));
+}
+
+// #x: the arg as a string
+static func Eval::macro_quote(Buf* out, Expr* expr, Decl* macro, String name)
+{
+    Buf arg = Buf {};
+
+    Eval::macro_arg(&arg, expr, macro, name);
+    Buf::add_char(out, '"');
+
+    for (int i = 0; i < arg.len; i++)
+    {
+        if (arg.data[i] == '"' || arg.data[i] == '\\')
+        {
+            Buf::add_char(out, '\\');
+        }
+
+        Buf::add_char(out, arg.data[i]);
+    }
+
+    Buf::add_char(out, '"');
+}
+
+// the text with the args in: x is the arg, #x is it as a string, a ## b are joined
+static func Eval::macro_text(Decl* macro, Expr* expr) -> Buf
+{
+    Buf body = Buf {};
+
+    // a \ at the end of a line goes on to the next
+    for (int i = 0; i < macro.code.len; i++)
+    {
+        if (macro.code.data[i] == '\\' && i + 1 < macro.code.len && macro.code.data[i + 1] == '\n')
+        {
+            Buf::add_char(&body, ' ');
+            i++;
+        }
+        else
+        {
+            Buf::add_char(&body, macro.code.data[i]);
+        }
+    }
+
+    Buf::add_char(&body, ' ');
+
+    Buf     out = Buf {};
+    Lexer   lexer = Lexer::new(body.data);
+    Token   tok = Lexer::next(&lexer);
+    Token   next = Lexer::next(&lexer);
+    char*   end = body.data;
+    int     glue = 0;
+
+    while (tok.kind != TokenKind::End)
+    {
+        String space = String {
+            .data = end,
+            .len = tok.text.data - end,
+        };
+
+        // ##: no space on either side
+        if (String::is(tok.text, "#") && String::is(next.text, "#") && next.text.data == tok.text.data + 1)
+        {
+            glue = 1;
+            end = next.text.data + 1;
+            tok = Lexer::next(&lexer);
+            next = Lexer::next(&lexer);
+
+            continue;
+        }
+
+        if (!glue)
+        {
+            Buf::add_str(&out, space);
+        }
+
+        glue = 0;
+
+        if (String::is(tok.text, "#") && Eval::is_macro_param(macro, next))
+        {
+            Eval::macro_quote(&out, expr, macro, next.text);
+            end = next.text.data + next.text.len;
+            tok = Lexer::next(&lexer);
+            next = Lexer::next(&lexer);
+
+            continue;
+        }
+
+        if (Eval::is_macro_param(macro, tok))
+        {
+            Eval::macro_arg(&out, expr, macro, tok.text);
+        }
+        else
+        {
+            Buf::add_str(&out, tok.text);
+        }
+
+        end = tok.text.data + tok.text.len;
+        tok = next;
+        next = Lexer::next(&lexer);
+    }
+
+    Buf::add_char(&out, ' ');
+
+    return out;
+}
+
+// puts what the macro becomes in place of expr, then checks it
+static func Eval::macro_expand(Eval* self, Expr* expr, Decl* macro) -> Maybe<Type>
+{
+    if (self.macro_depth >= 64)
+    {
+        Eval::error(self, expr.line, expr.span, "macro uses itself", macro.name);
+
+        return Maybe::nothing::<Type>();
+    }
+
+    Buf     text = Eval::macro_text(macro, expr);
+    Lexer   lexer = Lexer::new(text.data);
+
+    lexer.line = expr.line;
+
+    Parser parser = Parser {
+        .lexer = lexer,
+    };
+
+    parser.token = Lexer::next(&parser.lexer);
+
+    Expr value = Parser::expr(&parser);
+
+    if (parser.lexer.error != 0 || parser.diags.len > 0 || parser.token.kind != TokenKind::End)
+    {
+        Eval::error(self, expr.line, expr.span, "no expression from macro", macro.name);
+
+        return Maybe::nothing::<Type>();
+    }
+
+    // errors about all of it point at the use
+    value.span = expr.span;
+    *expr = value;
+
+    self.macro_depth++;
+
+    Maybe<Type> type = Eval::expr(self, expr);
+
+    self.macro_depth--;
+
+    return type;
+}
+
+// #define text is C as it is, so an elc path in it, like Utf8::peek, fails in C far from here;
+// the [[gnu::unused]] of C23 is C's own
+static func Eval::define_text(Eval* self, Decl* decl)
+{
+    Buf text = Buf {};
+
+    Buf::add_str(&text, decl.code);
+    Buf::add_char(&text, ' ');
+
+    Lexer   lexer = Lexer::new(text.data);
+    Token   last = Lexer::next(&lexer);
+    Token   tok = Lexer::next(&lexer);
+    int     attr = 0;
+
+    while (tok.kind != TokenKind::End)
+    {
+        Token next = Lexer::next(&lexer);
+
+        if (String::is(last.text, "[") && String::is(tok.text, "["))
+        {
+            attr = 1;
+        }
+        else if (String::is(last.text, "]") && String::is(tok.text, "]"))
+        {
+            attr = 0;
+        }
+        else if (!attr && String::is(tok.text, "::") && last.kind == TokenKind::Ident
+            && next.kind == TokenKind::Ident)
+        {
+            int     at = last.text.data - text.data;
+            String  path = String {
+                .data = decl.code.data + at,
+                .len = next.text.data + next.text.len - last.text.data,
+            };
+            Buf     c_name = Buf {};
+
+            Buf::add_str(&c_name, last.text);
+            Buf::add_char(&c_name, '_');
+            Buf::add_str(&c_name, next.text);
+
+            Diag diag = Diag {
+                .file = self.file,
+                .line = decl.line,
+                .span = path,
+                .msg = "C does not know",
+                .name = path,
+                .join = "in a #define; use #macro, or the C name",
+                .other = Buf::text(c_name),
+            };
+
+            Dynarr::push(&self.diags, diag);
+
+            return;
+        }
+
+        last = tok;
+        tok = next;
+    }
+}
