@@ -8,7 +8,7 @@ static int Text_open_of(String self, int close);
 static Decl* Look_func_at(Eval* eval, char* file, int line);
 static void Complete_open(Buf* out, String label, int kind);
 static void Complete_item(Buf* out, String label, int kind);
-static int Complete_directive(Doc* doc, String before, Buf* out);
+static int Complete_directive(Doc* doc, int line, String before, Buf* out);
 static void Complete_items(Doc* doc, int line, String before, Buf* out);
 static void Complete_members(Eval* eval, String receiver, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
@@ -361,6 +361,47 @@ int Text_int(String raw)
     return atoi(raw.data);
 }
 
+int Text_depth(char* text, int line)
+{
+    int depth = 0;
+
+    for (char *c = text; *c && line > 0; c++)
+    {
+        if (*c == '\n')
+        {
+            line--;
+        }
+        else if (c[0] == '/' && c[1] == '/')
+        {
+            while (c[1] && c[1] != '\n')
+            {
+                c++;
+            }
+        }
+        else if (*c == '"' || *c == '\'')
+        {
+            char quote = *c;
+
+            while (c[1] && c[1] != quote && c[1] != '\n')
+            {
+                c += c[1] == '\\' && c[2] ? 2 : 1;
+            }
+
+            // on the closing quote; an open one ends with its line
+            if (c[1] == quote)
+            {
+                c++;
+            }
+        }
+        else
+        {
+            depth += (*c == '{') - (*c == '}');
+        }
+    }
+
+    return depth;
+}
+
 int Text_is_word(char c)
 {
     return isalnum((unsigned char)c) || c == '_';
@@ -629,15 +670,20 @@ static void Complete_item(Buf* out, String label, int kind)
     Buf_add(out, "}");
 }
 
-static int Complete_directive(Doc* doc, String before, Buf* out)
+static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 {
+    before = String_trim(before);
     if (!String_starts(before, String_from_cstr("#")))
     {
         return 0;
     }
-    if (before.len == 1)
+    if (before.len == 1 && Text_depth(doc->text, line) > 0)
     {
-        Complete_list(out, "header module include inline define ", 14);
+        Complete_list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
+    }
+    else if (before.len == 1)
+    {
+        Complete_list(out, "header module include inline define link pkg ", 14);
     }
     else if (String_is(before, "#include "))
     {
@@ -677,7 +723,7 @@ static int Complete_directive(Doc* doc, String before, Buf* out)
 
 static void Complete_items(Doc* doc, int line, String before, Buf* out)
 {
-    if (Complete_directive(doc, before, out))
+    if (Complete_directive(doc, line, before, out))
     {
         return;
     }
@@ -1985,6 +2031,7 @@ Buf Semantic_run(Doc* doc)
     int last_column = 0;
     int count = 0;
     int directive = 0;
+    Dynarr_String macros = (Dynarr_String){ 0 };
     while (tok.kind != TokenKind_End)
     {
         Token next = Lexer_next(&lexer);
@@ -1993,9 +2040,14 @@ Buf Semantic_run(Doc* doc)
         {
             directive = tok.line;
         }
-        if (tok.kind == TokenKind_Ident && tok.line != directive)
+        if (tok.kind == TokenKind_Ident && tok.line == directive && (String_is(prev.text, "define") || String_is(prev.text, "undef")))
         {
-            kind = Semantic_kind(&eval, before, prev, tok, next);
+            Dynarr_push_String(&macros, tok.text);
+            kind = 4;
+        }
+        else if (tok.kind == TokenKind_Ident && tok.line != directive)
+        {
+            kind = Slice_has_String(Dynarr_slice_String(&macros), tok.text) ? 4 : Semantic_kind(&eval, before, prev, tok, next);
         }
         if (kind >= 0)
         {

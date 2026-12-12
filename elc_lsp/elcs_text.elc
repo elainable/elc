@@ -19,3 +19,45 @@ func Text::int(String raw) -> int
 inline {
     return atoi(raw.data);
 }
+
+// how many { are open before line (from 0); text in quotes and // comments is skipped
+func Text::depth(char* text, int line) -> int
+inline {
+    int depth = 0;
+
+    for (char *c = text; *c && line > 0; c++)
+    {
+        if (*c == '\n')
+        {
+            line--;
+        }
+        else if (c[0] == '/' && c[1] == '/')
+        {
+            while (c[1] && c[1] != '\n')
+            {
+                c++;
+            }
+        }
+        else if (*c == '"' || *c == '\'')
+        {
+            char quote = *c;
+
+            while (c[1] && c[1] != quote && c[1] != '\n')
+            {
+                c += c[1] == '\\' && c[2] ? 2 : 1;
+            }
+
+            // on the closing quote; an open one ends with its line
+            if (c[1] == quote)
+            {
+                c++;
+            }
+        }
+        else
+        {
+            depth += (*c == '{') - (*c == '}');
+        }
+    }
+
+    return depth;
+}

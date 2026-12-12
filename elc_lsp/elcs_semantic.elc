@@ -109,6 +109,9 @@ func Semantic::run(Doc* doc) -> Buf
     int     count = 0;
     int     directive = 0;
 
+    // the names of #define lines in blocks, which the decls do not have
+    Dynarr<String> macros = Dynarr<String> {};
+
     while (tok.kind != TokenKind::End)
     {
         Token   next = Lexer::next(&lexer);
@@ -120,9 +123,15 @@ func Semantic::run(Doc* doc) -> Buf
             directive = tok.line;
         }
 
-        if (tok.kind == TokenKind::Ident && tok.line != directive)
+        if (tok.kind == TokenKind::Ident && tok.line == directive
+            && (String::is(prev.text, "define") || String::is(prev.text, "undef")))
         {
-            kind = Semantic::kind(&eval, before, prev, tok, next);
+            Dynarr::push(&macros, tok.text);
+            kind = 4;
+        }
+        else if (tok.kind == TokenKind::Ident && tok.line != directive)
+        {
+            kind = Slice::has(Dynarr::slice(&macros), tok.text) ? 4 : Semantic::kind(&eval, before, prev, tok, next);
         }
 
         if (kind >= 0)

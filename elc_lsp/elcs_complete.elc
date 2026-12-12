@@ -26,17 +26,24 @@ static func Complete::item(Buf* out, String label, int kind)
     Buf::add(out, "}");
 }
 
-// #...: directives, include files and library names; 1 when it was one
-static func Complete::directive(Doc* doc, String before, Buf* out) -> int
+// #...: directives, include files and library names; 1 when it was one.
+// In a block the # lines are the ones C reads there, like #ifdef
+static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> int
 {
+    before = String::trim(before);
+
     if (!String::starts(before, String::from_cstr("#")))
     {
         return 0;
     }
 
-    if (before.len == 1)
+    if (before.len == 1 && Text::depth(doc.text, line) > 0)
     {
-        Complete::list(out, "header module include inline define ", 14);
+        Complete::list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
+    }
+    else if (before.len == 1)
+    {
+        Complete::list(out, "header module include inline define link pkg ", 14);
     }
     else if (String::is(before, "#include "))
     {
@@ -78,7 +85,7 @@ static func Complete::directive(Doc* doc, String before, Buf* out) -> int
 // the items for what is before the cursor
 static func Complete::items(Doc* doc, int line, String before, Buf* out)
 {
-    if (Complete::directive(doc, before, out))
+    if (Complete::directive(doc, line, before, out))
     {
         return;
     }

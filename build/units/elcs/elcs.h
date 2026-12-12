@@ -213,6 +213,7 @@ char* Json_text(String raw);
 void Publish_diags(Doc* doc, Dynarr_Diag diags);
 String Text_line(char* text, int line);
 int Text_int(String raw);
+int Text_depth(char* text, int line);
 int Text_is_word(char c);
 String Text_drop_word(String self);
 int Text_word_start(String self, int column);
