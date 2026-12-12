@@ -27,17 +27,23 @@ static func Complete::item(Buf* out, String label, int kind)
 }
 
 // #...: directives, include files and library names; 1 when it was one.
-// In a block the # lines are the ones C reads there, like #ifdef
+// In a block the # lines are the ones C reads there, like #ifdef, and they may be indented
 static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> int
 {
-    before = String::trim(before);
+    before = Hover::trim(before);
 
     if (!String::starts(before, String::from_cstr("#")))
     {
         return 0;
     }
 
-    if (before.len == 1 && Text::depth(doc.text, line) > 0)
+    // #ifdef X, #ifndef X, #undef X, #if defined(X): the macros
+    if (String::is_any(before, "#ifdef #ifndef #undef ") || String::ends(before, "defined(")
+        || String::ends(before, "ifdef ") || String::ends(before, "ifndef ") || String::ends(before, "undef "))
+    {
+        Complete::macros(doc, line, out);
+    }
+    else if (before.len == 1 && Text::depth(doc.text, line) > 0)
     {
         Complete::list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
     }
@@ -131,4 +137,39 @@ func Complete::run(Doc* doc, int line, int column) -> Buf
     Buf::add(&out, "]");
 
     return out;
+}
+
+// the macros a # line can test: the ones of the headers and #define, and the #define lines
+// of blocks before line (from 0), which the decls do not have
+static func Complete::macros(Doc* doc, int line, Buf* out)
+{
+    Eval eval = doc.unit.kind == MaybeKind::Just ? Look::eval(doc, line) : Eval {};
+
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if ((decl.kind == DeclKind::Macro || decl.is_macro) && !String::starts(decl.name, String::from_cstr("__")))
+        {
+            Complete::item(out, decl.name, 21);
+        }
+    }
+
+    for (int i = 0; i < line; i++)
+    {
+        String text = Hover::trim(Text::line(doc.text, i));
+
+        if (!String::starts(text, String::from_cstr("#")))
+        {
+            continue;
+        }
+
+        text = Hover::trim(String::sub(text, 1, text.len));
+
+        if (String::starts(text, String::from_cstr("define ")))
+        {
+            text = Hover::trim(String::sub(text, 7, text.len));
+            Complete::item(out, String::head(text, Text::word_end(text, 0)), 21);
+        }
+    }
 }

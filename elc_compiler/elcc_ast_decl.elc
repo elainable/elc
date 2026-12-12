@@ -73,6 +73,9 @@ struct Decl
     // Macro: takes ... after its params
     int             is_variadic;
 
+    // Var: a #define with a value of a known type, like EOF; C has it as a macro
+    int             is_macro;
+
     // Include: elcl::{String} / Func: Vector3::add
     Dynarr<String>  path;
 

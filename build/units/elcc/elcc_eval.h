@@ -53,6 +53,10 @@ typedef struct Maybe_Type Maybe_Type;
 #define ELC_TYPEDEF_Dynarr_Maybe_Type
 typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Statp
+#define ELC_TYPEDEF_Dynarr_Statp
+typedef struct Dynarr_Statp Dynarr_Statp;
+#endif
 #ifndef ELC_TYPEDEF_Slice_String
 #define ELC_TYPEDEF_Slice_String
 typedef struct Slice_String Slice_String;
@@ -191,6 +195,17 @@ struct Var
     int line;
 };
 
+#ifndef ELC_STRUCT_Dynarr_Statp
+#define ELC_STRUCT_Dynarr_Statp
+struct Dynarr_Statp
+{
+    Stat** data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Slice_String
 #define ELC_STRUCT_Slice_String
 struct Slice_String
@@ -249,6 +264,7 @@ Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line);
 int Eval_anon_of(Eval* self, Decl* decl, String name);
 int Eval_index_func(Eval* self, Type type);
 Maybe_Type Eval_block(Eval* self, Expr* expr);
+void Eval_directives_ok(Eval* self, Expr* block);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
 void Eval_struct_decl(Eval* self, Decl* decl);
 void Eval_func(Eval* self, Decl* decl);

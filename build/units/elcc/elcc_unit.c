@@ -2393,6 +2393,7 @@ void CReader_macros(CReader* self, Pre* pre)
         {
             decl.kind = DeclKind_Var;
             decl.type = Mem_box_Type(type.value);
+            decl.is_macro = 1;
         }
         CReader_add(self, decl);
     }

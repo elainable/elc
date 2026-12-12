@@ -5,6 +5,8 @@ func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
 {
     int vars_len = self.vars.len;
 
+    Eval::directives_ok(self, expr);
+
     for (int i = 0; i < expr.stats.len; i++)
     {
         Eval::snapshot(self, expr.stats.data[i].line);

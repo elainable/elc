@@ -43,6 +43,7 @@ static Maybe_Type Eval_member(Eval* self, Expr* expr);
 static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr);
 static Maybe_Type Eval_index(Eval* self, Expr* expr);
 static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type);
+static String Eval_directive_word(String text);
 static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
@@ -59,11 +60,13 @@ static int Slice_has_String(Slice_String self, String value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
+static void Dynarr_push_Statp(Dynarr_Statp* self, Stat* value);
+static void Dynarr_free_Statp(Dynarr_Statp* self);
+static void Dynarr_free_int(Dynarr_int* self);
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
 static Slice_String Slice_of_String(String* data, int len);
 static int Slice_find_String(Slice_String self, String value);
-static void Dynarr_free_int(Dynarr_int* self);
 
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
 {
@@ -1688,6 +1691,7 @@ int Eval_index_func(Eval* self, Type type)
 Maybe_Type Eval_block(Eval* self, Expr* expr)
 {
     int vars_len = self->vars.len;
+    Eval_directives_ok(self, expr);
     for (int i = 0; i < expr->stats.len; i++)
     {
         Eval_snapshot(self, expr->stats.data[i].line);
@@ -1699,6 +1703,61 @@ Maybe_Type Eval_block(Eval* self, Expr* expr)
     }
     self->vars.len = vars_len;
     return Maybe_just_Type(Type_named("void"));
+}
+
+static String Eval_directive_word(String text)
+{
+    int start = 1;
+    int end = 0;
+    while (start < text.len && (text.data[start] == ' ' || text.data[start] == '\t'))
+    {
+        start++;
+    }
+    end = start;
+    while (end < text.len && text.data[end] >= 'a' && text.data[end] <= 'z')
+    {
+        end++;
+    }
+    return String_sub(text, start, end);
+}
+
+void Eval_directives_ok(Eval* self, Expr* block)
+{
+    Dynarr_Statp open = (Dynarr_Statp){ 0 };
+    Dynarr_int has_else = (Dynarr_int){ 0 };
+    for (int i = 0; i < block->stats.len; i++)
+    {
+        Stat* stat = &block->stats.data[i];
+        String word = stat->kind == StatKind_Directive ? Eval_directive_word(stat->text) : (String){ 0 };
+        if (String_is_any(word, "if ifdef ifndef"))
+        {
+            Dynarr_push_Statp(&open, stat);
+            Dynarr_push_int(&has_else, 0);
+        }
+        else if (String_is_any(word, "elif else endif") && open.len == 0)
+        {
+            Eval_error(self, stat->line, stat->text, "no #if before", stat->text);
+        }
+        else if (String_is_any(word, "elif else") && has_else.data[has_else.len - 1])
+        {
+            Eval_error(self, stat->line, stat->text, "comes after #else:", stat->text);
+        }
+        else if (String_is(word, "else"))
+        {
+            has_else.data[has_else.len - 1] = 1;
+        }
+        else if (String_is(word, "endif"))
+        {
+            open.len--;
+            has_else.len--;
+        }
+    }
+    for (int i = 0; i < open.len; i++)
+    {
+        Eval_error(self, open.data[i]->line, open.data[i]->text, "no #endif in the block for", open.data[i]->text);
+    }
+    Dynarr_free_Statp(&open);
+    Dynarr_free_int(&has_else);
 }
 
 Maybe_Type Eval_stat(Eval* self, Stat* stat)
@@ -2004,6 +2063,35 @@ static void Dynarr_push_Var(Dynarr_Var* self, Var value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_push_Statp(Dynarr_Statp* self, Stat* value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Stat*) * self->cap, sizeof(Stat*) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static void Dynarr_free_Statp(Dynarr_Statp* self)
+{
+    Alloc_resize(self->alloc, self->data, sizeof(Stat*) * self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
+}
+
+static void Dynarr_free_int(Dynarr_int* self)
+{
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
+}
+
 static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self)
 {
     int size = self->heads.len * 2;
@@ -2056,13 +2144,5 @@ static int Slice_find_String(Slice_String self, String value)
         }
     }
     return -1;
-}
-
-static void Dynarr_free_int(Dynarr_int* self)
-{
-    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
-    self->data = 0;
-    self->len = 0;
-    self->cap = 0;
 }
 

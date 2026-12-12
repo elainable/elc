@@ -21,6 +21,7 @@
 #include "./elcc_eval_field.elc"
 #include "./elcc_eval_index.elc"
 #include "./elcc_eval_block.elc"
+#include "./elcc_eval_directive.elc"
 #include "./elcc_eval_stat.elc"
 #include "./elcc_eval_struct.elc"
 #include "./elcc_eval_func.elc"

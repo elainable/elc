@@ -99,6 +99,7 @@ func CReader::macros(CReader* self, Pre* pre)
         {
             decl.kind = DeclKind::Var;
             decl.type = Mem::box(type.value);
+            decl.is_macro = 1;
         }
 
         CReader::add(self, decl);

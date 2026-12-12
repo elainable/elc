@@ -47,7 +47,10 @@ static func Semantic::kind(Eval* eval, Token before, Token prev, Token tok, Toke
         return Eval::is_enum_member(eval, before.text, name) ? 2 : 3;
     }
 
-    if (Eval::find(eval, DeclKind::Macro, name) >= 0)
+    int var = Eval::find(eval, DeclKind::Var, name);
+
+    // EOF is a value elc types, but C has it as a macro
+    if (Eval::find(eval, DeclKind::Macro, name) >= 0 || (var >= 0 && eval.decls.data[var].is_macro))
     {
         return 4;
     }

@@ -1,0 +1,23 @@
+#include <stdio.h>
+
+func main() -> int
+{
+#ifdef DEBUG
+    printf("a\n");
+
+    if (1)
+    {
+#endif
+        printf("b\n");
+    }
+
+#else
+#if A
+#else
+#elif B
+#else
+#endif
+    #  ifndef X
+
+    return 0;
+}

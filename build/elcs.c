@@ -196,6 +196,10 @@ typedef struct Maybe_Type Maybe_Type;
 #define ELC_TYPEDEF_Dynarr_Maybe_Type
 typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Statp
+#define ELC_TYPEDEF_Dynarr_Statp
+typedef struct Dynarr_Statp Dynarr_Statp;
+#endif
 typedef struct CReader CReader;
 #ifndef ELC_TYPEDEF_Dynarr_CToken
 #define ELC_TYPEDEF_Dynarr_CToken
@@ -635,6 +639,7 @@ struct Decl
     int is_union;
     int has_params;
     int is_variadic;
+    int is_macro;
     Dynarr_String path;
     Dynarr_String names;
     Dynarr_String generics;
@@ -729,6 +734,17 @@ struct Var
     String name;
     int line;
 };
+
+#ifndef ELC_STRUCT_Dynarr_Statp
+#define ELC_STRUCT_Dynarr_Statp
+struct Dynarr_Statp
+{
+    Stat** data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_CToken
 #define ELC_STRUCT_Dynarr_CToken
@@ -1148,6 +1164,7 @@ Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line);
 int Eval_anon_of(Eval* self, Decl* decl, String name);
 int Eval_index_func(Eval* self, Type type);
 Maybe_Type Eval_block(Eval* self, Expr* expr);
+void Eval_directives_ok(Eval* self, Expr* block);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
 void Eval_struct_decl(Eval* self, Decl* decl);
 void Eval_func(Eval* self, Decl* decl);
@@ -1340,6 +1357,7 @@ static Maybe_Type Eval_member(Eval* self, Expr* expr);
 static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr);
 static Maybe_Type Eval_index(Eval* self, Expr* expr);
 static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type);
+static String Eval_directive_word(String text);
 static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
@@ -1422,6 +1440,7 @@ static void Complete_open(Buf* out, String label, int kind);
 static void Complete_item(Buf* out, String label, int kind);
 static int Complete_directive(Doc* doc, int line, String before, Buf* out);
 static void Complete_items(Doc* doc, int line, String before, Buf* out);
+static void Complete_macros(Doc* doc, int line, Buf* out);
 static void Complete_members(Eval* eval, String receiver, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
 static void Complete_scoped(Doc* doc, Eval* eval, String name, Buf* out);
@@ -1500,6 +1519,9 @@ static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static int Slice_has_String(Slice_String self, String value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
+static void Dynarr_push_Statp(Dynarr_Statp* self, Stat* value);
+static void Dynarr_free_Statp(Dynarr_Statp* self);
+static void Dynarr_free_int(Dynarr_int* self);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
 static Maybe_charp HashMap_get_String_charp(HashMap_String_charp* self, String key);
@@ -1554,7 +1576,6 @@ static void Dynarr_reserve_PTok(Dynarr_PTok* self, int cap);
 static Slice_PTok Slice_of_PTok(PTok* data, int len);
 static void Dynarr_extend_Var(Dynarr_Var* self, Slice_Var values);
 static Slice_Var Dynarr_slice_Var(Dynarr_Var* self);
-static void Dynarr_free_int(Dynarr_int* self);
 static void Dynarr_reserve_charp(Dynarr_charp* self, int cap);
 static Slice_charp Slice_of_charp(char** data, int len);
 static void Dynarr_reserve_Var(Dynarr_Var* self, int cap);
@@ -5312,6 +5333,7 @@ int Eval_index_func(Eval* self, Type type)
 Maybe_Type Eval_block(Eval* self, Expr* expr)
 {
     int vars_len = self->vars.len;
+    Eval_directives_ok(self, expr);
     for (int i = 0; i < expr->stats.len; i++)
     {
         Eval_snapshot(self, expr->stats.data[i].line);
@@ -5323,6 +5345,61 @@ Maybe_Type Eval_block(Eval* self, Expr* expr)
     }
     self->vars.len = vars_len;
     return Maybe_just_Type(Type_named("void"));
+}
+
+static String Eval_directive_word(String text)
+{
+    int start = 1;
+    int end = 0;
+    while (start < text.len && (text.data[start] == ' ' || text.data[start] == '\t'))
+    {
+        start++;
+    }
+    end = start;
+    while (end < text.len && text.data[end] >= 'a' && text.data[end] <= 'z')
+    {
+        end++;
+    }
+    return String_sub(text, start, end);
+}
+
+void Eval_directives_ok(Eval* self, Expr* block)
+{
+    Dynarr_Statp open = (Dynarr_Statp){ 0 };
+    Dynarr_int has_else = (Dynarr_int){ 0 };
+    for (int i = 0; i < block->stats.len; i++)
+    {
+        Stat* stat = &block->stats.data[i];
+        String word = stat->kind == StatKind_Directive ? Eval_directive_word(stat->text) : (String){ 0 };
+        if (String_is_any(word, "if ifdef ifndef"))
+        {
+            Dynarr_push_Statp(&open, stat);
+            Dynarr_push_int(&has_else, 0);
+        }
+        else if (String_is_any(word, "elif else endif") && open.len == 0)
+        {
+            Eval_error(self, stat->line, stat->text, "no #if before", stat->text);
+        }
+        else if (String_is_any(word, "elif else") && has_else.data[has_else.len - 1])
+        {
+            Eval_error(self, stat->line, stat->text, "comes after #else:", stat->text);
+        }
+        else if (String_is(word, "else"))
+        {
+            has_else.data[has_else.len - 1] = 1;
+        }
+        else if (String_is(word, "endif"))
+        {
+            open.len--;
+            has_else.len--;
+        }
+    }
+    for (int i = 0; i < open.len; i++)
+    {
+        Eval_error(self, open.data[i]->line, open.data[i]->text, "no #endif in the block for", open.data[i]->text);
+    }
+    Dynarr_free_Statp(&open);
+    Dynarr_free_int(&has_else);
 }
 
 Maybe_Type Eval_stat(Eval* self, Stat* stat)
@@ -7682,6 +7759,7 @@ void CReader_macros(CReader* self, Pre* pre)
         {
             decl.kind = DeclKind_Var;
             decl.type = Mem_box_Type(type.value);
+            decl.is_macro = 1;
         }
         CReader_add(self, decl);
     }
@@ -8340,12 +8418,16 @@ static void Complete_item(Buf* out, String label, int kind)
 
 static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 {
-    before = String_trim(before);
+    before = Hover_trim(before);
     if (!String_starts(before, String_from_cstr("#")))
     {
         return 0;
     }
-    if (before.len == 1 && Text_depth(doc->text, line) > 0)
+    if (String_is_any(before, "#ifdef #ifndef #undef ") || String_ends(before, "defined(") || String_ends(before, "ifdef ") || String_ends(before, "ifndef ") || String_ends(before, "undef "))
+    {
+        Complete_macros(doc, line, out);
+    }
+    else if (before.len == 1 && Text_depth(doc->text, line) > 0)
     {
         Complete_list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
     }
@@ -8429,6 +8511,33 @@ Buf Complete_run(Doc* doc, int line, int column)
     Complete_items(doc, line, before, &out);
     Buf_add(&out, "]");
     return out;
+}
+
+static void Complete_macros(Doc* doc, int line, Buf* out)
+{
+    Eval eval = doc->unit.kind == MaybeKind_Just ? Look_eval(doc, line) : (Eval){ 0 };
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+        if ((decl->kind == DeclKind_Macro || decl->is_macro) && !String_starts(decl->name, String_from_cstr("__")))
+        {
+            Complete_item(out, decl->name, 21);
+        }
+    }
+    for (int i = 0; i < line; i++)
+    {
+        String text = Hover_trim(Text_line(doc->text, i));
+        if (!String_starts(text, String_from_cstr("#")))
+        {
+            continue;
+        }
+        text = Hover_trim(String_sub(text, 1, text.len));
+        if (String_starts(text, String_from_cstr("define ")))
+        {
+            text = Hover_trim(String_sub(text, 7, text.len));
+            Complete_item(out, String_head(text, Text_word_end(text, 0)), 21);
+        }
+    }
 }
 
 static void Complete_members(Eval* eval, String receiver, Buf* out)
@@ -9650,7 +9759,8 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
     {
         return Eval_is_enum_member(eval, before.text, name) ? 2 : 3;
     }
-    if (Eval_find(eval, DeclKind_Macro, name) >= 0)
+    int var = Eval_find(eval, DeclKind_Var, name);
+    if (Eval_find(eval, DeclKind_Macro, name) >= 0 || (var >= 0 && eval->decls.data[var].is_macro))
     {
         return 4;
     }
@@ -10270,6 +10380,35 @@ static void Dynarr_push_Var(Dynarr_Var* self, Var value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_push_Statp(Dynarr_Statp* self, Stat* value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Stat*) * self->cap, sizeof(Stat*) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static void Dynarr_free_Statp(Dynarr_Statp* self)
+{
+    Alloc_resize(self->alloc, self->data, sizeof(Stat*) * self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
+}
+
+static void Dynarr_free_int(Dynarr_int* self)
+{
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
+}
+
 static void Dynarr_push_charp(Dynarr_charp* self, char* value)
 {
     if (self->len == self->cap)
@@ -10832,14 +10971,6 @@ static void Dynarr_extend_Var(Dynarr_Var* self, Slice_Var values)
 static Slice_Var Dynarr_slice_Var(Dynarr_Var* self)
 {
     return Slice_of_Var(self->data, self->len);
-}
-
-static void Dynarr_free_int(Dynarr_int* self)
-{
-    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
-    self->data = 0;
-    self->len = 0;
-    self->cap = 0;
 }
 
 static void Dynarr_reserve_charp(Dynarr_charp* self, int cap)

@@ -1,0 +1,5 @@
+17:1: error: comes after #else: `#elif B`
+18:1: error: comes after #else: `#else`
+5:1: error: no #endif in the block for `#ifdef DEBUG`
+20:5: error: no #endif in the block for `#  ifndef X`
+10:1: error: no #if before `#endif`

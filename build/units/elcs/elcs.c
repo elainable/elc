@@ -10,6 +10,7 @@ static void Complete_open(Buf* out, String label, int kind);
 static void Complete_item(Buf* out, String label, int kind);
 static int Complete_directive(Doc* doc, int line, String before, Buf* out);
 static void Complete_items(Doc* doc, int line, String before, Buf* out);
+static void Complete_macros(Doc* doc, int line, Buf* out);
 static void Complete_members(Eval* eval, String receiver, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
 static void Complete_scoped(Doc* doc, Eval* eval, String name, Buf* out);
@@ -672,12 +673,16 @@ static void Complete_item(Buf* out, String label, int kind)
 
 static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 {
-    before = String_trim(before);
+    before = Hover_trim(before);
     if (!String_starts(before, String_from_cstr("#")))
     {
         return 0;
     }
-    if (before.len == 1 && Text_depth(doc->text, line) > 0)
+    if (String_is_any(before, "#ifdef #ifndef #undef ") || String_ends(before, "defined(") || String_ends(before, "ifdef ") || String_ends(before, "ifndef ") || String_ends(before, "undef "))
+    {
+        Complete_macros(doc, line, out);
+    }
+    else if (before.len == 1 && Text_depth(doc->text, line) > 0)
     {
         Complete_list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
     }
@@ -761,6 +766,33 @@ Buf Complete_run(Doc* doc, int line, int column)
     Complete_items(doc, line, before, &out);
     Buf_add(&out, "]");
     return out;
+}
+
+static void Complete_macros(Doc* doc, int line, Buf* out)
+{
+    Eval eval = doc->unit.kind == MaybeKind_Just ? Look_eval(doc, line) : (Eval){ 0 };
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+        if ((decl->kind == DeclKind_Macro || decl->is_macro) && !String_starts(decl->name, String_from_cstr("__")))
+        {
+            Complete_item(out, decl->name, 21);
+        }
+    }
+    for (int i = 0; i < line; i++)
+    {
+        String text = Hover_trim(Text_line(doc->text, i));
+        if (!String_starts(text, String_from_cstr("#")))
+        {
+            continue;
+        }
+        text = Hover_trim(String_sub(text, 1, text.len));
+        if (String_starts(text, String_from_cstr("define ")))
+        {
+            text = Hover_trim(String_sub(text, 7, text.len));
+            Complete_item(out, String_head(text, Text_word_end(text, 0)), 21);
+        }
+    }
 }
 
 static void Complete_members(Eval* eval, String receiver, Buf* out)
@@ -1982,7 +2014,8 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
     {
         return Eval_is_enum_member(eval, before.text, name) ? 2 : 3;
     }
-    if (Eval_find(eval, DeclKind_Macro, name) >= 0)
+    int var = Eval_find(eval, DeclKind_Var, name);
+    if (Eval_find(eval, DeclKind_Macro, name) >= 0 || (var >= 0 && eval->decls.data[var].is_macro))
     {
         return 4;
     }
