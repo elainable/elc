@@ -5,7 +5,7 @@
 // An empty `part` is found at 0.
 //
 // ```
-// String::find(String::from_cstr("a = b"), String::from_cstr("=")); // 2
+// String::find(String::from_c("a = b"), String::from_c("=")); // 2
 // ```
 func String::find(String self, String part) -> int
 {
@@ -25,7 +25,7 @@ func String::find(String self, String part) -> int
 // The bounds are not checked.
 //
 // ```
-// String::sub(String::from_cstr("hello"), 1, 3); // "el"
+// String::sub(String::from_c("hello"), 1, 3); // "el"
 // ```
 func String::sub(String self, int start, int end) -> String
 {
@@ -38,7 +38,7 @@ func String::sub(String self, int start, int end) -> String
 // `self` without the spaces, tabs and newlines at both ends. The bytes are not copied.
 //
 // ```
-// String::trim(String::from_cstr("  hi\n")); // "hi"
+// String::trim(String::from_c("  hi\n")); // "hi"
 // ```
 func String::trim(String self) -> String
 {
@@ -67,7 +67,7 @@ static func String::is_space(char c) -> int
 // With no `sep` left, gives all of `rest` and leaves it empty.
 //
 // ```
-// String rest = String::from_cstr("a b c");
+// String rest = String::from_c("a b c");
 //
 // while (rest.len > 0)
 // {
@@ -99,11 +99,11 @@ func String::cut(String* rest, char sep) -> String
 // 1 when `self` is one of the space-split words of `words`, else 0.
 //
 // ```
-// String::is_any(String::from_cstr("-"), "+ - *"); // 1
+// String::is_any(String::from_c("-"), "+ - *"); // 1
 // ```
 func String::is_any(String self, char* words) -> int
 {
-    String rest = String::from_cstr(words);
+    String rest = String::from_c(words);
 
     while (rest.len > 0)
     {
@@ -121,7 +121,7 @@ func String::is_any(String self, char* words) -> int
 // Free its `data` with `Mem::free` when done.
 //
 // ```
-// String copy = String::dup(String::from_cstr("hi"));
+// String copy = String::dup(String::from_c("hi"));
 //
 // Mem::free(copy.data);
 // ```

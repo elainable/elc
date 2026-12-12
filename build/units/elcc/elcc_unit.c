@@ -355,13 +355,13 @@ static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path)
     {
         return;
     }
-    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such file", .name = String_from_cstr(path), };
+    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such file", .name = String_from_c(path), };
     Dynarr_push_Diag(&self->diags, diag);
 }
 
 static void Unit_include(Unit* self, char* from, Decl* decl)
 {
-    if (decl->path.len == 0 && String_starts(decl->name, String_from_cstr("<")))
+    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
     {
         Unit_header(self, from, decl);
         return;
@@ -473,7 +473,7 @@ static void Unit_link(Unit* self, char* from, Decl* decl)
         Unit_link_error(self, from, decl, "no such pkg-config package");
         return;
     }
-    Unit_add_pkg_flags(String_from_cstr(output));
+    Unit_add_pkg_flags(String_from_c(output));
 }
 
 static void Unit_add_pkg_flags(String output)
@@ -486,11 +486,11 @@ static void Unit_add_pkg_flags(String output)
             continue;
         }
         char* flag = String_to_c(word);
-        if (word.len > 2 && String_starts(word, String_from_cstr("-I")))
+        if (word.len > 2 && String_starts(word, String_from_c("-I")))
         {
             Pre_add_dir(flag + 2);
         }
-        else if (word.len > 2 && String_starts(word, String_from_cstr("-D")))
+        else if (word.len > 2 && String_starts(word, String_from_c("-D")))
         {
             Pre_add_define(flag + 2);
         }
@@ -524,7 +524,7 @@ static char* Unit_pkg_config(String name)
         return cached.value;
     }
     char* output = Unit_run_pkg_config(name);
-    HashMap_set_String_charp(&pkg_outputs, String_from_cstr(String_to_c(name)), output);
+    HashMap_set_String_charp(&pkg_outputs, String_from_c(String_to_c(name)), output);
     return output;
 }
 
@@ -599,7 +599,7 @@ CReader CReader_header(String name)
     CReader_macro_fields(&reader, &pre);
     if (reader.found)
     {
-        HashMap_set_String_CReader(&readers, String_from_cstr(String_to_c(name)), reader);
+        HashMap_set_String_CReader(&readers, String_from_c(String_to_c(name)), reader);
     }
     return reader;
 }
@@ -778,7 +778,7 @@ Dynarr_charp Pre_dirs(void)
 
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text)
 {
-    String rest = String_from_cstr(text);
+    String rest = String_from_c(text);
     while (rest.len > 0)
     {
         String dir = String_cut(&rest, ':');
@@ -816,13 +816,13 @@ void Pre_flags(char* path)
     Pre_clear_defines();
     for (;;)
     {
-        char* text = File_read(Path_join(dir, String_from_cstr("compile_flags.txt")));
+        char* text = File_read(Path_join(dir, String_from_c("compile_flags.txt")));
         if (text != 0)
         {
-            Pre_add_flags(dir, String_from_cstr(text));
+            Pre_add_flags(dir, String_from_c(text));
             return;
         }
-        if (dir[0] == 0 || String_is(String_from_cstr(dir), "/"))
+        if (dir[0] == 0 || String_is(String_from_c(dir), "/"))
         {
             return;
         }
@@ -855,11 +855,11 @@ static void Pre_add_flags(char* dir, String text)
         {
             next_is_define = 1;
         }
-        else if (String_starts(line, String_from_cstr("-I")))
+        else if (String_starts(line, String_from_c("-I")))
         {
             Pre_add_flag_dir(dir, String_sub(line, 2, line.len));
         }
-        else if (String_starts(line, String_from_cstr("-D")))
+        else if (String_starts(line, String_from_c("-D")))
         {
             Pre_add_define(String_to_c(String_sub(line, 2, line.len)));
         }
@@ -868,7 +868,7 @@ static void Pre_add_flags(char* dir, String text)
 
 static void Pre_add_flag_dir(char* dir, String name)
 {
-    if (String_starts(name, String_from_cstr("/")))
+    if (String_starts(name, String_from_c("/")))
     {
         Pre_add_dir(String_to_c(name));
         return;
@@ -1237,7 +1237,7 @@ void Pre_define(Pre* self, Dynarr_PTok line, char* file)
             if (String_is(line.data[i].text, "..."))
             {
                 macro.is_variadic = 1;
-                Dynarr_push_String(&macro.params, String_from_cstr("__VA_ARGS__"));
+                Dynarr_push_String(&macro.params, String_from_c("__VA_ARGS__"));
             }
             else if (line.data[i].kind == PKind_Ident)
             {
@@ -1478,7 +1478,7 @@ static Dynarr_PTok Pre_arg(Macro macro, Dynarr_Dynarr_PTok args, int param)
     {
         if (i > param)
         {
-            PTok comma = CLex_make(String_from_cstr(","), 0);
+            PTok comma = CLex_make(String_from_c(","), 0);
             Dynarr_push_PTok(&arg, comma);
         }
         for (int k = 0; k < args.data[i].len; k++)
@@ -1633,7 +1633,7 @@ static int Pre_found(Pre* self, String name)
 
 static PTok Pre_number(int value)
 {
-    return (PTok){ .kind = PKind_Number, .text = String_from_cstr(value ? "1" : "0"), };
+    return (PTok){ .kind = PKind_Number, .text = String_from_c(value ? "1" : "0"), };
 }
 
 static int If_is(Dynarr_PTok toks, int at, char* text)
@@ -2192,7 +2192,7 @@ static void CReader_param(CReader* self, int start, int end, Decl* decl)
         return;
     }
     int name = -1;
-    Field param = (Field){ .name = String_from_cstr("arg"), .type = CReader_param_type(self, start, end, &name), .line = decl->line, };
+    Field param = (Field){ .name = String_from_c("arg"), .type = CReader_param_type(self, start, end, &name), .line = decl->line, };
     if (name >= 0)
     {
         param.name = CReader_text(self, name);
@@ -2383,7 +2383,7 @@ void CReader_macros(CReader* self, Pre* pre)
     for (int i = 0; i < pre->macros.len; i++)
     {
         Macro macro = pre->macros.data[i];
-        if (Pre_macro(pre, macro.name) != i || macro.name.data[0] == '_' || String_is(String_from_cstr(macro.file), "<built-in>") || CReader_find(self, DeclKind_Var, macro.name) >= 0)
+        if (Pre_macro(pre, macro.name) != i || macro.name.data[0] == '_' || String_is(String_from_c(macro.file), "<built-in>") || CReader_find(self, DeclKind_Var, macro.name) >= 0)
         {
             continue;
         }

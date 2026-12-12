@@ -45,6 +45,13 @@ struct Eval
     // inside a defer: no return; no break or continue out of it (jump is 1 outside its loops)
     int             in_defer;
     int             jump_out;
+
+    // vars from scope on are in the block being checked; a func body starts with its params
+    int             scope;
+    int             body_scope;
+
+    // how many #if lines are open: a var in one is not told as declared twice
+    int             cond_depth;
 }
 
 // all decls are used for lookup; only the first check_len are checked.
@@ -59,7 +66,7 @@ func Eval::new(Dynarr<Decl> decls, int check_len, Names names) -> Eval
 
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind::Include && String::starts(decls.data[i].name, String::from_cstr("<")))
+        if (decls.data[i].kind == DeclKind::Include && String::starts(decls.data[i].name, String::from_c("<")))
         {
             eval.has_c = 1;
         }
@@ -102,7 +109,7 @@ static func Eval::unique(Eval* self, Decl* decl, int index)
 
     if (first >= 0 && first != index)
     {
-        Eval::error(self, decl.line, String::from_cstr(""), "already declared", name);
+        Eval::error(self, decl.line, String::from_c(""), "already declared", name);
     }
 }
 

@@ -77,7 +77,7 @@ func CReader::macros(CReader* self, Pre* pre)
         Macro macro = pre.macros.data[i];
 
         if (Pre::macro(pre, macro.name) != i || macro.name.data[0] == '_'
-            || String::is(String::from_cstr(macro.file), "<built-in>")
+            || String::is(String::from_c(macro.file), "<built-in>")
             || CReader::find(self, DeclKind::Var, macro.name) >= 0)
         {
             continue;

@@ -29,7 +29,7 @@ static func Look::func_at(Eval* eval, char* file, int line) -> Decl*
         Decl* decl = &eval.decls.data[i];
 
         if (decl.kind == DeclKind::Func && decl.line <= line && (found == 0 || decl.line >= found.line)
-            && String::eq(String::from_cstr(decl.file), String::from_cstr(file)))
+            && String::eq(String::from_c(decl.file), String::from_c(file)))
         {
             found = decl;
         }

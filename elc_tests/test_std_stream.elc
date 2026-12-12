@@ -17,7 +17,7 @@ func skip_until<S: Stream>(S* in, int stop) -> int
 
 func main() -> int
 {
-    Utf8Stream in = Stream::from(String::from_cstr("한글 (tts)\xFF!"));
+    Utf8Stream in = Stream::from(String::from_c("한글 (tts)\xFF!"));
 
     printf("skipped %d, at %d\n", skip_until(&in, ' '), in.at);
     printf("eat %d %d %d %d\n", Stream::eat(&in, ' '), Stream::eat(&in, ')'), Stream::eat(&in, '('), in.at);
@@ -32,7 +32,7 @@ func main() -> int
     printf("\nend %d %d\n", Stream::more(&in), Stream::peek(&in).kind == MaybeKind::Nothing);
 
     // a String is a stream of its code points too
-    String text = String::from_cstr("(가나)다");
+    String text = String::from_c("(가나)다");
 
     Stream::eat(&text, '(');
     printf("string %d %x ", skip_until(&text, ')'), Stream::peek(&text).value);

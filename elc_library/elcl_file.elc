@@ -36,7 +36,7 @@ inline {
 // Writes `text` to `path`, replacing what was there; 1 on success, 0 when it fails.
 //
 // ```
-// File::write("a.txt", String::from_cstr("hi")); // 1
+// File::write("a.txt", String::from_c("hi")); // 1
 // ```
 func File::write(char* path, String text) -> int
 inline {

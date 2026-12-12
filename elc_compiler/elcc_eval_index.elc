@@ -56,7 +56,7 @@ func Eval::index_func(Eval* self, Type type) -> int
     Dynarr<String> path = Dynarr<String> {};
 
     Dynarr::push(&path, type.name);
-    Dynarr::push(&path, String::from_cstr("at"));
+    Dynarr::push(&path, String::from_c("at"));
 
     int at = Eval::find_func(self, path);
 

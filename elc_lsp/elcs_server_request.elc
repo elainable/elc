@@ -158,7 +158,7 @@ static func Server::rename(Server* self, char* body, String id)
         return;
     }
 
-    Server::respond(id, Rename::run(self, doc, line, column, String::from_cstr(Json::text(name.value))).data);
+    Server::respond(id, Rename::run(self, doc, line, column, String::from_c(Json::text(name.value))).data);
 }
 
 // the request has no cursor, only the uri

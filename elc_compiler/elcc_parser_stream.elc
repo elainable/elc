@@ -9,7 +9,7 @@ func Parser::fail(Parser* self, c_string expected)
             .line = self.token.line,
             .span = self.token.text,
             .msg = "expected",
-            .name = String::from_cstr(expected),
+            .name = String::from_c(expected),
             .join = "but found",
             .other = self.token.text,
         };

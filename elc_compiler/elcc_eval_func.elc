@@ -6,6 +6,9 @@ func Eval::func(Eval* self, Decl* decl)
     self.current = decl;
     self.args.len = 0;
     self.vars.len = 0;
+    self.scope = 0;
+    self.body_scope = 1;
+    self.cond_depth = 0;
 
     for (int i = 0; i < decl.fields.len; i++)
     {
@@ -16,6 +19,7 @@ func Eval::func(Eval* self, Decl* decl)
             Eval::type_ok(self, type.value, decl.line);
         }
 
+        Eval::declare_ok(self, decl.fields.data[i].name, decl.fields.data[i].line);
         Eval::push_var(self, type, decl.fields.data[i].name, decl.fields.data[i].line);
     }
 
@@ -36,7 +40,7 @@ func Eval::func(Eval* self, Decl* decl)
     {
         if (decl.path.len != 2 || Eval::find(self, DeclKind::Trait, decl.path.data[0]) < 0)
         {
-            Eval::error(self, decl.line, String::from_cstr(""), "func has no body", decl.path.data[decl.path.len - 1]);
+            Eval::error(self, decl.line, String::from_c(""), "func has no body", decl.path.data[decl.path.len - 1]);
         }
 
         return;
@@ -47,4 +51,6 @@ func Eval::func(Eval* self, Decl* decl)
     {
         Eval::block(self, decl.body);
     }
+
+    self.body_scope = 0;
 }

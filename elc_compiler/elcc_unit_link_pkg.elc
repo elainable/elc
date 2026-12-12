@@ -17,7 +17,7 @@ static func Unit::pkg_config(String name) -> c_string
     c_string output = Unit::run_pkg_config(name);
 
     // copied: name points into a file's text
-    HashMap::set(&pkg_outputs, String::from_cstr(String::to_c(name)), output);
+    HashMap::set(&pkg_outputs, String::from_c(String::to_c(name)), output);
 
     return output;
 }

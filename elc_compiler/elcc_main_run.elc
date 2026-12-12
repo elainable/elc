@@ -46,8 +46,8 @@ func Run::main(int argc, c_string* argv) -> int
         return 1;
     }
 
-    c_string    source = Path::join(dir, String::from_cstr("main.c"));
-    c_string    program = Path::join(dir, String::from_cstr("main"));
+    c_string    source = Path::join(dir, String::from_c("main.c"));
+    c_string    program = Path::join(dir, String::from_c("main"));
 
     defer Run::clean(dir, source, program);
 
@@ -80,7 +80,7 @@ static func Run::flags(int argc, c_string* argv) -> RunFlags
     while (i < argc && argv[i][0] == '-')
     {
         // always on for run
-        if (String::is(String::from_cstr(argv[i]), "-g"))
+        if (String::is(String::from_c(argv[i]), "-g"))
         {
             i++;
             continue;

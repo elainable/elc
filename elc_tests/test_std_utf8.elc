@@ -4,7 +4,7 @@
 
 func main() -> int
 {
-    String rest = String::from_cstr("a한😀");
+    String rest = String::from_c("a한😀");
 
     while (rest.len > 0)
     {
@@ -14,7 +14,7 @@ func main() -> int
     printf("\n");
 
     // truncated, overlong '/', surrogate, stray continuation
-    String bad = String::from_cstr("\xED\x95 \xC0\xAF \xED\xA0\x80 \x80");
+    String bad = String::from_c("\xED\x95 \xC0\xAF \xED\xA0\x80 \x80");
 
     while (bad.len > 0)
     {
@@ -22,7 +22,7 @@ func main() -> int
     }
 
     printf("\n");
-    printf("count %d\n", Utf8::count(String::from_cstr("안녕 hi")));
+    printf("count %d\n", Utf8::count(String::from_c("안녕 hi")));
 
     Buf out = Buf {};
 
@@ -39,7 +39,7 @@ func main() -> int
     printf("%.*s %d\n", text.len, text.data, text.len);
 
     // back to front, with the same bad bytes as front to back
-    String back = String::from_cstr("a한😀\xED\x95 \x80");
+    String back = String::from_c("a한😀\xED\x95 \x80");
 
     while (back.len > 0)
     {
@@ -48,27 +48,27 @@ func main() -> int
 
     printf("\n");
 
-    String word = String::from_cstr("안녕 hi");
+    String word = String::from_c("안녕 hi");
     String part = Utf8::sub(word, 1, 4);
 
-    printf("peek %x %d %.*s\n", Utf8::peek(word), Utf8::peek(String::from_cstr("")), word.len, word.data);
+    printf("peek %x %d %.*s\n", Utf8::peek(word), Utf8::peek(String::from_c("")), word.len, word.data);
     Utf8Char a;
     Utf8Char b;
     Utf8Char c;
     Utf8Char d;
 
     printf("encode_out %s %s %s %d\n", Utf8::encode_out('a', a), Utf8::encode_out(Utf8::peek(word), b), Utf8::encode_out(-1, c), (int)strlen(Utf8::encode_out(0x1F600, d)));
-    printf("first %s [%s] %s\n", Utf8::first(word, a), Utf8::first(String::from_cstr(""), b), Utf8::first(String::from_cstr("\xFFa"), c));
+    printf("first %s [%s] %s\n", Utf8::first(word, a), Utf8::first(String::from_c(""), b), Utf8::first(String::from_c("\xFFa"), c));
     printf("encode %s%s %s\n", Utf8::encode(0xD55C), Utf8::encode(0xAE00), Utf8::encode(Utf8::peek(word)));
     printf("size %d %d %d %d %d\n", Utf8::size('a'), Utf8::size(0xE9), Utf8::size(0xD55C), Utf8::size(0x1F600), Utf8::size(0xD800));
-    printf("valid %d %d\n", Utf8::valid(word), Utf8::valid(String::from_cstr("a\xFF")));
+    printf("valid %d %d\n", Utf8::valid(word), Utf8::valid(String::from_c("a\xFF")));
     printf("offset %d %d sub %.*s\n", Utf8::offset(word, 2), Utf8::offset(word, 99), part.len, part.data);
 
     Buf clean = Buf {};
 
     defer Buf::free(&clean);
 
-    Utf8::clean(&clean, String::from_cstr("a\xFF\xED\x95\x62"));
+    Utf8::clean(&clean, String::from_c("a\xFF\xED\x95\x62"));
     printf("%s %d\n", clean.data, Utf8::valid(Buf::text(clean)));
 
     return 0;

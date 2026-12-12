@@ -32,7 +32,7 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
 {
     before = Hover::trim(before);
 
-    if (!String::starts(before, String::from_cstr("#")))
+    if (!String::starts(before, String::from_c("#")))
     {
         return 0;
     }
@@ -60,27 +60,27 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
     {
         Complete::some_files(doc, "\"./", "\"", 1, out);
     }
-    else if (String::starts(before, String::from_cstr("#include")) && String::ends(before, "::"))
+    else if (String::starts(before, String::from_c("#include")) && String::ends(before, "::"))
     {
         Complete::libs(doc, "{", "}", out);
     }
-    else if (String::starts(before, String::from_cstr("#include")) && String::ends(before, "\"./"))
+    else if (String::starts(before, String::from_c("#include")) && String::ends(before, "\"./"))
     {
         Complete::files(doc, "", out);
     }
-    else if (String::starts(before, String::from_cstr("#include")) && String::ends(before, "\""))
+    else if (String::starts(before, String::from_c("#include")) && String::ends(before, "\""))
     {
         Complete::files(doc, "./", out);
     }
-    else if (String::starts(before, String::from_cstr("#module")) && String::ends(before, "\"./"))
+    else if (String::starts(before, String::from_c("#module")) && String::ends(before, "\"./"))
     {
         Complete::headers(doc, "", out);
     }
-    else if (String::starts(before, String::from_cstr("#module")) && String::ends(before, "\""))
+    else if (String::starts(before, String::from_c("#module")) && String::ends(before, "\""))
     {
         Complete::headers(doc, "./", out);
     }
-    else if (String::starts(before, String::from_cstr("#include")) && String::has(before, '{'))
+    else if (String::starts(before, String::from_c("#include")) && String::has(before, '{'))
     {
         Complete::libs(doc, "", "", out);
     }
@@ -149,7 +149,7 @@ static func Complete::macros(Doc* doc, int line, Buf* out)
     {
         Decl* decl = &eval.decls.data[i];
 
-        if ((decl.kind == DeclKind::Macro || decl.is_macro) && !String::starts(decl.name, String::from_cstr("__")))
+        if ((decl.kind == DeclKind::Macro || decl.is_macro) && !String::starts(decl.name, String::from_c("__")))
         {
             Complete::item(out, decl.name, 21);
         }
@@ -159,14 +159,14 @@ static func Complete::macros(Doc* doc, int line, Buf* out)
     {
         String text = Hover::trim(Text::line(doc.text, i));
 
-        if (!String::starts(text, String::from_cstr("#")))
+        if (!String::starts(text, String::from_c("#")))
         {
             continue;
         }
 
         text = Hover::trim(String::sub(text, 1, text.len));
 
-        if (String::starts(text, String::from_cstr("define ")))
+        if (String::starts(text, String::from_c("define ")))
         {
             text = Hover::trim(String::sub(text, 7, text.len));
             Complete::item(out, String::head(text, Text::word_end(text, 0)), 21);

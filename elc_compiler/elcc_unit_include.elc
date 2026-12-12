@@ -52,7 +52,7 @@ static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string p
         .file = from,
         .line = decl.line,
         .msg = "no such file",
-        .name = String::from_cstr(path),
+        .name = String::from_c(path),
     };
 
     Dynarr::push(&self.diags, diag);
@@ -61,7 +61,7 @@ static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string p
 // #include "./x.elc", #include elcl::{Mem, String} or #include <stdio.h>
 static func Unit::include(Unit* self, c_string from, Decl* decl)
 {
-    if (decl.path.len == 0 && String::starts(decl.name, String::from_cstr("<")))
+    if (decl.path.len == 0 && String::starts(decl.name, String::from_c("<")))
     {
         Unit::header(self, from, decl);
 

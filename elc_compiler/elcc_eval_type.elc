@@ -26,7 +26,7 @@ static func is_number(String name) -> int
 func Type::named(c_string name) -> Type
 {
     return Type {
-        .name = String::from_cstr(name),
+        .name = String::from_c(name),
     };
 }
 
@@ -39,9 +39,9 @@ func Type::is_number(Type self) -> int
 // 2 long, 3 long long, 4 float, 5 double, 6 long double
 func Type::rank(Type self) -> int
 {
-    if (String::find(self.name, String::from_cstr("double")) >= 0)
+    if (String::find(self.name, String::from_c("double")) >= 0)
     {
-        return String::find(self.name, String::from_cstr("long")) >= 0 ? 6 : 5;
+        return String::find(self.name, String::from_c("long")) >= 0 ? 6 : 5;
     }
 
     if (String::is(self.name, "float"))
@@ -49,18 +49,18 @@ func Type::rank(Type self) -> int
         return 4;
     }
 
-    if (String::find(self.name, String::from_cstr("long long")) >= 0)
+    if (String::find(self.name, String::from_c("long long")) >= 0)
     {
         return 3;
     }
 
-    return String::find(self.name, String::from_cstr("long")) >= 0 ? 2 : 1;
+    return String::find(self.name, String::from_c("long")) >= 0 ? 2 : 1;
 }
 
 // char and short become int in a + b, as in C
 func Type::promote(Type self) -> Type
 {
-    if (Type::rank(self) == 1 && String::find(self.name, String::from_cstr("int")) < 0
+    if (Type::rank(self) == 1 && String::find(self.name, String::from_c("int")) < 0
         && !String::is(self.name, "unsigned"))
     {
         return Type::named("int");

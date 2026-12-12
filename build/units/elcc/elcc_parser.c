@@ -183,7 +183,7 @@ String Lexer_raw(Lexer* self)
         if (c == 0)
         {
             Lexer_fail(self, "unclosed inline block");
-            return String_from_cstr("");
+            return String_from_c("");
         }
         if (c == '"' || c == '\'')
         {
@@ -313,7 +313,7 @@ void Parser_fail(Parser* self, char* expected)
 {
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_cstr(expected), .join = "but found", .other = self->token.text, };
+        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = "but found", .other = self->token.text, };
         Dynarr_push_Diag(&self->diags, diag);
     }
     Lexer_stop(&self->lexer);
@@ -388,9 +388,9 @@ static int Parser_is_number_word(String word)
 
 static Type Parser_func_type(Parser* self)
 {
-    Type type = (Type){ .name = String_from_cstr("func"), };
+    Type type = (Type){ .name = String_from_c("func"), };
     Dynarr_Type params = (Dynarr_Type){ 0 };
-    Type ret = (Type){ .name = String_from_cstr("void"), };
+    Type ret = (Type){ .name = String_from_c("void"), };
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
     {
@@ -950,7 +950,7 @@ static void Parser_end(Parser* self)
     }
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_cstr(";"), .join = "after", .other = self->last.text, };
+        Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_c(";"), .join = "after", .other = self->last.text, };
         Dynarr_push_Diag(&self->diags, diag);
     }
     Parser_fail(self, ";");

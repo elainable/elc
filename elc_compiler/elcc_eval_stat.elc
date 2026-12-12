@@ -26,7 +26,7 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     }
     else if ((stat.kind == StatKind::Break || stat.kind == StatKind::Continue) && self.jump_out)
     {
-        Eval::error(self, stat.line, String::from_cstr(""), "cannot leave a defer with", String::from_cstr(stat.kind == StatKind::Break ? "break" : "continue"));
+        Eval::error(self, stat.line, String::from_c(""), "cannot leave a defer with", String::from_c(stat.kind == StatKind::Break ? "break" : "continue"));
     }
     else if (stat.kind == StatKind::Case)
     {
@@ -55,10 +55,17 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
     {
         Eval::ret(self, stat);
     }
-    else if (stat.kind == StatKind::Directive && stat.decl != 0)
+    else if (stat.kind == StatKind::Directive)
     {
+        String word = Eval::directive_word(stat.text);
+
+        self.cond_depth += String::is_any(word, "if ifdef ifndef") - String::is(word, "endif");
+
         // a #define in a block: C works out what the name is
-        Eval::push_var(self, Maybe::nothing::<Type>(), stat.decl.name, stat.line);
+        if (stat.decl != 0)
+        {
+            Eval::push_var(self, Maybe::nothing::<Type>(), stat.decl.name, stat.line);
+        }
     }
 
     return Maybe::just(Type::named("void"));
@@ -68,6 +75,10 @@ func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
 static func Eval::for_stat(Eval* self, Stat* stat)
 {
     int vars_len = self.vars.len;
+    int scope = self.scope;
+
+    // for (int i ...) has a scope of its own around the body
+    self.scope = vars_len;
 
     if (stat.init != 0)
     {
@@ -86,6 +97,7 @@ static func Eval::for_stat(Eval* self, Stat* stat)
 
     Eval::block(self, stat.body);
     self.vars.len = vars_len;
+    self.scope = scope;
 }
 
 static func Eval::defer(Eval* self, Stat* stat)
@@ -103,7 +115,7 @@ static func Eval::ret(Eval* self, Stat* stat)
 {
     if (self.in_defer > 0)
     {
-        Eval::error(self, stat.line, String::from_cstr(""), "cannot leave a defer with", String::from_cstr("return"));
+        Eval::error(self, stat.line, String::from_c(""), "cannot leave a defer with", String::from_c("return"));
     }
 
     Maybe<Type> want = Maybe::just(Type::named("void"));

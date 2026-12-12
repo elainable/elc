@@ -12,7 +12,7 @@ func log(char* format, ...)
 
 func main() -> int
 {
-    String  s = String::from_cstr("hi");
+    String  s = String::from_c("hi");
     Buf     out = Buf {};
     long    l = 1;
     Point   p = Point { .x = 1 };

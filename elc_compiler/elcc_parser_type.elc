@@ -12,9 +12,9 @@ static func Parser::is_number_word(String word) -> int
 // func(int, int) -> int, a pointer to a func: its args are the return type, then the params
 static func Parser::func_type(Parser* self) -> Type
 {
-    Type            type = Type { .name = String::from_cstr("func") };
+    Type            type = Type { .name = String::from_c("func") };
     Dynarr<Type>    params = Dynarr<Type> {};
-    Type            ret = Type { .name = String::from_cstr("void") };
+    Type            ret = Type { .name = String::from_c("void") };
 
     Parser::expect(self, "(");
 

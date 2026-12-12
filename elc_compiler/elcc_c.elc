@@ -56,7 +56,7 @@ func CReader::header(String name) -> CReader
     // one not found yet may be found once compile_flags.txt has its folder
     if (reader.found)
     {
-        HashMap::set(&readers, String::from_cstr(String::to_c(name)), reader);
+        HashMap::set(&readers, String::from_c(String::to_c(name)), reader);
     }
 
     return reader;

@@ -11,8 +11,8 @@
 // ```
 // HashMap<String, int> ages = HashMap<String, int> {};
 //
-// HashMap::set(&ages, String::from_cstr("kim"), 30);
-// HashMap::get(&ages, String::from_cstr("kim")).value; // 30
+// HashMap::set(&ages, String::from_c("kim"), 30);
+// HashMap::get(&ages, String::from_c("kim")).value; // 30
 // ```
 struct HashMap<K: Hash + Eq, V>
 {
@@ -51,7 +51,7 @@ func HashMap::has<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> int
 // The value of `key`; Nothing when it is not there.
 //
 // ```
-// Maybe<int> age = HashMap::get(&ages, String::from_cstr("lee"));
+// Maybe<int> age = HashMap::get(&ages, String::from_c("lee"));
 //
 // age.kind == MaybeKind::Nothing; // 1 when "lee" is not there
 // ```
@@ -72,7 +72,7 @@ func HashMap::get<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
 // A new key may grow the map, which moves `keys` and `values`.
 //
 // ```
-// HashMap::set(&ages, String::from_cstr("kim"), 31);
+// HashMap::set(&ages, String::from_c("kim"), 31);
 // ```
 func HashMap::set<K: Hash + Eq, V>(HashMap<K, V>* self, K key, V value)
 {

@@ -43,13 +43,13 @@ inline {
 // The caller frees the result.
 //
 // ```
-// Path::join("a/b", String::from_cstr("./c.elc")); // "a/b/c.elc"
+// Path::join("a/b", String::from_c("./c.elc")); // "a/b/c.elc"
 // ```
 func Path::join(char* dir, String name) -> char*
 {
     Buf path = Buf {};
 
-    if (String::starts(name, String::from_cstr("./")))
+    if (String::starts(name, String::from_c("./")))
     {
         name.data = name.data + 2;
         name.len = name.len - 2;

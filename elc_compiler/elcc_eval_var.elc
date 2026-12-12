@@ -6,6 +6,9 @@ struct Var
     Maybe<Type> type;
     String      name;
     int         line;
+
+    // declared under an #if: another branch may declare it too
+    int         in_cond;
 }
 
 func Eval::push_var(Eval* self, Maybe<Type> type, String name, int line)
@@ -14,6 +17,7 @@ func Eval::push_var(Eval* self, Maybe<Type> type, String name, int line)
         .type = type,
         .name = name,
         .line = line,
+        .in_cond = self.cond_depth > 0,
     };
 
     Dynarr::push(&self.vars, var);
@@ -37,8 +41,26 @@ func Eval::find_var(Eval* self, String name) -> int
     return -1;
 }
 
+// a name declared twice in one block, or a param declared again in the body, as C tells;
+// an inner block may hide it. Two that are both under an #if may be in other branches,
+// #ifdef A ... #else ...; one under it and one not are twice when A is set
+func Eval::declare_ok(Eval* self, String name, int line)
+{
+    for (int i = self.scope; i < self.vars.len; i++)
+    {
+        if (String::eq(self.vars.data[i].name, name) && !(self.vars.data[i].in_cond && self.cond_depth > 0))
+        {
+            Eval::error(self, line, name, "already declared", name);
+
+            return;
+        }
+    }
+}
+
 static func Eval::var(Eval* self, Decl* decl)
 {
+    Eval::declare_ok(self, decl.name, decl.line);
+
     Maybe<Type> type = Eval::resolve(self, decl.type[0]);
 
     if (type.kind == MaybeKind::Just)

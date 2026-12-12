@@ -54,6 +54,6 @@ func Eval::inline_value(Eval* self, Expr* expr)
 {
     if (Inline::has_statements(Inline::value(expr.text)))
     {
-        Eval::error(self, expr.line, expr.span, "an inline value is one C expression; for statements use an inline func body, not", String::from_cstr(";"));
+        Eval::error(self, expr.line, expr.span, "an inline value is one C expression; for statements use an inline func body, not", String::from_c(";"));
     }
 }

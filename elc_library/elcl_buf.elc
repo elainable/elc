@@ -63,7 +63,7 @@ func Buf::add_str(Buf* self, String text)
 // ```
 func Buf::add(Buf* self, char* text)
 {
-    Buf::add_str(self, String::from_cstr(text));
+    Buf::add_str(self, String::from_c(text));
 }
 
 // Adds `value` in decimal.

@@ -5,7 +5,7 @@
 // The last place moves into its place, so `keys` and `values` stay packed.
 //
 // ```
-// HashMap::remove(&ages, String::from_cstr("kim")).value; // 30
+// HashMap::remove(&ages, String::from_c("kim")).value; // 30
 // ```
 func HashMap::remove<K: Hash + Eq, V>(HashMap<K, V>* self, K key) -> Maybe<V>
 {

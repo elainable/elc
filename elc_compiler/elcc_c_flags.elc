@@ -12,16 +12,16 @@ func Pre::flags(c_string path)
 
     for (;;)
     {
-        c_string text = File::read(Path::join(dir, String::from_cstr("compile_flags.txt")));
+        c_string text = File::read(Path::join(dir, String::from_c("compile_flags.txt")));
 
         if (text != 0)
         {
-            Pre::add_flags(dir, String::from_cstr(text));
+            Pre::add_flags(dir, String::from_c(text));
 
             return;
         }
 
-        if (dir[0] == 0 || String::is(String::from_cstr(dir), "/"))
+        if (dir[0] == 0 || String::is(String::from_c(dir), "/"))
         {
             return;
         }
@@ -57,11 +57,11 @@ static func Pre::add_flags(c_string dir, String text)
         {
             next_is_define = 1;
         }
-        else if (String::starts(line, String::from_cstr("-I")))
+        else if (String::starts(line, String::from_c("-I")))
         {
             Pre::add_flag_dir(dir, String::sub(line, 2, line.len));
         }
-        else if (String::starts(line, String::from_cstr("-D")))
+        else if (String::starts(line, String::from_c("-D")))
         {
             Pre::add_define(String::to_c(String::sub(line, 2, line.len)));
         }
@@ -70,7 +70,7 @@ static func Pre::add_flags(c_string dir, String text)
 
 static func Pre::add_flag_dir(c_string dir, String name)
 {
-    if (String::starts(name, String::from_cstr("/")))
+    if (String::starts(name, String::from_c("/")))
     {
         Pre::add_dir(String::to_c(name));
 

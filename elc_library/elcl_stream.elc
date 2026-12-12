@@ -8,7 +8,7 @@
 // Call them on the stream, `Stream::next(&in)`, or as `S::next(in)` with `<S: Stream>`.
 //
 // ```
-// Utf8Stream in = Stream::from(String::from_cstr("한글"));
+// Utf8Stream in = Stream::from(String::from_c("한글"));
 //
 // while (Stream::more(&in))
 // {
@@ -34,7 +34,7 @@ func Stream::more<S: Stream>(S* in) -> int
 // It compares with `==`, so it is for streams of numbers, like the code points of `Utf8Stream`.
 //
 // ```
-// Utf8Stream in = Stream::from(String::from_cstr("(한)"));
+// Utf8Stream in = Stream::from(String::from_c("(한)"));
 //
 // Stream::eat(&in, '(');    // 1
 // Stream::eat(&in, 0xD55C); // 1

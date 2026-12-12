@@ -35,12 +35,12 @@ static void print_diag(Unit* unit, Diag diag)
 
 int main(int argc, char** argv)
 {
-    if (argc == 2 && String_is(String_from_cstr(argv[1]), "--version"))
+    if (argc == 2 && String_is(String_from_c(argv[1]), "--version"))
     {
         printf("elcc %s\n", ELC_VERSION);
         return 0;
     }
-    if (argc >= 2 && String_is(String_from_cstr(argv[1]), "run"))
+    if (argc >= 2 && String_is(String_from_c(argv[1]), "run"))
     {
         return Run_main(argc - 2, argv + 2);
     }
@@ -48,12 +48,12 @@ int main(int argc, char** argv)
     Dynarr_charp files = (Dynarr_charp){ 0 };
     for (int i = 1; i < argc; i++)
     {
-        String arg = String_from_cstr(argv[i]);
+        String arg = String_from_c(argv[i]);
         if (String_is(arg, "-g"))
         {
             lines = 1;
         }
-        else if (String_starts(arg, String_from_cstr("-")))
+        else if (String_starts(arg, String_from_c("-")))
         {
             int used = take_flag(argc, argv, i);
             if (used <= 0)
@@ -78,7 +78,7 @@ int main(int argc, char** argv)
     {
         return 1;
     }
-    if (String_ends(String_from_cstr(files.data[1]), "/"))
+    if (String_ends(String_from_c(files.data[1]), "/"))
     {
         return write_units(&unit, files.data[1], lines);
     }
@@ -94,7 +94,7 @@ int main(int argc, char** argv)
 
 static String source_name(char* unit)
 {
-    String name = String_from_cstr(unit);
+    String name = String_from_c(unit);
     Buf out = (Buf){ 0 };
     if (String_ends(name, ".h"))
     {
@@ -119,7 +119,7 @@ static int write_units(Unit* unit, char* dir, int lines)
         transpiler.lines = lines;
         transpiler.deps = Unit_deps(unit, name);
         Transpiler_write(&transpiler);
-        if (!File_write(Path_join(dir, String_from_cstr(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
+        if (!File_write(Path_join(dir, String_from_c(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
         {
             print_usage();
             return 1;
@@ -138,9 +138,9 @@ static void print_usage(void)
 
 static int take_flag(int argc, char** argv, int i)
 {
-    String arg = String_from_cstr(argv[i]);
-    int is_dir = String_starts(arg, String_from_cstr("-I"));
-    int is_define = String_starts(arg, String_from_cstr("-D"));
+    String arg = String_from_c(argv[i]);
+    int is_dir = String_starts(arg, String_from_c("-I"));
+    int is_define = String_starts(arg, String_from_c("-D"));
     if (!is_dir && !is_define)
     {
         return 0;
@@ -207,8 +207,8 @@ int Run_main(int argc, char** argv)
         fprintf(stderr, "elcc run: can't make a temporary folder\n");
         return 1;
     }
-    char* source = Path_join(dir, String_from_cstr("main.c"));
-    char* program = Path_join(dir, String_from_cstr("main"));
+    char* source = Path_join(dir, String_from_c("main.c"));
+    char* program = Path_join(dir, String_from_c("main"));
     int status = Run_build(&unit, source, program, flags.cc);
     if (status != 0)
     {
@@ -237,7 +237,7 @@ static RunFlags Run_flags(int argc, char** argv)
     int i = 0;
     while (i < argc && argv[i][0] == '-')
     {
-        if (String_is(String_from_cstr(argv[i]), "-g"))
+        if (String_is(String_from_c(argv[i]), "-g"))
         {
             i++;
             continue;

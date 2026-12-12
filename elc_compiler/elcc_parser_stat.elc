@@ -124,7 +124,7 @@ static func Parser::end(Parser* self)
             .line = self.last.line,
             .span = self.last.text,
             .msg = "expected",
-            .name = String::from_cstr(";"),
+            .name = String::from_c(";"),
             .join = "after",
             .other = self.last.text,
         };

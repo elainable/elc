@@ -43,7 +43,7 @@ func Pre::dirs() -> Dynarr<c_string>
 
 static func Pre::split_dirs(Dynarr<c_string>* dirs, c_string text)
 {
-    String rest = String::from_cstr(text);
+    String rest = String::from_c(text);
 
     while (rest.len > 0)
     {

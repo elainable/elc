@@ -29,7 +29,7 @@ func main() -> int
     Dynarr<int>             nums = Dynarr::new::<int>();
     List<long>              list = List::new::<long>();
     int                     raw[] = { 1, 2, 3 };
-    String                  kim = String::from_cstr("kim");
+    String                  kim = String::from_c("kim");
 
     HashMap::set(&ages, kim, 30);
     twice(&ages, kim);

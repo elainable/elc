@@ -35,7 +35,7 @@ func main() -> int
         HashMap::set(&ages, Buf::text(name), i);
     }
 
-    printf("hashmap %d %d\n", ages.keys.len, HashMap::get(&ages, String::from_cstr("n42")).value);
+    printf("hashmap %d %d\n", ages.keys.len, HashMap::get(&ages, String::from_c("n42")).value);
 
     ArenaMark   mark = Arena::mark(&arena);
     int         blocks = arena.blocks.len;
@@ -72,7 +72,7 @@ func main() -> int
     printf("buf %s %d\n", out.data, out.len);
     Buf::free(&out);
 
-    String  dup = String::dup(String::from_cstr("same"));
+    String  dup = String::dup(String::from_c("same"));
     int*    one = Mem::box(1);
 
     printf("dup %s %d\n", dup.data, one[0]);

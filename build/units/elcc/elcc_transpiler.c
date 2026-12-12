@@ -756,7 +756,7 @@ static void Transpiler_ret_defers(Transpiler* self, Stat* stat)
     if (stat->expr != 0)
     {
         Transpiler_newline(self);
-        Transpiler_declarator(self, self->eval.current->type[0], String_from_cstr("elc_ret"), (Dynarr_Expr){ 0 });
+        Transpiler_declarator(self, self->eval.current->type[0], String_from_c("elc_ret"), (Dynarr_Expr){ 0 });
         Buf_add(self->out, " = ");
         Transpiler_value(self, stat->expr);
         Buf_add(self->out, ";");
@@ -1265,7 +1265,7 @@ static void Transpiler_decl(Transpiler* self, Decl* decl)
     {
         return;
     }
-    if (decl->kind == DeclKind_Include && decl->path.len == 0 && String_starts(decl->name, String_from_cstr("<")))
+    if (decl->kind == DeclKind_Include && decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
     {
         Transpiler_include(self, decl);
     }
@@ -1430,6 +1430,7 @@ static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value)
 
 static void Eval_var(Eval* self, Decl* decl)
 {
+    Eval_declare_ok(self, decl->name, decl->line);
     Maybe_Type type = Eval_resolve(self, decl->type[0]);
     if (type.kind == MaybeKind_Just)
     {

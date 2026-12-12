@@ -6,7 +6,7 @@ static Maybe_long Maybe_just_long(long value);
 static Maybe_double Maybe_nothing_double(void);
 static Maybe_double Maybe_just_double(double value);
 
-String String_from_cstr(char* text)
+String String_from_c(char* text)
 {
     return (String){ .data = text, .len = (strlen(text)), };
 }
@@ -65,7 +65,7 @@ int String_starts(String self, String head)
 
 int String_ends(String self, char* tail)
 {
-    String end = String_from_cstr(tail);
+    String end = String_from_c(tail);
     if (self.len < end.len)
     {
         return 0;
@@ -143,7 +143,7 @@ String String_cut(String* rest, char sep)
 
 int String_is_any(String self, char* words)
 {
-    String rest = String_from_cstr(words);
+    String rest = String_from_c(words);
     while (rest.len > 0)
     {
         if (String_eq(String_cut(&rest, ' '), self))
@@ -195,6 +195,24 @@ Maybe_double String_to_double(String self)
         return Maybe_nothing_double();
     }
     return Maybe_just_double(value);
+}
+
+String String_format(char* format, ...)
+{
+    va_list args;
+    va_list again;
+
+    va_start(args, format);
+    va_copy(again, args);
+
+    int     n = vsnprintf(0, 0, format, args);
+    char    *data = malloc(n + 1);
+
+    va_end(args);
+    vsnprintf(data, n + 1, format, again);
+    va_end(again);
+
+    return (String){ .data = data, .len = n };
 }
 
 static Maybe_long Maybe_nothing_long(void)

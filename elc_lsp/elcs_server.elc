@@ -20,7 +20,7 @@ static func Server::roots(Server* self, char* body)
 {
     Maybe<String> folders = Json::get(body, "workspaceFolders");
 
-    if (folders.kind == MaybeKind::Just && String::starts(folders.value, String::from_cstr("[")))
+    if (folders.kind == MaybeKind::Just && String::starts(folders.value, String::from_c("[")))
     {
         c_string    at = String::to_c(folders.value);
         int         len = 0;
@@ -38,7 +38,7 @@ static func Server::roots(Server* self, char* body)
 
     Maybe<String> root = Json::get(body, "rootUri");
 
-    if (self.roots.len == 0 && root.kind == MaybeKind::Just && String::starts(root.value, String::from_cstr("\"")))
+    if (self.roots.len == 0 && root.kind == MaybeKind::Just && String::starts(root.value, String::from_c("\"")))
     {
         Dynarr::push(&self.roots, Path::from_uri(Json::text(root.value)));
     }
@@ -51,7 +51,7 @@ func Server::handle(Server* self, char* body)
 
     // $/cancelRequest and the like are notifications: the "id" in their params is another
     // message's, and an answer to it would be a second one
-    if (method.kind == MaybeKind::Nothing || String::starts(method.value, String::from_cstr("\"$/")))
+    if (method.kind == MaybeKind::Nothing || String::starts(method.value, String::from_c("\"$/")))
     {
         return;
     }

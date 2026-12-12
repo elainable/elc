@@ -4,7 +4,7 @@
 // printf, Buf::addf, func log(char* format, ...). -1 when there is none; scanf takes pointers
 static func Eval::format_param(Decl* func, String name) -> int
 {
-    if (!func.is_variadic || func.fields.len == 0 || String::find(name, String::from_cstr("scanf")) >= 0
+    if (!func.is_variadic || func.fields.len == 0 || String::find(name, String::from_c("scanf")) >= 0
         || !String::is_any(func.fields.data[func.fields.len - 1].name, "format fmt __format __fmt"))
     {
         return -1;
@@ -40,7 +40,7 @@ static func Eval::format_kinds(String format, Buf* kinds)
         }
 
         // flags, width and precision; a * takes an int
-        while (i < format.len && String::has(String::from_cstr("-+ #0123456789.*'"), format.data[i]))
+        while (i < format.len && String::has(String::from_c("-+ #0123456789.*'"), format.data[i]))
         {
             if (format.data[i] == '*')
             {
@@ -54,12 +54,12 @@ static func Eval::format_kinds(String format, Buf* kinds)
         String  rest = String::sub(format, i, format.len);
         int     size = 0;
 
-        if (String::starts(rest, String::from_cstr("hh")) || String::starts(rest, String::from_cstr("ll")))
+        if (String::starts(rest, String::from_c("hh")) || String::starts(rest, String::from_c("ll")))
         {
             size = rest.data[0] == 'l' ? 2 : 0;
             i += 2;
         }
-        else if (rest.len > 0 && String::has(String::from_cstr("hlzjtqL"), rest.data[0]))
+        else if (rest.len > 0 && String::has(String::from_c("hlzjtqL"), rest.data[0]))
         {
             size = rest.data[0] == 'h' ? 0 : rest.data[0] == 'q' ? 2 : rest.data[0] == 'L' ? 3 : 1;
             i++;
@@ -67,11 +67,11 @@ static func Eval::format_kinds(String format, Buf* kinds)
 
         char c = i < format.len ? format.data[i] : 0;
 
-        if (c != 0 && String::has(String::from_cstr("diouxX"), c))
+        if (c != 0 && String::has(String::from_c("diouxX"), c))
         {
             Buf::add_char(kinds, size == 3 ? '?' : size == 2 ? 'L' : size == 1 ? 'l' : 'i');
         }
-        else if (c != 0 && String::has(String::from_cstr("fFeEgGaA"), c))
+        else if (c != 0 && String::has(String::from_c("fFeEgGaA"), c))
         {
             Buf::add_char(kinds, size == 3 ? 'D' : 'd');
         }
@@ -121,17 +121,17 @@ static func Eval::format_kind(Eval* self, Type type) -> char
         return 0;
     }
 
-    if (String::find(type.name, String::from_cstr("double")) >= 0 || String::is(type.name, "float"))
+    if (String::find(type.name, String::from_c("double")) >= 0 || String::is(type.name, "float"))
     {
         return String::is(type.name, "long double") ? 'D' : 'd';
     }
 
-    if (String::find(type.name, String::from_cstr("long long")) >= 0)
+    if (String::find(type.name, String::from_c("long long")) >= 0)
     {
         return 'L';
     }
 
-    return String::find(type.name, String::from_cstr("long")) >= 0 ? 'l' : 'i';
+    return String::find(type.name, String::from_c("long")) >= 0 ? 'l' : 'i';
 }
 
 // the type a format letter wants, for errors
@@ -140,19 +140,19 @@ static func Eval::format_want(char kind) -> String
     switch (kind)
     {
         case 'l':
-            return String::from_cstr("long");
+            return String::from_c("long");
         case 'L':
-            return String::from_cstr("long long");
+            return String::from_c("long long");
         case 'd':
-            return String::from_cstr("double");
+            return String::from_c("double");
         case 'D':
-            return String::from_cstr("long double");
+            return String::from_c("long double");
         case 's':
-            return String::from_cstr("char*");
+            return String::from_c("char*");
         case 'p':
-            return String::from_cstr("a pointer");
+            return String::from_c("a pointer");
         default:
-            return String::from_cstr("int");
+            return String::from_c("int");
     }
 }
 

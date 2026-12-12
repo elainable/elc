@@ -65,7 +65,7 @@ static func CReader::param(CReader* self, int start, int end, Decl* decl)
 
     int     name = -1;
     Field   param = Field {
-        .name = String::from_cstr("arg"),
+        .name = String::from_c("arg"),
         .type = CReader::param_type(self, start, end, &name),
         .line = decl.line,
     };

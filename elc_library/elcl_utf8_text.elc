@@ -17,7 +17,7 @@ func Utf8::valid(String s) -> int
 // The byte where code point `n` (from 0) of `s` starts; `s.len` when `s` has fewer.
 //
 // ```
-// Utf8::offset(String::from_cstr("한a"), 1); // 3
+// Utf8::offset(String::from_c("한a"), 1); // 3
 // ```
 func Utf8::offset(String s, int n) -> int
 {
@@ -35,7 +35,7 @@ func Utf8::offset(String s, int n) -> int
 // code points. Past the end is cut to the end. No bytes are copied.
 //
 // ```
-// Utf8::sub(String::from_cstr("안녕 hi"), 1, 4); // "녕 h"
+// Utf8::sub(String::from_c("안녕 hi"), 1, 4); // "녕 h"
 // ```
 func Utf8::sub(String s, int start, int end) -> String
 {
@@ -47,7 +47,7 @@ func Utf8::sub(String s, int start, int end) -> String
 // ```
 // Buf out = Buf {};
 //
-// Utf8::clean(&out, String::from_cstr("a\xFFb")); // "a�b"
+// Utf8::clean(&out, String::from_c("a\xFFb")); // "a�b"
 // ```
 func Utf8::clean(Buf* out, String s)
 {

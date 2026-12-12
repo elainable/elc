@@ -3,6 +3,8 @@
 
 #include <string.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <stdarg.h>
 #include "elcl_c.h"
 #include "elcl_hash.h"
 #include "elcl_eq.h"
@@ -43,7 +45,7 @@ struct Maybe_double
 };
 #endif
 
-String String_from_cstr(char* text);
+String String_from_c(char* text);
 int String_is(String self, char* text);
 int String_eq(String self, String other);
 int String_cmp(String self, String other);
@@ -61,5 +63,6 @@ String String_dup(String self);
 char* String_to_c(String self);
 Maybe_long String_to_long(String self);
 Maybe_double String_to_double(String self);
+String String_format(char* format, ...);
 
 #endif

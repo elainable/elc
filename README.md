@@ -57,8 +57,8 @@ func main() -> int
 
     defer HashMap::free(&places);
 
-    HashMap::set(&places, String::from_cstr("home"), Point { .x = 1, .y = 2 });
-    Show::print(HashMap::get(&places, String::from_cstr("home")).value);
+    HashMap::set(&places, String::from_c("home"), Point { .x = 1, .y = 2 });
+    Show::print(HashMap::get(&places, String::from_c("home")).value);
 
     return 0;
 }
@@ -84,7 +84,7 @@ func main() -> int
 - `union { T ok; E err; };` in a struct: read as `r.ok`.
 - `defer` runs when its block is left, last first; `return x` gets `x` before.
 - Traits are static: `K::hash(key)` is `String_hash(key)` in C; `Show::show(3, &out)` is `int_show(3, &out)`.
-- A `"..."` format is checked against its args: `printf`, `Buf::addf`, any `func f(char* format, ...)`.
+- A `"..."` format is checked against its args: `printf`, `Buf::addf`, `String::format`, any `func f(char* format, ...)`.
 - `#include <stdio.h>` is read by elc itself, so C funcs, types and macros are checked.
   Headers: `-I` dirs, then `$ELC_INCLUDE`, else gcc's, `/usr/local/include`, `/usr/include`.
 
@@ -100,7 +100,7 @@ func main() -> int
 | `HashMap<K, V>` | `set`, `get`, `has`, `remove`, `clear`, `free` |
 | `HashSet<K>` | `add`, `has`, `remove`, `free` |
 | `List<T>` | `push`, `unshift`, `insert`, `remove`, `pop`, `shift`, `free` |
-| `String` | `find`, `sub`, `trim`, `cut` (up to a `char`), `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
+| `String` | `format` (printf, a new one), `find`, `sub`, `trim`, `cut` (up to a `char`), `is`, `is_any`, `starts`, `ends`, `dup`, `to_long`, `to_double`, `to_c` |
 | `Buf` | `add`, `addf` (printf), `text`, `clear`, `free` |
 | `Stream` | `next`, `peek` (`Nothing` at the end), `more`, `eat`; for a `String`'s code points, or `from` to keep `at` |
 | `Utf8` | `Utf8Code` (a code point, an `int`), `next`, `prev` (one off a `String`, -1 if bad), `peek`, `add`, `encode` (for `%s`), `encode_out`, `first` (into a `Utf8Char`), `clean` (to a `Buf`), `size`, `count`, `valid`, `offset`, `sub` |

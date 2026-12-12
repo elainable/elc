@@ -9,7 +9,7 @@ func main() -> int
     Show::print(' ');
     Show::print(2.5);
     Show::print(' ');
-    Show::print(String::from_cstr("text"));
+    Show::print(String::from_c("text"));
     Show::print('\n');
 
     Buf out = Buf {};

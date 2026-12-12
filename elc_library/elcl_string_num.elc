@@ -24,8 +24,8 @@ inline {
 // Takes decimal, `0x` hex and `0` octal, like `strtol` with base 0.
 //
 // ```
-// String::to_long(String::from_cstr("0x1f")).value; // 31
-// String::to_long(String::from_cstr("4x")).kind;    // MaybeKind::Nothing
+// String::to_long(String::from_c("0x1f")).value; // 31
+// String::to_long(String::from_c("4x")).kind;    // MaybeKind::Nothing
 // ```
 func String::to_long(String self) -> Maybe<long>
 {
@@ -49,7 +49,7 @@ func String::to_long(String self) -> Maybe<long>
 // Reads like `strtod`.
 //
 // ```
-// String::to_double(String::from_cstr("1.5")).value; // 1.5
+// String::to_double(String::from_c("1.5")).value; // 1.5
 // ```
 func String::to_double(String self) -> Maybe<double>
 {

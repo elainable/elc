@@ -67,7 +67,7 @@ func Pre::define(Pre* self, Dynarr<PTok> line, c_string file)
             if (String::is(line.data[i].text, "..."))
             {
                 macro.is_variadic = 1;
-                Dynarr::push(&macro.params, String::from_cstr("__VA_ARGS__"));
+                Dynarr::push(&macro.params, String::from_c("__VA_ARGS__"));
             }
             else if (line.data[i].kind == PKind::Ident)
             {

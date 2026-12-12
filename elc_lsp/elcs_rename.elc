@@ -56,7 +56,7 @@ func Rename::run(Server* server, Doc* doc, int line, int column, String name) ->
     Spot                target = Spot {};
     Dynarr<c_string>    paths = Dynarr<c_string> {};
 
-    if (!Define::spot(doc, line, column, &target) || !String::ends(String::from_cstr(target.file), ".elc"))
+    if (!Define::spot(doc, line, column, &target) || !String::ends(String::from_c(target.file), ".elc"))
     {
         Buf::add(&out, "null");
 

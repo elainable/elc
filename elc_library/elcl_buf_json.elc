@@ -5,7 +5,7 @@
 // Other control bytes become a space.
 //
 // ```
-// Buf::add_json(&out, String::from_cstr("say \"hi\"")); // "say \"hi\""
+// Buf::add_json(&out, String::from_c("say \"hi\"")); // "say \"hi\""
 // ```
 func Buf::add_json(Buf* self, String text)
 {

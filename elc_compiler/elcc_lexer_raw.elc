@@ -14,7 +14,7 @@ func Lexer::raw(Lexer* self) -> String
         {
             Lexer::fail(self, "unclosed inline block");
 
-            return String::from_cstr("");
+            return String::from_c("");
         }
 
         // skip C "strings" and 'c'haracters, they may hold braces

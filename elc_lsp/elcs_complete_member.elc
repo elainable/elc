@@ -16,7 +16,7 @@ static func Complete::members(Eval* eval, String receiver, Buf* out)
         {
             Complete::fields(&eval.decls.data[inner], out);
         }
-        else if (!String::starts(field.name, String::from_cstr("__")))
+        else if (!String::starts(field.name, String::from_c("__")))
         {
             // __ names are C library insides, like glibc's __sigaction_handler
             Complete::item(out, field.name, 5);

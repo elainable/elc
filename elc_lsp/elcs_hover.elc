@@ -27,7 +27,7 @@ static func Hover::trim(String self) -> String
 // C from a header: a #define and its \ lines, a struct up to its }, else the lines up to a ;
 static func Hover::c_code(char* text, int line, Buf* out)
 {
-    int is_define = String::starts(Hover::trim(Text::line(text, line)), String::from_cstr("#"));
+    int is_define = String::starts(Hover::trim(Text::line(text, line)), String::from_c("#"));
     int depth = 0;
 
     for (int end = line + 30; line < end; line++)
@@ -60,8 +60,8 @@ static func Hover::code(char* text, int line, Buf* out)
     Buf::add_str(out, Hover::trim(first));
     Buf::add(out, "\n");
 
-    if (!String::starts(first, String::from_cstr("struct")) && !String::starts(first, String::from_cstr("union")) && !String::starts(first, String::from_cstr("enum"))
-        && !String::starts(first, String::from_cstr("trait")))
+    if (!String::starts(first, String::from_c("struct")) && !String::starts(first, String::from_c("union")) && !String::starts(first, String::from_c("enum"))
+        && !String::starts(first, String::from_c("trait")))
     {
         return;
     }
@@ -76,7 +76,7 @@ static func Hover::code(char* text, int line, Buf* out)
         Buf::add_str(out, next);
         Buf::add(out, "\n");
 
-        if (String::starts(next, String::from_cstr("}")) || (next.len == 0 && Text::line(text, line + 1).len == 0))
+        if (String::starts(next, String::from_c("}")) || (next.len == 0 && Text::line(text, line + 1).len == 0))
         {
             return;
         }
@@ -107,7 +107,7 @@ func Hover::run(Doc* doc, int line, int column) -> Buf
         return out;
     }
 
-    if (String::ends(String::from_cstr(spot.file), ".elc"))
+    if (String::ends(String::from_c(spot.file), ".elc"))
     {
         Buf::add(&value, "```elc\n");
         Hover::code(text, spot.line - 1, &value);

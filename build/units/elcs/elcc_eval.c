@@ -73,7 +73,7 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_cstr("<")))
+        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_c("<")))
         {
             eval.has_c = 1;
         }
@@ -107,7 +107,7 @@ static void Eval_unique(Eval* self, Decl* decl, int index)
     }
     if (first >= 0 && first != index)
     {
-        Eval_error(self, decl->line, String_from_cstr(""), "already declared", name);
+        Eval_error(self, decl->line, String_from_c(""), "already declared", name);
     }
 }
 
@@ -206,7 +206,7 @@ static int is_number(String name)
 
 Type Type_named(char* name)
 {
-    return (Type){ .name = String_from_cstr(name), };
+    return (Type){ .name = String_from_c(name), };
 }
 
 int Type_is_number(Type self)
@@ -216,24 +216,24 @@ int Type_is_number(Type self)
 
 int Type_rank(Type self)
 {
-    if (String_find(self.name, String_from_cstr("double")) >= 0)
+    if (String_find(self.name, String_from_c("double")) >= 0)
     {
-        return String_find(self.name, String_from_cstr("long")) >= 0 ? 6 : 5;
+        return String_find(self.name, String_from_c("long")) >= 0 ? 6 : 5;
     }
     if (String_is(self.name, "float"))
     {
         return 4;
     }
-    if (String_find(self.name, String_from_cstr("long long")) >= 0)
+    if (String_find(self.name, String_from_c("long long")) >= 0)
     {
         return 3;
     }
-    return String_find(self.name, String_from_cstr("long")) >= 0 ? 2 : 1;
+    return String_find(self.name, String_from_c("long")) >= 0 ? 2 : 1;
 }
 
 Type Type_promote(Type self)
 {
-    if (Type_rank(self) == 1 && String_find(self.name, String_from_cstr("int")) < 0 && !String_is(self.name, "unsigned"))
+    if (Type_rank(self) == 1 && String_find(self.name, String_from_c("int")) < 0 && !String_is(self.name, "unsigned"))
     {
         return Type_named("int");
     }
@@ -914,13 +914,13 @@ void Eval_inline_value(Eval* self, Expr* expr)
 {
     if (Inline_has_statements(Inline_value(expr->text)))
     {
-        Eval_error(self, expr->line, expr->span, "an inline value is one C expression; for statements use an inline func body, not", String_from_cstr(";"));
+        Eval_error(self, expr->line, expr->span, "an inline value is one C expression; for statements use an inline func body, not", String_from_c(";"));
     }
 }
 
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line)
 {
-    Var var = (Var){ .type = type, .name = name, .line = line, };
+    Var var = (Var){ .type = type, .name = name, .line = line, .in_cond = self->cond_depth > 0, };
     Dynarr_push_Var(&self->vars, var);
 }
 
@@ -938,8 +938,21 @@ int Eval_find_var(Eval* self, String name)
     return -1;
 }
 
+void Eval_declare_ok(Eval* self, String name, int line)
+{
+    for (int i = self->scope; i < self->vars.len; i++)
+    {
+        if (String_eq(self->vars.data[i].name, name) && !(self->vars.data[i].in_cond && self->cond_depth > 0))
+        {
+            Eval_error(self, line, name, "already declared", name);
+            return;
+        }
+    }
+}
+
 static void Eval_var(Eval* self, Decl* decl)
 {
+    Eval_declare_ok(self, decl->name, decl->line);
     Maybe_Type type = Eval_resolve(self, decl->type[0]);
     if (type.kind == MaybeKind_Just)
     {
@@ -970,7 +983,7 @@ static char* int_type(String text)
 {
     int is_unsigned = 0;
     int longs = 0;
-    for (int i = text.len - 1; i > 0 && String_has(String_from_cstr("uUlL"), text.data[i]); i--)
+    for (int i = text.len - 1; i > 0 && String_has(String_from_c("uUlL"), text.data[i]); i--)
     {
         if (text.data[i] == 'u' || text.data[i] == 'U')
         {
@@ -1002,7 +1015,7 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         case ExprKind_CharLit:
         return Maybe_just_Type(Type_named("char"));
         case ExprKind_StringLit:
-        return Maybe_just_Type((Type){ .name = String_from_cstr("char"), .is_ptr = 1, });
+        return Maybe_just_Type((Type){ .name = String_from_c("char"), .is_ptr = 1, });
         case ExprKind_Path:
         return Eval_path(self, expr);
         case ExprKind_Unary:
@@ -1372,7 +1385,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
 
 static int Eval_format_param(Decl* func, String name)
 {
-    if (!func->is_variadic || func->fields.len == 0 || String_find(name, String_from_cstr("scanf")) >= 0 || !String_is_any(func->fields.data[func->fields.len - 1].name, "format fmt __format __fmt"))
+    if (!func->is_variadic || func->fields.len == 0 || String_find(name, String_from_c("scanf")) >= 0 || !String_is_any(func->fields.data[func->fields.len - 1].name, "format fmt __format __fmt"))
     {
         return -1;
     }
@@ -1397,7 +1410,7 @@ static void Eval_format_kinds(String format, Buf* kinds)
         {
             continue;
         }
-        while (i < format.len && String_has(String_from_cstr("-+ #0123456789.*'"), format.data[i]))
+        while (i < format.len && String_has(String_from_c("-+ #0123456789.*'"), format.data[i]))
         {
             if (format.data[i] == '*')
             {
@@ -1407,22 +1420,22 @@ static void Eval_format_kinds(String format, Buf* kinds)
         }
         String rest = String_sub(format, i, format.len);
         int size = 0;
-        if (String_starts(rest, String_from_cstr("hh")) || String_starts(rest, String_from_cstr("ll")))
+        if (String_starts(rest, String_from_c("hh")) || String_starts(rest, String_from_c("ll")))
         {
             size = rest.data[0] == 'l' ? 2 : 0;
             i += 2;
         }
-        else if (rest.len > 0 && String_has(String_from_cstr("hlzjtqL"), rest.data[0]))
+        else if (rest.len > 0 && String_has(String_from_c("hlzjtqL"), rest.data[0]))
         {
             size = rest.data[0] == 'h' ? 0 : (rest.data[0] == 'q' ? 2 : (rest.data[0] == 'L' ? 3 : 1));
             i++;
         }
         char c = i < format.len ? format.data[i] : 0;
-        if (c != 0 && String_has(String_from_cstr("diouxX"), c))
+        if (c != 0 && String_has(String_from_c("diouxX"), c))
         {
             Buf_add_char(kinds, size == 3 ? '?' : (size == 2 ? 'L' : (size == 1 ? 'l' : 'i')));
         }
-        else if (c != 0 && String_has(String_from_cstr("fFeEgGaA"), c))
+        else if (c != 0 && String_has(String_from_c("fFeEgGaA"), c))
         {
             Buf_add_char(kinds, size == 3 ? 'D' : 'd');
         }
@@ -1464,15 +1477,15 @@ static char Eval_format_kind(Eval* self, Type type)
     {
         return 0;
     }
-    if (String_find(type.name, String_from_cstr("double")) >= 0 || String_is(type.name, "float"))
+    if (String_find(type.name, String_from_c("double")) >= 0 || String_is(type.name, "float"))
     {
         return String_is(type.name, "long double") ? 'D' : 'd';
     }
-    if (String_find(type.name, String_from_cstr("long long")) >= 0)
+    if (String_find(type.name, String_from_c("long long")) >= 0)
     {
         return 'L';
     }
-    return String_find(type.name, String_from_cstr("long")) >= 0 ? 'l' : 'i';
+    return String_find(type.name, String_from_c("long")) >= 0 ? 'l' : 'i';
 }
 
 static String Eval_format_want(char kind)
@@ -1480,19 +1493,19 @@ static String Eval_format_want(char kind)
     switch (kind)
     {
         case 'l':
-        return String_from_cstr("long");
+        return String_from_c("long");
         case 'L':
-        return String_from_cstr("long long");
+        return String_from_c("long long");
         case 'd':
-        return String_from_cstr("double");
+        return String_from_c("double");
         case 'D':
-        return String_from_cstr("long double");
+        return String_from_c("long double");
         case 's':
-        return String_from_cstr("char*");
+        return String_from_c("char*");
         case 'p':
-        return String_from_cstr("a pointer");
+        return String_from_c("a pointer");
         default:
-        return String_from_cstr("int");
+        return String_from_c("int");
     }
 }
 
@@ -1679,7 +1692,7 @@ int Eval_index_func(Eval* self, Type type)
 {
     Dynarr_String path = (Dynarr_String){ 0 };
     Dynarr_push_String(&path, type.name);
-    Dynarr_push_String(&path, String_from_cstr("at"));
+    Dynarr_push_String(&path, String_from_c("at"));
     int at = Eval_find_func(self, path);
     if (at < 0 || !String_is(self->decls.data[at].trait, "Index") || self->decls.data[at].type == 0)
     {
@@ -1691,6 +1704,15 @@ int Eval_index_func(Eval* self, Type type)
 Maybe_Type Eval_block(Eval* self, Expr* expr)
 {
     int vars_len = self->vars.len;
+    int scope = self->scope;
+    if (self->body_scope)
+    {
+        self->body_scope = 0;
+    }
+    else
+    {
+        self->scope = vars_len;
+    }
     Eval_directives_ok(self, expr);
     for (int i = 0; i < expr->stats.len; i++)
     {
@@ -1702,6 +1724,7 @@ Maybe_Type Eval_block(Eval* self, Expr* expr)
         }
     }
     self->vars.len = vars_len;
+    self->scope = scope;
     return Maybe_just_Type(Type_named("void"));
 }
 
@@ -1783,7 +1806,7 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if ((stat->kind == StatKind_Break || stat->kind == StatKind_Continue) && self->jump_out)
     {
-        Eval_error(self, stat->line, String_from_cstr(""), "cannot leave a defer with", String_from_cstr(stat->kind == StatKind_Break ? "break" : "continue"));
+        Eval_error(self, stat->line, String_from_c(""), "cannot leave a defer with", String_from_c(stat->kind == StatKind_Break ? "break" : "continue"));
     }
     else if (stat->kind == StatKind_Case)
     {
@@ -1808,9 +1831,14 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     {
         Eval_ret(self, stat);
     }
-    else if (stat->kind == StatKind_Directive && stat->decl != 0)
+    else if (stat->kind == StatKind_Directive)
     {
-        Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+        String word = Eval_directive_word(stat->text);
+        self->cond_depth += String_is_any(word, "if ifdef ifndef") - String_is(word, "endif");
+        if (stat->decl != 0)
+        {
+            Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+        }
     }
     return Maybe_just_Type(Type_named("void"));
 }
@@ -1818,6 +1846,8 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
 static void Eval_for_stat(Eval* self, Stat* stat)
 {
     int vars_len = self->vars.len;
+    int scope = self->scope;
+    self->scope = vars_len;
     if (stat->init != 0)
     {
         Eval_stat(self, stat->init);
@@ -1832,6 +1862,7 @@ static void Eval_for_stat(Eval* self, Stat* stat)
     }
     Eval_block(self, stat->body);
     self->vars.len = vars_len;
+    self->scope = scope;
 }
 
 static void Eval_defer(Eval* self, Stat* stat)
@@ -1848,7 +1879,7 @@ static void Eval_ret(Eval* self, Stat* stat)
 {
     if (self->in_defer > 0)
     {
-        Eval_error(self, stat->line, String_from_cstr(""), "cannot leave a defer with", String_from_cstr("return"));
+        Eval_error(self, stat->line, String_from_c(""), "cannot leave a defer with", String_from_c("return"));
     }
     Maybe_Type want = Maybe_just_Type(Type_named("void"));
     Maybe_Type got = Maybe_just_Type(Type_named("void"));
@@ -1882,6 +1913,9 @@ void Eval_func(Eval* self, Decl* decl)
     self->current = decl;
     self->args.len = 0;
     self->vars.len = 0;
+    self->scope = 0;
+    self->body_scope = 1;
+    self->cond_depth = 0;
     for (int i = 0; i < decl->fields.len; i++)
     {
         Maybe_Type type = Eval_resolve(self, decl->fields.data[i].type);
@@ -1889,6 +1923,7 @@ void Eval_func(Eval* self, Decl* decl)
         {
             Eval_type_ok(self, type.value, decl->line);
         }
+        Eval_declare_ok(self, decl->fields.data[i].name, decl->fields.data[i].line);
         Eval_push_var(self, type, decl->fields.data[i].name, decl->fields.data[i].line);
     }
     Eval_snapshot(self, decl->line);
@@ -1904,7 +1939,7 @@ void Eval_func(Eval* self, Decl* decl)
     {
         if (decl->path.len != 2 || Eval_find(self, DeclKind_Trait, decl->path.data[0]) < 0)
         {
-            Eval_error(self, decl->line, String_from_cstr(""), "func has no body", decl->path.data[decl->path.len - 1]);
+            Eval_error(self, decl->line, String_from_c(""), "func has no body", decl->path.data[decl->path.len - 1]);
         }
         return;
     }
@@ -1912,6 +1947,7 @@ void Eval_func(Eval* self, Decl* decl)
     {
         Eval_block(self, decl->body);
     }
+    self->body_scope = 0;
 }
 
 static Maybe_Type Maybe_just_Type(Type value)

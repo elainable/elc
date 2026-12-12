@@ -6,7 +6,7 @@
 // as in `Utf8::next`.
 //
 // ```
-// Utf8Stream in = Stream::from(String::from_cstr("한a"));
+// Utf8Stream in = Stream::from(String::from_c("한a"));
 //
 // Utf8Stream::next(&in).value; // 0xD55C, in.at is 3
 // ```
@@ -19,7 +19,7 @@ struct Utf8Stream
 // A stream of the code points of `text`, from its start.
 //
 // ```
-// Utf8Stream in = Stream::from(String::from_cstr("한글"));
+// Utf8Stream in = Stream::from(String::from_c("한글"));
 // ```
 func Stream::from(String text) -> Utf8Stream
 {
@@ -66,7 +66,7 @@ impl Stream for Utf8Stream::peek(Utf8Stream* self) -> Maybe<Utf8Code>
 // whole text, use `Stream::from` and its `at`.
 //
 // ```
-// String rest = String::from_cstr("한a");
+// String rest = String::from_c("한a");
 //
 // Stream::next(&rest).value; // 0xD55C, rest is "a"
 // ```

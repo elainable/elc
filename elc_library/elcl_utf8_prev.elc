@@ -6,7 +6,7 @@
 // ones `Utf8::next` finds. An empty `rest` gives -1.
 //
 // ```
-// String rest = String::from_cstr("a한");
+// String rest = String::from_c("a한");
 //
 // Utf8::prev(&rest); // 0xD55C, rest is "a"
 // ```

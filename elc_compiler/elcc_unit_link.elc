@@ -50,7 +50,7 @@ static func Unit::link(Unit* self, c_string from, Decl* decl)
         return;
     }
 
-    Unit::add_pkg_flags(String::from_cstr(output));
+    Unit::add_pkg_flags(String::from_c(output));
 }
 
 static func Unit::add_pkg_flags(String output)
@@ -67,11 +67,11 @@ static func Unit::add_pkg_flags(String output)
         c_string flag = String::to_c(word);
 
         // every time, even when seen before: the language server clears them per load
-        if (word.len > 2 && String::starts(word, String::from_cstr("-I")))
+        if (word.len > 2 && String::starts(word, String::from_c("-I")))
         {
             Pre::add_dir(flag + 2);
         }
-        else if (word.len > 2 && String::starts(word, String::from_cstr("-D")))
+        else if (word.len > 2 && String::starts(word, String::from_c("-D")))
         {
             Pre::add_define(flag + 2);
         }

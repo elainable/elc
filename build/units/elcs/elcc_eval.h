@@ -166,6 +166,9 @@ struct Eval
     Dynarr_Var seen;
     int in_defer;
     int jump_out;
+    int scope;
+    int body_scope;
+    int cond_depth;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -193,6 +196,7 @@ struct Var
     Maybe_Type type;
     String name;
     int line;
+    int in_cond;
 };
 
 #ifndef ELC_STRUCT_Dynarr_Statp
@@ -254,6 +258,7 @@ String Inline_value(String code);
 void Eval_inline_value(Eval* self, Expr* expr);
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);
 int Eval_find_var(Eval* self, String name);
+void Eval_declare_ok(Eval* self, String name, int line);
 void Eval_snapshot(Eval* self, int line);
 Maybe_Type Eval_expr(Eval* self, Expr* expr);
 int Eval_type_path(Eval* self, Expr* expr);

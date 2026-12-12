@@ -1,9 +1,9 @@
 #include <string.h>
 #include <stdint.h>
 #include <stdlib.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include <stddef.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <ctype.h>
@@ -513,6 +513,9 @@ struct Eval
     Dynarr_Var seen;
     int in_defer;
     int jump_out;
+    int scope;
+    int body_scope;
+    int cond_depth;
 };
 
 struct Lexer
@@ -733,6 +736,7 @@ struct Var
     Maybe_Type type;
     String name;
     int line;
+    int in_cond;
 };
 
 #ifndef ELC_STRUCT_Dynarr_Statp
@@ -1037,7 +1041,7 @@ struct Slice_Var
 #endif
 
 int main(void);
-String String_from_cstr(char* text);
+String String_from_c(char* text);
 int String_is(String self, char* text);
 int String_eq(String self, String other);
 int String_cmp(String self, String other);
@@ -1066,6 +1070,7 @@ String String_dup(String self);
 char* String_to_c(String self);
 Maybe_long String_to_long(String self);
 Maybe_double String_to_double(String self);
+String String_format(char* format, ...);
 void* Alloc_resize(Alloc self, void* old, long old_size, long size);
 void Mem_free(void* at);
 void Buf_add_char(Buf* self, char c);
@@ -1154,6 +1159,7 @@ String Inline_value(String code);
 void Eval_inline_value(Eval* self, Expr* expr);
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line);
 int Eval_find_var(Eval* self, String name);
+void Eval_declare_ok(Eval* self, String name, int line);
 void Eval_snapshot(Eval* self, int line);
 Maybe_Type Eval_expr(Eval* self, Expr* expr);
 int Eval_type_path(Eval* self, Expr* expr);
@@ -1600,7 +1606,7 @@ int main(void)
     }
 }
 
-String String_from_cstr(char* text)
+String String_from_c(char* text)
 {
     return (String){ .data = text, .len = (strlen(text)), };
 }
@@ -1659,7 +1665,7 @@ int String_starts(String self, String head)
 
 int String_ends(String self, char* tail)
 {
-    String end = String_from_cstr(tail);
+    String end = String_from_c(tail);
     if (self.len < end.len)
     {
         return 0;
@@ -1792,7 +1798,7 @@ String String_cut(String* rest, char sep)
 
 int String_is_any(String self, char* words)
 {
-    String rest = String_from_cstr(words);
+    String rest = String_from_c(words);
     while (rest.len > 0)
     {
         if (String_eq(String_cut(&rest, ' '), self))
@@ -1844,6 +1850,24 @@ Maybe_double String_to_double(String self)
         return Maybe_nothing_double();
     }
     return Maybe_just_double(value);
+}
+
+String String_format(char* format, ...)
+{
+    va_list args;
+    va_list again;
+
+    va_start(args, format);
+    va_copy(again, args);
+
+    int     n = vsnprintf(0, 0, format, args);
+    char    *data = malloc(n + 1);
+
+    va_end(args);
+    vsnprintf(data, n + 1, format, again);
+    va_end(again);
+
+    return (String){ .data = data, .len = n };
 }
 
 void* Alloc_resize(Alloc self, void* old, long old_size, long size)
@@ -1899,7 +1923,7 @@ void Buf_add_str(Buf* self, String text)
 
 void Buf_add(Buf* self, char* text)
 {
-    Buf_add_str(self, String_from_cstr(text));
+    Buf_add_str(self, String_from_c(text));
 }
 
 void Buf_add_int(Buf* self, int value)
@@ -2040,7 +2064,7 @@ char* Path_base(char* path)
 char* Path_join(char* dir, String name)
 {
     Buf path = (Buf){ 0 };
-    if (String_starts(name, String_from_cstr("./")))
+    if (String_starts(name, String_from_c("./")))
     {
         name.data = name.data + 2;
         name.len = name.len - 2;
@@ -2355,7 +2379,7 @@ String Lexer_raw(Lexer* self)
         if (c == 0)
         {
             Lexer_fail(self, "unclosed inline block");
-            return String_from_cstr("");
+            return String_from_c("");
         }
         if (c == '"' || c == '\'')
         {
@@ -2485,7 +2509,7 @@ void Parser_fail(Parser* self, char* expected)
 {
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_cstr(expected), .join = "but found", .other = self->token.text, };
+        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = "but found", .other = self->token.text, };
         Dynarr_push_Diag(&self->diags, diag);
     }
     Lexer_stop(&self->lexer);
@@ -2560,9 +2584,9 @@ static int Parser_is_number_word(String word)
 
 static Type Parser_func_type(Parser* self)
 {
-    Type type = (Type){ .name = String_from_cstr("func"), };
+    Type type = (Type){ .name = String_from_c("func"), };
     Dynarr_Type params = (Dynarr_Type){ 0 };
-    Type ret = (Type){ .name = String_from_cstr("void"), };
+    Type ret = (Type){ .name = String_from_c("void"), };
     Parser_expect(self, "(");
     while (Parser_until(self, ")"))
     {
@@ -3122,7 +3146,7 @@ static void Parser_end(Parser* self)
     }
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_cstr(";"), .join = "after", .other = self->last.text, };
+        Diag diag = (Diag){ .line = self->last.line, .span = self->last.text, .msg = "expected", .name = String_from_c(";"), .join = "after", .other = self->last.text, };
         Dynarr_push_Diag(&self->diags, diag);
     }
     Parser_fail(self, ";");
@@ -3715,7 +3739,7 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_cstr("<")))
+        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_c("<")))
         {
             eval.has_c = 1;
         }
@@ -3749,7 +3773,7 @@ static void Eval_unique(Eval* self, Decl* decl, int index)
     }
     if (first >= 0 && first != index)
     {
-        Eval_error(self, decl->line, String_from_cstr(""), "already declared", name);
+        Eval_error(self, decl->line, String_from_c(""), "already declared", name);
     }
 }
 
@@ -3848,7 +3872,7 @@ static int is_number(String name)
 
 Type Type_named(char* name)
 {
-    return (Type){ .name = String_from_cstr(name), };
+    return (Type){ .name = String_from_c(name), };
 }
 
 int Type_is_number(Type self)
@@ -3858,24 +3882,24 @@ int Type_is_number(Type self)
 
 int Type_rank(Type self)
 {
-    if (String_find(self.name, String_from_cstr("double")) >= 0)
+    if (String_find(self.name, String_from_c("double")) >= 0)
     {
-        return String_find(self.name, String_from_cstr("long")) >= 0 ? 6 : 5;
+        return String_find(self.name, String_from_c("long")) >= 0 ? 6 : 5;
     }
     if (String_is(self.name, "float"))
     {
         return 4;
     }
-    if (String_find(self.name, String_from_cstr("long long")) >= 0)
+    if (String_find(self.name, String_from_c("long long")) >= 0)
     {
         return 3;
     }
-    return String_find(self.name, String_from_cstr("long")) >= 0 ? 2 : 1;
+    return String_find(self.name, String_from_c("long")) >= 0 ? 2 : 1;
 }
 
 Type Type_promote(Type self)
 {
-    if (Type_rank(self) == 1 && String_find(self.name, String_from_cstr("int")) < 0 && !String_is(self.name, "unsigned"))
+    if (Type_rank(self) == 1 && String_find(self.name, String_from_c("int")) < 0 && !String_is(self.name, "unsigned"))
     {
         return Type_named("int");
     }
@@ -4556,13 +4580,13 @@ void Eval_inline_value(Eval* self, Expr* expr)
 {
     if (Inline_has_statements(Inline_value(expr->text)))
     {
-        Eval_error(self, expr->line, expr->span, "an inline value is one C expression; for statements use an inline func body, not", String_from_cstr(";"));
+        Eval_error(self, expr->line, expr->span, "an inline value is one C expression; for statements use an inline func body, not", String_from_c(";"));
     }
 }
 
 void Eval_push_var(Eval* self, Maybe_Type type, String name, int line)
 {
-    Var var = (Var){ .type = type, .name = name, .line = line, };
+    Var var = (Var){ .type = type, .name = name, .line = line, .in_cond = self->cond_depth > 0, };
     Dynarr_push_Var(&self->vars, var);
 }
 
@@ -4580,8 +4604,21 @@ int Eval_find_var(Eval* self, String name)
     return -1;
 }
 
+void Eval_declare_ok(Eval* self, String name, int line)
+{
+    for (int i = self->scope; i < self->vars.len; i++)
+    {
+        if (String_eq(self->vars.data[i].name, name) && !(self->vars.data[i].in_cond && self->cond_depth > 0))
+        {
+            Eval_error(self, line, name, "already declared", name);
+            return;
+        }
+    }
+}
+
 static void Eval_var(Eval* self, Decl* decl)
 {
+    Eval_declare_ok(self, decl->name, decl->line);
     Maybe_Type type = Eval_resolve(self, decl->type[0]);
     if (type.kind == MaybeKind_Just)
     {
@@ -4612,7 +4649,7 @@ static char* int_type(String text)
 {
     int is_unsigned = 0;
     int longs = 0;
-    for (int i = text.len - 1; i > 0 && String_has(String_from_cstr("uUlL"), text.data[i]); i--)
+    for (int i = text.len - 1; i > 0 && String_has(String_from_c("uUlL"), text.data[i]); i--)
     {
         if (text.data[i] == 'u' || text.data[i] == 'U')
         {
@@ -4644,7 +4681,7 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         case ExprKind_CharLit:
         return Maybe_just_Type(Type_named("char"));
         case ExprKind_StringLit:
-        return Maybe_just_Type((Type){ .name = String_from_cstr("char"), .is_ptr = 1, });
+        return Maybe_just_Type((Type){ .name = String_from_c("char"), .is_ptr = 1, });
         case ExprKind_Path:
         return Eval_path(self, expr);
         case ExprKind_Unary:
@@ -5014,7 +5051,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr)
 
 static int Eval_format_param(Decl* func, String name)
 {
-    if (!func->is_variadic || func->fields.len == 0 || String_find(name, String_from_cstr("scanf")) >= 0 || !String_is_any(func->fields.data[func->fields.len - 1].name, "format fmt __format __fmt"))
+    if (!func->is_variadic || func->fields.len == 0 || String_find(name, String_from_c("scanf")) >= 0 || !String_is_any(func->fields.data[func->fields.len - 1].name, "format fmt __format __fmt"))
     {
         return -1;
     }
@@ -5039,7 +5076,7 @@ static void Eval_format_kinds(String format, Buf* kinds)
         {
             continue;
         }
-        while (i < format.len && String_has(String_from_cstr("-+ #0123456789.*'"), format.data[i]))
+        while (i < format.len && String_has(String_from_c("-+ #0123456789.*'"), format.data[i]))
         {
             if (format.data[i] == '*')
             {
@@ -5049,22 +5086,22 @@ static void Eval_format_kinds(String format, Buf* kinds)
         }
         String rest = String_sub(format, i, format.len);
         int size = 0;
-        if (String_starts(rest, String_from_cstr("hh")) || String_starts(rest, String_from_cstr("ll")))
+        if (String_starts(rest, String_from_c("hh")) || String_starts(rest, String_from_c("ll")))
         {
             size = rest.data[0] == 'l' ? 2 : 0;
             i += 2;
         }
-        else if (rest.len > 0 && String_has(String_from_cstr("hlzjtqL"), rest.data[0]))
+        else if (rest.len > 0 && String_has(String_from_c("hlzjtqL"), rest.data[0]))
         {
             size = rest.data[0] == 'h' ? 0 : (rest.data[0] == 'q' ? 2 : (rest.data[0] == 'L' ? 3 : 1));
             i++;
         }
         char c = i < format.len ? format.data[i] : 0;
-        if (c != 0 && String_has(String_from_cstr("diouxX"), c))
+        if (c != 0 && String_has(String_from_c("diouxX"), c))
         {
             Buf_add_char(kinds, size == 3 ? '?' : (size == 2 ? 'L' : (size == 1 ? 'l' : 'i')));
         }
-        else if (c != 0 && String_has(String_from_cstr("fFeEgGaA"), c))
+        else if (c != 0 && String_has(String_from_c("fFeEgGaA"), c))
         {
             Buf_add_char(kinds, size == 3 ? 'D' : 'd');
         }
@@ -5106,15 +5143,15 @@ static char Eval_format_kind(Eval* self, Type type)
     {
         return 0;
     }
-    if (String_find(type.name, String_from_cstr("double")) >= 0 || String_is(type.name, "float"))
+    if (String_find(type.name, String_from_c("double")) >= 0 || String_is(type.name, "float"))
     {
         return String_is(type.name, "long double") ? 'D' : 'd';
     }
-    if (String_find(type.name, String_from_cstr("long long")) >= 0)
+    if (String_find(type.name, String_from_c("long long")) >= 0)
     {
         return 'L';
     }
-    return String_find(type.name, String_from_cstr("long")) >= 0 ? 'l' : 'i';
+    return String_find(type.name, String_from_c("long")) >= 0 ? 'l' : 'i';
 }
 
 static String Eval_format_want(char kind)
@@ -5122,19 +5159,19 @@ static String Eval_format_want(char kind)
     switch (kind)
     {
         case 'l':
-        return String_from_cstr("long");
+        return String_from_c("long");
         case 'L':
-        return String_from_cstr("long long");
+        return String_from_c("long long");
         case 'd':
-        return String_from_cstr("double");
+        return String_from_c("double");
         case 'D':
-        return String_from_cstr("long double");
+        return String_from_c("long double");
         case 's':
-        return String_from_cstr("char*");
+        return String_from_c("char*");
         case 'p':
-        return String_from_cstr("a pointer");
+        return String_from_c("a pointer");
         default:
-        return String_from_cstr("int");
+        return String_from_c("int");
     }
 }
 
@@ -5321,7 +5358,7 @@ int Eval_index_func(Eval* self, Type type)
 {
     Dynarr_String path = (Dynarr_String){ 0 };
     Dynarr_push_String(&path, type.name);
-    Dynarr_push_String(&path, String_from_cstr("at"));
+    Dynarr_push_String(&path, String_from_c("at"));
     int at = Eval_find_func(self, path);
     if (at < 0 || !String_is(self->decls.data[at].trait, "Index") || self->decls.data[at].type == 0)
     {
@@ -5333,6 +5370,15 @@ int Eval_index_func(Eval* self, Type type)
 Maybe_Type Eval_block(Eval* self, Expr* expr)
 {
     int vars_len = self->vars.len;
+    int scope = self->scope;
+    if (self->body_scope)
+    {
+        self->body_scope = 0;
+    }
+    else
+    {
+        self->scope = vars_len;
+    }
     Eval_directives_ok(self, expr);
     for (int i = 0; i < expr->stats.len; i++)
     {
@@ -5344,6 +5390,7 @@ Maybe_Type Eval_block(Eval* self, Expr* expr)
         }
     }
     self->vars.len = vars_len;
+    self->scope = scope;
     return Maybe_just_Type(Type_named("void"));
 }
 
@@ -5425,7 +5472,7 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     }
     else if ((stat->kind == StatKind_Break || stat->kind == StatKind_Continue) && self->jump_out)
     {
-        Eval_error(self, stat->line, String_from_cstr(""), "cannot leave a defer with", String_from_cstr(stat->kind == StatKind_Break ? "break" : "continue"));
+        Eval_error(self, stat->line, String_from_c(""), "cannot leave a defer with", String_from_c(stat->kind == StatKind_Break ? "break" : "continue"));
     }
     else if (stat->kind == StatKind_Case)
     {
@@ -5450,9 +5497,14 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
     {
         Eval_ret(self, stat);
     }
-    else if (stat->kind == StatKind_Directive && stat->decl != 0)
+    else if (stat->kind == StatKind_Directive)
     {
-        Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+        String word = Eval_directive_word(stat->text);
+        self->cond_depth += String_is_any(word, "if ifdef ifndef") - String_is(word, "endif");
+        if (stat->decl != 0)
+        {
+            Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+        }
     }
     return Maybe_just_Type(Type_named("void"));
 }
@@ -5460,6 +5512,8 @@ Maybe_Type Eval_stat(Eval* self, Stat* stat)
 static void Eval_for_stat(Eval* self, Stat* stat)
 {
     int vars_len = self->vars.len;
+    int scope = self->scope;
+    self->scope = vars_len;
     if (stat->init != 0)
     {
         Eval_stat(self, stat->init);
@@ -5474,6 +5528,7 @@ static void Eval_for_stat(Eval* self, Stat* stat)
     }
     Eval_block(self, stat->body);
     self->vars.len = vars_len;
+    self->scope = scope;
 }
 
 static void Eval_defer(Eval* self, Stat* stat)
@@ -5490,7 +5545,7 @@ static void Eval_ret(Eval* self, Stat* stat)
 {
     if (self->in_defer > 0)
     {
-        Eval_error(self, stat->line, String_from_cstr(""), "cannot leave a defer with", String_from_cstr("return"));
+        Eval_error(self, stat->line, String_from_c(""), "cannot leave a defer with", String_from_c("return"));
     }
     Maybe_Type want = Maybe_just_Type(Type_named("void"));
     Maybe_Type got = Maybe_just_Type(Type_named("void"));
@@ -5524,6 +5579,9 @@ void Eval_func(Eval* self, Decl* decl)
     self->current = decl;
     self->args.len = 0;
     self->vars.len = 0;
+    self->scope = 0;
+    self->body_scope = 1;
+    self->cond_depth = 0;
     for (int i = 0; i < decl->fields.len; i++)
     {
         Maybe_Type type = Eval_resolve(self, decl->fields.data[i].type);
@@ -5531,6 +5589,7 @@ void Eval_func(Eval* self, Decl* decl)
         {
             Eval_type_ok(self, type.value, decl->line);
         }
+        Eval_declare_ok(self, decl->fields.data[i].name, decl->fields.data[i].line);
         Eval_push_var(self, type, decl->fields.data[i].name, decl->fields.data[i].line);
     }
     Eval_snapshot(self, decl->line);
@@ -5546,7 +5605,7 @@ void Eval_func(Eval* self, Decl* decl)
     {
         if (decl->path.len != 2 || Eval_find(self, DeclKind_Trait, decl->path.data[0]) < 0)
         {
-            Eval_error(self, decl->line, String_from_cstr(""), "func has no body", decl->path.data[decl->path.len - 1]);
+            Eval_error(self, decl->line, String_from_c(""), "func has no body", decl->path.data[decl->path.len - 1]);
         }
         return;
     }
@@ -5554,6 +5613,7 @@ void Eval_func(Eval* self, Decl* decl)
     {
         Eval_block(self, decl->body);
     }
+    self->body_scope = 0;
 }
 
 char* Unit_lower(String name)
@@ -5721,13 +5781,13 @@ static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path)
     {
         return;
     }
-    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such file", .name = String_from_cstr(path), };
+    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such file", .name = String_from_c(path), };
     Dynarr_push_Diag(&self->diags, diag);
 }
 
 static void Unit_include(Unit* self, char* from, Decl* decl)
 {
-    if (decl->path.len == 0 && String_starts(decl->name, String_from_cstr("<")))
+    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
     {
         Unit_header(self, from, decl);
         return;
@@ -5839,7 +5899,7 @@ static void Unit_link(Unit* self, char* from, Decl* decl)
         Unit_link_error(self, from, decl, "no such pkg-config package");
         return;
     }
-    Unit_add_pkg_flags(String_from_cstr(output));
+    Unit_add_pkg_flags(String_from_c(output));
 }
 
 static void Unit_add_pkg_flags(String output)
@@ -5852,11 +5912,11 @@ static void Unit_add_pkg_flags(String output)
             continue;
         }
         char* flag = String_to_c(word);
-        if (word.len > 2 && String_starts(word, String_from_cstr("-I")))
+        if (word.len > 2 && String_starts(word, String_from_c("-I")))
         {
             Pre_add_dir(flag + 2);
         }
-        else if (word.len > 2 && String_starts(word, String_from_cstr("-D")))
+        else if (word.len > 2 && String_starts(word, String_from_c("-D")))
         {
             Pre_add_define(flag + 2);
         }
@@ -5890,7 +5950,7 @@ static char* Unit_pkg_config(String name)
         return cached.value;
     }
     char* output = Unit_run_pkg_config(name);
-    HashMap_set_String_charp(&pkg_outputs, String_from_cstr(String_to_c(name)), output);
+    HashMap_set_String_charp(&pkg_outputs, String_from_c(String_to_c(name)), output);
     return output;
 }
 
@@ -5965,7 +6025,7 @@ CReader CReader_header(String name)
     CReader_macro_fields(&reader, &pre);
     if (reader.found)
     {
-        HashMap_set_String_CReader(&readers, String_from_cstr(String_to_c(name)), reader);
+        HashMap_set_String_CReader(&readers, String_from_c(String_to_c(name)), reader);
     }
     return reader;
 }
@@ -6144,7 +6204,7 @@ Dynarr_charp Pre_dirs(void)
 
 static void Pre_split_dirs(Dynarr_charp* dirs, char* text)
 {
-    String rest = String_from_cstr(text);
+    String rest = String_from_c(text);
     while (rest.len > 0)
     {
         String dir = String_cut(&rest, ':');
@@ -6182,13 +6242,13 @@ void Pre_flags(char* path)
     Pre_clear_defines();
     for (;;)
     {
-        char* text = File_read(Path_join(dir, String_from_cstr("compile_flags.txt")));
+        char* text = File_read(Path_join(dir, String_from_c("compile_flags.txt")));
         if (text != 0)
         {
-            Pre_add_flags(dir, String_from_cstr(text));
+            Pre_add_flags(dir, String_from_c(text));
             return;
         }
-        if (dir[0] == 0 || String_is(String_from_cstr(dir), "/"))
+        if (dir[0] == 0 || String_is(String_from_c(dir), "/"))
         {
             return;
         }
@@ -6221,11 +6281,11 @@ static void Pre_add_flags(char* dir, String text)
         {
             next_is_define = 1;
         }
-        else if (String_starts(line, String_from_cstr("-I")))
+        else if (String_starts(line, String_from_c("-I")))
         {
             Pre_add_flag_dir(dir, String_sub(line, 2, line.len));
         }
-        else if (String_starts(line, String_from_cstr("-D")))
+        else if (String_starts(line, String_from_c("-D")))
         {
             Pre_add_define(String_to_c(String_sub(line, 2, line.len)));
         }
@@ -6234,7 +6294,7 @@ static void Pre_add_flags(char* dir, String text)
 
 static void Pre_add_flag_dir(char* dir, String name)
 {
-    if (String_starts(name, String_from_cstr("/")))
+    if (String_starts(name, String_from_c("/")))
     {
         Pre_add_dir(String_to_c(name));
         return;
@@ -6603,7 +6663,7 @@ void Pre_define(Pre* self, Dynarr_PTok line, char* file)
             if (String_is(line.data[i].text, "..."))
             {
                 macro.is_variadic = 1;
-                Dynarr_push_String(&macro.params, String_from_cstr("__VA_ARGS__"));
+                Dynarr_push_String(&macro.params, String_from_c("__VA_ARGS__"));
             }
             else if (line.data[i].kind == PKind_Ident)
             {
@@ -6844,7 +6904,7 @@ static Dynarr_PTok Pre_arg(Macro macro, Dynarr_Dynarr_PTok args, int param)
     {
         if (i > param)
         {
-            PTok comma = CLex_make(String_from_cstr(","), 0);
+            PTok comma = CLex_make(String_from_c(","), 0);
             Dynarr_push_PTok(&arg, comma);
         }
         for (int k = 0; k < args.data[i].len; k++)
@@ -6999,7 +7059,7 @@ static int Pre_found(Pre* self, String name)
 
 static PTok Pre_number(int value)
 {
-    return (PTok){ .kind = PKind_Number, .text = String_from_cstr(value ? "1" : "0"), };
+    return (PTok){ .kind = PKind_Number, .text = String_from_c(value ? "1" : "0"), };
 }
 
 static int If_is(Dynarr_PTok toks, int at, char* text)
@@ -7558,7 +7618,7 @@ static void CReader_param(CReader* self, int start, int end, Decl* decl)
         return;
     }
     int name = -1;
-    Field param = (Field){ .name = String_from_cstr("arg"), .type = CReader_param_type(self, start, end, &name), .line = decl->line, };
+    Field param = (Field){ .name = String_from_c("arg"), .type = CReader_param_type(self, start, end, &name), .line = decl->line, };
     if (name >= 0)
     {
         param.name = CReader_text(self, name);
@@ -7749,7 +7809,7 @@ void CReader_macros(CReader* self, Pre* pre)
     for (int i = 0; i < pre->macros.len; i++)
     {
         Macro macro = pre->macros.data[i];
-        if (Pre_macro(pre, macro.name) != i || macro.name.data[0] == '_' || String_is(String_from_cstr(macro.file), "<built-in>") || CReader_find(self, DeclKind_Var, macro.name) >= 0)
+        if (Pre_macro(pre, macro.name) != i || macro.name.data[0] == '_' || String_is(String_from_c(macro.file), "<built-in>") || CReader_find(self, DeclKind_Var, macro.name) >= 0)
         {
             continue;
         }
@@ -8321,7 +8381,7 @@ static Decl* Look_func_at(Eval* eval, char* file, int line)
     for (int i = 0; i < eval->check_len; i++)
     {
         Decl* decl = &eval->decls.data[i];
-        if (decl->kind == DeclKind_Func && decl->line <= line && (found == 0 || decl->line >= found->line) && String_eq(String_from_cstr(decl->file), String_from_cstr(file)))
+        if (decl->kind == DeclKind_Func && decl->line <= line && (found == 0 || decl->line >= found->line) && String_eq(String_from_c(decl->file), String_from_c(file)))
         {
             found = decl;
         }
@@ -8419,7 +8479,7 @@ static void Complete_item(Buf* out, String label, int kind)
 static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 {
     before = Hover_trim(before);
-    if (!String_starts(before, String_from_cstr("#")))
+    if (!String_starts(before, String_from_c("#")))
     {
         return 0;
     }
@@ -8444,27 +8504,27 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     {
         Complete_some_files(doc, "\"./", "\"", 1, out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_ends(before, "::"))
+    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "::"))
     {
         Complete_libs(doc, "{", "}", out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_ends(before, "\"./"))
+    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "\"./"))
     {
         Complete_files(doc, "", out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_ends(before, "\""))
+    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "\""))
     {
         Complete_files(doc, "./", out);
     }
-    else if (String_starts(before, String_from_cstr("#module")) && String_ends(before, "\"./"))
+    else if (String_starts(before, String_from_c("#module")) && String_ends(before, "\"./"))
     {
         Complete_headers(doc, "", out);
     }
-    else if (String_starts(before, String_from_cstr("#module")) && String_ends(before, "\""))
+    else if (String_starts(before, String_from_c("#module")) && String_ends(before, "\""))
     {
         Complete_headers(doc, "./", out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_has(before, '{'))
+    else if (String_starts(before, String_from_c("#include")) && String_has(before, '{'))
     {
         Complete_libs(doc, "", "", out);
     }
@@ -8519,7 +8579,7 @@ static void Complete_macros(Doc* doc, int line, Buf* out)
     for (int i = 0; i < eval.decls.len; i++)
     {
         Decl* decl = &eval.decls.data[i];
-        if ((decl->kind == DeclKind_Macro || decl->is_macro) && !String_starts(decl->name, String_from_cstr("__")))
+        if ((decl->kind == DeclKind_Macro || decl->is_macro) && !String_starts(decl->name, String_from_c("__")))
         {
             Complete_item(out, decl->name, 21);
         }
@@ -8527,12 +8587,12 @@ static void Complete_macros(Doc* doc, int line, Buf* out)
     for (int i = 0; i < line; i++)
     {
         String text = Hover_trim(Text_line(doc->text, i));
-        if (!String_starts(text, String_from_cstr("#")))
+        if (!String_starts(text, String_from_c("#")))
         {
             continue;
         }
         text = Hover_trim(String_sub(text, 1, text.len));
-        if (String_starts(text, String_from_cstr("define ")))
+        if (String_starts(text, String_from_c("define ")))
         {
             text = Hover_trim(String_sub(text, 7, text.len));
             Complete_item(out, String_head(text, Text_word_end(text, 0)), 21);
@@ -8552,7 +8612,7 @@ static void Complete_members(Eval* eval, String receiver, Buf* out)
         {
             Complete_fields(&eval->decls.data[inner], out);
         }
-        else if (!String_starts(field.name, String_from_cstr("__")))
+        else if (!String_starts(field.name, String_from_c("__")))
         {
             Complete_item(out, field.name, 5);
         }
@@ -8713,7 +8773,7 @@ static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int header
         {
             text = File_read(entry);
         }
-        if (!Path_same(name, self_name) && (!headers || (text != 0 && String_starts(String_from_cstr(text), String_from_cstr("#header")))))
+        if (!Path_same(name, self_name) && (!headers || (text != 0 && String_starts(String_from_c(text), String_from_c("#header")))))
         {
             Complete_item(out, Buf_text(label), 17);
         }
@@ -8769,9 +8829,9 @@ void Complete_libs(Doc* doc, char* open, char* close, Buf* out)
 
 static void Complete_snippet(Buf* out, char* label, char* text)
 {
-    Complete_open(out, String_from_cstr(label), 15);
+    Complete_open(out, String_from_c(label), 15);
     Buf_add(out, ",\"insertTextFormat\":2,\"insertText\":");
-    Buf_add_json(out, String_from_cstr(text));
+    Buf_add_json(out, String_from_c(text));
     Buf_add(out, "}");
 }
 
@@ -8873,7 +8933,7 @@ static String Define_quoted(String text)
     }
     if (end >= text.len)
     {
-        return String_from_cstr("");
+        return String_from_c("");
     }
     return (String){ .data = text.data + start + 1, .len = end - start - 1, };
 }
@@ -8883,7 +8943,7 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     String text = Text_line(doc->text, line);
     String quoted = Define_quoted(text);
     Buf path = (Buf){ 0 };
-    if (!String_starts(text, String_from_cstr("#include")) && !String_starts(text, String_from_cstr("#module")))
+    if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")))
     {
         return 0;
     }
@@ -9055,7 +9115,7 @@ static String Hover_trim(String self)
 
 static void Hover_c_code(char* text, int line, Buf* out)
 {
-    int is_define = String_starts(Hover_trim(Text_line(text, line)), String_from_cstr("#"));
+    int is_define = String_starts(Hover_trim(Text_line(text, line)), String_from_c("#"));
     int depth = 0;
     for (int end = line + 30; line < end; line++)
     {
@@ -9079,7 +9139,7 @@ static void Hover_code(char* text, int line, Buf* out)
     String first = Text_line(text, line);
     Buf_add_str(out, Hover_trim(first));
     Buf_add(out, "\n");
-    if (!String_starts(first, String_from_cstr("struct")) && !String_starts(first, String_from_cstr("union")) && !String_starts(first, String_from_cstr("enum")) && !String_starts(first, String_from_cstr("trait")))
+    if (!String_starts(first, String_from_c("struct")) && !String_starts(first, String_from_c("union")) && !String_starts(first, String_from_c("enum")) && !String_starts(first, String_from_c("trait")))
     {
         return;
     }
@@ -9089,7 +9149,7 @@ static void Hover_code(char* text, int line, Buf* out)
         String next = Text_line(text, line);
         Buf_add_str(out, next);
         Buf_add(out, "\n");
-        if (String_starts(next, String_from_cstr("}")) || (next.len == 0 && Text_line(text, line + 1).len == 0))
+        if (String_starts(next, String_from_c("}")) || (next.len == 0 && Text_line(text, line + 1).len == 0))
         {
             return;
         }
@@ -9112,7 +9172,7 @@ Buf Hover_run(Doc* doc, int line, int column)
         Buf_add(&out, "null");
         return out;
     }
-    if (String_ends(String_from_cstr(spot.file), ".elc"))
+    if (String_ends(String_from_c(spot.file), ".elc"))
     {
         Buf_add(&value, "```elc\n");
         Hover_code(text, spot.line - 1, &value);
@@ -9144,27 +9204,27 @@ static String Hover_comment_line(String text)
     {
         text.len -= 2;
     }
-    if (String_starts(text, String_from_cstr("//")))
+    if (String_starts(text, String_from_c("//")))
     {
         text = Hover_drop(text, 2);
-        while (String_starts(text, String_from_cstr("/")) || String_starts(text, String_from_cstr("!")))
+        while (String_starts(text, String_from_c("/")) || String_starts(text, String_from_c("!")))
         {
             text = Hover_drop(text, 1);
         }
     }
-    else if (String_starts(text, String_from_cstr("/*")))
+    else if (String_starts(text, String_from_c("/*")))
     {
         text = Hover_drop(text, 2);
-        while (String_starts(text, String_from_cstr("*")) || String_starts(text, String_from_cstr("!")))
+        while (String_starts(text, String_from_c("*")) || String_starts(text, String_from_c("!")))
         {
             text = Hover_drop(text, 1);
         }
     }
-    else if (String_starts(text, String_from_cstr("*")))
+    else if (String_starts(text, String_from_c("*")))
     {
         text = Hover_drop(text, 1);
     }
-    if (String_starts(text, String_from_cstr(" ")))
+    if (String_starts(text, String_from_c(" ")))
     {
         text = Hover_drop(text, 1);
     }
@@ -9178,14 +9238,14 @@ static int Hover_comment_start(char* text, int line)
     {
         for (start = line - 1; start >= 0 && start > line - 100; start--)
         {
-            if (String_starts(Hover_trim(Text_line(text, start)), String_from_cstr("/*")))
+            if (String_starts(Hover_trim(Text_line(text, start)), String_from_c("/*")))
             {
                 return start;
             }
         }
         return line;
     }
-    while (start > 0 && String_starts(Hover_trim(Text_line(text, start - 1)), String_from_cstr("//")))
+    while (start > 0 && String_starts(Hover_trim(Text_line(text, start - 1)), String_from_c("//")))
     {
         start--;
     }
@@ -9707,7 +9767,7 @@ Buf Rename_run(Server* server, Doc* doc, int line, int column, String name)
     Buf out = (Buf){ 0 };
     Spot target = (Spot){ 0 };
     Dynarr_charp paths = (Dynarr_charp){ 0 };
-    if (!Define_spot(doc, line, column, &target) || !String_ends(String_from_cstr(target.file), ".elc"))
+    if (!Define_spot(doc, line, column, &target) || !String_ends(String_from_c(target.file), ".elc"))
     {
         Buf_add(&out, "null");
         return out;
@@ -9868,7 +9928,7 @@ static void Server_respond(String id, char* result)
 static void Server_roots(Server* self, char* body)
 {
     Maybe_String folders = Json_get(body, "workspaceFolders");
-    if (folders.kind == MaybeKind_Just && String_starts(folders.value, String_from_cstr("[")))
+    if (folders.kind == MaybeKind_Just && String_starts(folders.value, String_from_c("[")))
     {
         char* at = String_to_c(folders.value);
         int len = 0;
@@ -9879,7 +9939,7 @@ static void Server_roots(Server* self, char* body)
         }
     }
     Maybe_String root = Json_get(body, "rootUri");
-    if (self->roots.len == 0 && root.kind == MaybeKind_Just && String_starts(root.value, String_from_cstr("\"")))
+    if (self->roots.len == 0 && root.kind == MaybeKind_Just && String_starts(root.value, String_from_c("\"")))
     {
         Dynarr_push_charp(&self->roots, Path_from_uri(Json_text(root.value)));
     }
@@ -9889,7 +9949,7 @@ void Server_handle(Server* self, char* body)
 {
     Maybe_String method = Json_get(body, "method");
     Maybe_String id = Json_get(body, "id");
-    if (method.kind == MaybeKind_Nothing || String_starts(method.value, String_from_cstr("\"$/")))
+    if (method.kind == MaybeKind_Nothing || String_starts(method.value, String_from_c("\"$/")))
     {
         return;
     }
@@ -10078,7 +10138,7 @@ static void Server_rename(Server* self, char* body, String id)
         Server_respond(id, "null");
         return;
     }
-    Server_respond(id, Rename_run(self, doc, line, column, String_from_cstr(Json_text(name.value))).data);
+    Server_respond(id, Rename_run(self, doc, line, column, String_from_c(Json_text(name.value))).data);
 }
 
 static void Server_semantic(Server* self, char* body, String id)

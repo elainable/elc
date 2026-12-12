@@ -179,7 +179,7 @@ static func Pre::arg(Macro macro, Dynarr<Dynarr<PTok>> args, int param) -> Dynar
     {
         if (i > param)
         {
-            PTok comma = CLex::make(String::from_cstr(","), 0);
+            PTok comma = CLex::make(String::from_c(","), 0);
 
             Dynarr::push(&arg, comma);
         }

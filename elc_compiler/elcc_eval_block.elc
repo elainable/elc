@@ -4,6 +4,17 @@
 func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
 {
     int vars_len = self.vars.len;
+    int scope = self.scope;
+
+    // the body of a func shares its scope with the params, as in C
+    if (self.body_scope)
+    {
+        self.body_scope = 0;
+    }
+    else
+    {
+        self.scope = vars_len;
+    }
 
     Eval::directives_ok(self, expr);
 
@@ -19,6 +30,7 @@ func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
     }
 
     self.vars.len = vars_len;
+    self.scope = scope;
 
     return Maybe::just(Type::named("void"));
 }

@@ -71,7 +71,7 @@ static func Pre::number(int value) -> PTok
 {
     return PTok {
         .kind = PKind::Number,
-        .text = String::from_cstr(value ? "1" : "0"),
+        .text = String::from_c(value ? "1" : "0"),
     };
 }
 

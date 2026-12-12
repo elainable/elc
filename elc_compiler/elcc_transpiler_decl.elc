@@ -109,7 +109,7 @@ static func Transpiler::decl(Transpiler* self, Decl* decl)
         return;
     }
 
-    if (decl.kind == DeclKind::Include && decl.path.len == 0 && String::starts(decl.name, String::from_cstr("<")))
+    if (decl.kind == DeclKind::Include && decl.path.len == 0 && String::starts(decl.name, String::from_c("<")))
     {
         Transpiler::include(self, decl);
     }

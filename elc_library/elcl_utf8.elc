@@ -12,7 +12,7 @@ typedef int Utf8Code;
 // and moves one byte, so a loop always ends. An empty `rest` gives -1.
 //
 // ```
-// String rest = String::from_cstr("a한");
+// String rest = String::from_c("a한");
 //
 // while (rest.len > 0)
 // {
@@ -100,7 +100,7 @@ func Utf8::next(String* rest) -> Utf8Code
 // A bad sequence or an empty `s` gives -1.
 //
 // ```
-// Utf8::peek(String::from_cstr("한a")); // 0xD55C
+// Utf8::peek(String::from_c("한a")); // 0xD55C
 // ```
 func Utf8::peek(String s) -> Utf8Code
 {
@@ -212,7 +212,7 @@ func Utf8::encode(Utf8Code c) -> char*
 // ```
 // Utf8Char ch;
 //
-// printf("%s\n", Utf8::first(String::from_cstr("한a"), ch)); // 한
+// printf("%s\n", Utf8::first(String::from_c("한a"), ch)); // 한
 // ```
 func Utf8::first(String s, Utf8Char out) -> char*
 {
@@ -243,7 +243,7 @@ func Utf8::add(Buf* out, Utf8Code c)
 // The code points in `s`; a bad byte counts as one, as `Utf8::next` reads it.
 //
 // ```
-// Utf8::count(String::from_cstr("안녕 hi")); // 5
+// Utf8::count(String::from_c("안녕 hi")); // 5
 // ```
 func Utf8::count(String s) -> int
 {

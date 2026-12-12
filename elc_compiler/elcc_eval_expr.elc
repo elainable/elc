@@ -6,7 +6,7 @@ static func int_type(String text) -> c_string
     int is_unsigned = 0;
     int longs = 0;
 
-    for (int i = text.len - 1; i > 0 && String::has(String::from_cstr("uUlL"), text.data[i]); i--)
+    for (int i = text.len - 1; i > 0 && String::has(String::from_c("uUlL"), text.data[i]); i--)
     {
         if (text.data[i] == 'u' || text.data[i] == 'U')
         {
@@ -43,7 +43,7 @@ func Eval::expr(Eval* self, Expr* expr) -> Maybe<Type>
             return Maybe::just(Type::named("char"));
         // char*, as in C: it goes where a char* or a const char* is
         case ExprKind::StringLit:
-            return Maybe::just(Type { .name = String::from_cstr("char"), .is_ptr = 1 });
+            return Maybe::just(Type { .name = String::from_c("char"), .is_ptr = 1 });
         case ExprKind::Path:
             return Eval::path(self, expr);
         case ExprKind::Unary:

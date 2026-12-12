@@ -1,0 +1,5 @@
+5:19: error: already declared `a`
+7:9: error: already declared `a`
+16:9: error: already declared `x`
+21:13: error: already declared `y`
+40:9: error: already declared `z`

@@ -3,6 +3,7 @@
 #include elcl::{C, Hash, Eq, Ord, Maybe}
 #include "./elcl_string_find.elc"
 #include "./elcl_string_num.elc"
+#include "./elcl_string_format.elc"
 
 // A run of bytes: `data` and `len`, not a copy and not ending with 0.
 //
@@ -16,9 +17,9 @@ struct String
 // A `String` over the C string `text`, up to its ending 0. The bytes are not copied.
 //
 // ```
-// String s = String::from_cstr("hello"); // s.len is 5
+// String s = String::from_c("hello"); // s.len is 5
 // ```
-func String::from_cstr(c_string text) -> String
+func String::from_c(c_string text) -> String
 {
     return String {
         .data = text,
@@ -31,7 +32,7 @@ func String::from_cstr(c_string text) -> String
 // 1 when `self` holds the same bytes as the C string `text`, else 0.
 //
 // ```
-// String::is(String::from_cstr("let"), "let"); // 1
+// String::is(String::from_c("let"), "let"); // 1
 // ```
 func String::is(String self, char* text) -> int
 inline {
@@ -49,7 +50,7 @@ inline {
 // Byte order, like `strcmp`; a shorter string comes before a longer one it starts.
 //
 // ```
-// String::cmp(String::from_cstr("ab"), String::from_cstr("abc")); // below 0
+// String::cmp(String::from_c("ab"), String::from_c("abc")); // below 0
 // ```
 impl Ord for String::cmp(String self, String other) -> int
 inline {
@@ -79,7 +80,7 @@ inline {
 // The first `n` bytes of `self`; all of `self` when it has fewer. The bytes are not copied.
 //
 // ```
-// String::head(String::from_cstr("hello"), 2); // "he"
+// String::head(String::from_c("hello"), 2); // "he"
 // ```
 func String::head(String self, int n) -> String
 {
@@ -94,7 +95,7 @@ func String::head(String self, int n) -> String
 // 1 when `self` begins with `head`, else 0. An empty `head` always matches.
 //
 // ```
-// String::starts(String::from_cstr("elcl_buf"), String::from_cstr("elcl")); // 1
+// String::starts(String::from_c("elcl_buf"), String::from_c("elcl")); // 1
 // ```
 func String::starts(String self, String head) -> int
 {
@@ -109,11 +110,11 @@ func String::starts(String self, String head) -> int
 // 1 when `self` ends with the C string `tail`, else 0.
 //
 // ```
-// String::ends(String::from_cstr("main.elc"), ".elc"); // 1
+// String::ends(String::from_c("main.elc"), ".elc"); // 1
 // ```
 func String::ends(String self, char* tail) -> int
 {
-    String end = String::from_cstr(tail);
+    String end = String::from_c(tail);
 
     if (self.len < end.len)
     {

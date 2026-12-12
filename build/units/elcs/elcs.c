@@ -576,7 +576,7 @@ static Decl* Look_func_at(Eval* eval, char* file, int line)
     for (int i = 0; i < eval->check_len; i++)
     {
         Decl* decl = &eval->decls.data[i];
-        if (decl->kind == DeclKind_Func && decl->line <= line && (found == 0 || decl->line >= found->line) && String_eq(String_from_cstr(decl->file), String_from_cstr(file)))
+        if (decl->kind == DeclKind_Func && decl->line <= line && (found == 0 || decl->line >= found->line) && String_eq(String_from_c(decl->file), String_from_c(file)))
         {
             found = decl;
         }
@@ -674,7 +674,7 @@ static void Complete_item(Buf* out, String label, int kind)
 static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 {
     before = Hover_trim(before);
-    if (!String_starts(before, String_from_cstr("#")))
+    if (!String_starts(before, String_from_c("#")))
     {
         return 0;
     }
@@ -699,27 +699,27 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     {
         Complete_some_files(doc, "\"./", "\"", 1, out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_ends(before, "::"))
+    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "::"))
     {
         Complete_libs(doc, "{", "}", out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_ends(before, "\"./"))
+    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "\"./"))
     {
         Complete_files(doc, "", out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_ends(before, "\""))
+    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "\""))
     {
         Complete_files(doc, "./", out);
     }
-    else if (String_starts(before, String_from_cstr("#module")) && String_ends(before, "\"./"))
+    else if (String_starts(before, String_from_c("#module")) && String_ends(before, "\"./"))
     {
         Complete_headers(doc, "", out);
     }
-    else if (String_starts(before, String_from_cstr("#module")) && String_ends(before, "\""))
+    else if (String_starts(before, String_from_c("#module")) && String_ends(before, "\""))
     {
         Complete_headers(doc, "./", out);
     }
-    else if (String_starts(before, String_from_cstr("#include")) && String_has(before, '{'))
+    else if (String_starts(before, String_from_c("#include")) && String_has(before, '{'))
     {
         Complete_libs(doc, "", "", out);
     }
@@ -774,7 +774,7 @@ static void Complete_macros(Doc* doc, int line, Buf* out)
     for (int i = 0; i < eval.decls.len; i++)
     {
         Decl* decl = &eval.decls.data[i];
-        if ((decl->kind == DeclKind_Macro || decl->is_macro) && !String_starts(decl->name, String_from_cstr("__")))
+        if ((decl->kind == DeclKind_Macro || decl->is_macro) && !String_starts(decl->name, String_from_c("__")))
         {
             Complete_item(out, decl->name, 21);
         }
@@ -782,12 +782,12 @@ static void Complete_macros(Doc* doc, int line, Buf* out)
     for (int i = 0; i < line; i++)
     {
         String text = Hover_trim(Text_line(doc->text, i));
-        if (!String_starts(text, String_from_cstr("#")))
+        if (!String_starts(text, String_from_c("#")))
         {
             continue;
         }
         text = Hover_trim(String_sub(text, 1, text.len));
-        if (String_starts(text, String_from_cstr("define ")))
+        if (String_starts(text, String_from_c("define ")))
         {
             text = Hover_trim(String_sub(text, 7, text.len));
             Complete_item(out, String_head(text, Text_word_end(text, 0)), 21);
@@ -807,7 +807,7 @@ static void Complete_members(Eval* eval, String receiver, Buf* out)
         {
             Complete_fields(&eval->decls.data[inner], out);
         }
-        else if (!String_starts(field.name, String_from_cstr("__")))
+        else if (!String_starts(field.name, String_from_c("__")))
         {
             Complete_item(out, field.name, 5);
         }
@@ -968,7 +968,7 @@ static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int header
         {
             text = File_read(entry);
         }
-        if (!Path_same(name, self_name) && (!headers || (text != 0 && String_starts(String_from_cstr(text), String_from_cstr("#header")))))
+        if (!Path_same(name, self_name) && (!headers || (text != 0 && String_starts(String_from_c(text), String_from_c("#header")))))
         {
             Complete_item(out, Buf_text(label), 17);
         }
@@ -1024,9 +1024,9 @@ void Complete_libs(Doc* doc, char* open, char* close, Buf* out)
 
 static void Complete_snippet(Buf* out, char* label, char* text)
 {
-    Complete_open(out, String_from_cstr(label), 15);
+    Complete_open(out, String_from_c(label), 15);
     Buf_add(out, ",\"insertTextFormat\":2,\"insertText\":");
-    Buf_add_json(out, String_from_cstr(text));
+    Buf_add_json(out, String_from_c(text));
     Buf_add(out, "}");
 }
 
@@ -1128,7 +1128,7 @@ static String Define_quoted(String text)
     }
     if (end >= text.len)
     {
-        return String_from_cstr("");
+        return String_from_c("");
     }
     return (String){ .data = text.data + start + 1, .len = end - start - 1, };
 }
@@ -1138,7 +1138,7 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     String text = Text_line(doc->text, line);
     String quoted = Define_quoted(text);
     Buf path = (Buf){ 0 };
-    if (!String_starts(text, String_from_cstr("#include")) && !String_starts(text, String_from_cstr("#module")))
+    if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")))
     {
         return 0;
     }
@@ -1310,7 +1310,7 @@ static String Hover_trim(String self)
 
 static void Hover_c_code(char* text, int line, Buf* out)
 {
-    int is_define = String_starts(Hover_trim(Text_line(text, line)), String_from_cstr("#"));
+    int is_define = String_starts(Hover_trim(Text_line(text, line)), String_from_c("#"));
     int depth = 0;
     for (int end = line + 30; line < end; line++)
     {
@@ -1334,7 +1334,7 @@ static void Hover_code(char* text, int line, Buf* out)
     String first = Text_line(text, line);
     Buf_add_str(out, Hover_trim(first));
     Buf_add(out, "\n");
-    if (!String_starts(first, String_from_cstr("struct")) && !String_starts(first, String_from_cstr("union")) && !String_starts(first, String_from_cstr("enum")) && !String_starts(first, String_from_cstr("trait")))
+    if (!String_starts(first, String_from_c("struct")) && !String_starts(first, String_from_c("union")) && !String_starts(first, String_from_c("enum")) && !String_starts(first, String_from_c("trait")))
     {
         return;
     }
@@ -1344,7 +1344,7 @@ static void Hover_code(char* text, int line, Buf* out)
         String next = Text_line(text, line);
         Buf_add_str(out, next);
         Buf_add(out, "\n");
-        if (String_starts(next, String_from_cstr("}")) || (next.len == 0 && Text_line(text, line + 1).len == 0))
+        if (String_starts(next, String_from_c("}")) || (next.len == 0 && Text_line(text, line + 1).len == 0))
         {
             return;
         }
@@ -1367,7 +1367,7 @@ Buf Hover_run(Doc* doc, int line, int column)
         Buf_add(&out, "null");
         return out;
     }
-    if (String_ends(String_from_cstr(spot.file), ".elc"))
+    if (String_ends(String_from_c(spot.file), ".elc"))
     {
         Buf_add(&value, "```elc\n");
         Hover_code(text, spot.line - 1, &value);
@@ -1399,27 +1399,27 @@ static String Hover_comment_line(String text)
     {
         text.len -= 2;
     }
-    if (String_starts(text, String_from_cstr("//")))
+    if (String_starts(text, String_from_c("//")))
     {
         text = Hover_drop(text, 2);
-        while (String_starts(text, String_from_cstr("/")) || String_starts(text, String_from_cstr("!")))
+        while (String_starts(text, String_from_c("/")) || String_starts(text, String_from_c("!")))
         {
             text = Hover_drop(text, 1);
         }
     }
-    else if (String_starts(text, String_from_cstr("/*")))
+    else if (String_starts(text, String_from_c("/*")))
     {
         text = Hover_drop(text, 2);
-        while (String_starts(text, String_from_cstr("*")) || String_starts(text, String_from_cstr("!")))
+        while (String_starts(text, String_from_c("*")) || String_starts(text, String_from_c("!")))
         {
             text = Hover_drop(text, 1);
         }
     }
-    else if (String_starts(text, String_from_cstr("*")))
+    else if (String_starts(text, String_from_c("*")))
     {
         text = Hover_drop(text, 1);
     }
-    if (String_starts(text, String_from_cstr(" ")))
+    if (String_starts(text, String_from_c(" ")))
     {
         text = Hover_drop(text, 1);
     }
@@ -1433,14 +1433,14 @@ static int Hover_comment_start(char* text, int line)
     {
         for (start = line - 1; start >= 0 && start > line - 100; start--)
         {
-            if (String_starts(Hover_trim(Text_line(text, start)), String_from_cstr("/*")))
+            if (String_starts(Hover_trim(Text_line(text, start)), String_from_c("/*")))
             {
                 return start;
             }
         }
         return line;
     }
-    while (start > 0 && String_starts(Hover_trim(Text_line(text, start - 1)), String_from_cstr("//")))
+    while (start > 0 && String_starts(Hover_trim(Text_line(text, start - 1)), String_from_c("//")))
     {
         start--;
     }
@@ -1962,7 +1962,7 @@ Buf Rename_run(Server* server, Doc* doc, int line, int column, String name)
     Buf out = (Buf){ 0 };
     Spot target = (Spot){ 0 };
     Dynarr_charp paths = (Dynarr_charp){ 0 };
-    if (!Define_spot(doc, line, column, &target) || !String_ends(String_from_cstr(target.file), ".elc"))
+    if (!Define_spot(doc, line, column, &target) || !String_ends(String_from_c(target.file), ".elc"))
     {
         Buf_add(&out, "null");
         return out;
@@ -2123,7 +2123,7 @@ static void Server_respond(String id, char* result)
 static void Server_roots(Server* self, char* body)
 {
     Maybe_String folders = Json_get(body, "workspaceFolders");
-    if (folders.kind == MaybeKind_Just && String_starts(folders.value, String_from_cstr("[")))
+    if (folders.kind == MaybeKind_Just && String_starts(folders.value, String_from_c("[")))
     {
         char* at = String_to_c(folders.value);
         int len = 0;
@@ -2134,7 +2134,7 @@ static void Server_roots(Server* self, char* body)
         }
     }
     Maybe_String root = Json_get(body, "rootUri");
-    if (self->roots.len == 0 && root.kind == MaybeKind_Just && String_starts(root.value, String_from_cstr("\"")))
+    if (self->roots.len == 0 && root.kind == MaybeKind_Just && String_starts(root.value, String_from_c("\"")))
     {
         Dynarr_push_charp(&self->roots, Path_from_uri(Json_text(root.value)));
     }
@@ -2144,7 +2144,7 @@ void Server_handle(Server* self, char* body)
 {
     Maybe_String method = Json_get(body, "method");
     Maybe_String id = Json_get(body, "id");
-    if (method.kind == MaybeKind_Nothing || String_starts(method.value, String_from_cstr("\"$/")))
+    if (method.kind == MaybeKind_Nothing || String_starts(method.value, String_from_c("\"$/")))
     {
         return;
     }
@@ -2333,7 +2333,7 @@ static void Server_rename(Server* self, char* body, String id)
         Server_respond(id, "null");
         return;
     }
-    Server_respond(id, Rename_run(self, doc, line, column, String_from_cstr(Json_text(name.value))).data);
+    Server_respond(id, Rename_run(self, doc, line, column, String_from_c(Json_text(name.value))).data);
 }
 
 static void Server_semantic(Server* self, char* body, String id)

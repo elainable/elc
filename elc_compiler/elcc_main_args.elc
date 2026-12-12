@@ -6,9 +6,9 @@
 // -1 when the value is missing
 static func take_flag(int argc, c_string* argv, int i) -> int
 {
-    String  arg = String::from_cstr(argv[i]);
-    int     is_dir = String::starts(arg, String::from_cstr("-I"));
-    int     is_define = String::starts(arg, String::from_cstr("-D"));
+    String  arg = String::from_c(argv[i]);
+    int     is_dir = String::starts(arg, String::from_c("-I"));
+    int     is_define = String::starts(arg, String::from_c("-D"));
 
     if (!is_dir && !is_define)
     {

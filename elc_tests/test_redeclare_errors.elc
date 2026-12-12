@@ -1,0 +1,43 @@
+#include <stdio.h>
+
+int count = 0;
+
+func f(int a, int a) -> int
+{
+    int a = 1;
+
+    return a;
+}
+
+func main() -> int
+{
+    int x = 1;
+    int count = 2;
+    int x = 3;
+
+    {
+        int x = 4;
+        int y = x;
+        int y = 5;
+    }
+
+    for (int i = 0; i < 1; i++)
+    {
+        int i = 2;
+        int x = i;
+    }
+
+    for (int x = 0; x < 1; x++)
+    {
+    }
+
+#ifdef A
+    int z = 1;
+#else
+    int z = 2;
+#endif
+
+    int z = 3;
+
+    return x + z + count;
+}

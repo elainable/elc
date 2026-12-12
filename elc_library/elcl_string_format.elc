@@ -1,0 +1,32 @@
+#module "./elcl_string.elc"
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdarg.h>
+
+// The text `printf` would print for `format` and the rest of the args, as a new `String`.
+//
+// Its `data` ends with 0, so it also goes where a `char*` is. Free it with `Mem::free`
+// when done. The args are checked against `format`, as for `printf`.
+//
+// ```
+// String line = String::format("%s has %d", "한글", 2);
+//
+// Mem::free(line.data);
+// ```
+func String::format(char* format, ...) -> String
+inline {
+    va_list args;
+    va_list again;
+
+    va_start(args, format);
+    va_copy(again, args);
+
+    int     n = vsnprintf(0, 0, format, args);
+    char    *data = malloc(n + 1);
+
+    va_end(args);
+    vsnprintf(data, n + 1, format, again);
+    va_end(again);
+
+    return (String){ .data = data, .len = n };
+}
