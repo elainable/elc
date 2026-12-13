@@ -53,6 +53,7 @@ static int Semantic_column(char* text, char* at);
 static void Server_respond(String id, char* result);
 static void Server_roots(Server* self, char* body);
 static void Server_changed(Server* self, char* body);
+static Dynarr_Diag Server_c_diags(Doc* doc);
 static Doc* Server_at(Server* self, char* body, int* line, int* column);
 static void Server_complete(Server* self, char* body, String id);
 static void Server_define(Server* self, char* body, String id);
@@ -2424,7 +2425,20 @@ static void Server_changed(Server* self, char* body)
     {
         doc->unit = Maybe_just_Unit(unit);
     }
+    if (unit.diags.len == 0)
+    {
+        Publish_diags(doc, Server_c_diags(doc));
+        return;
+    }
     Publish_diags(doc, unit.diags);
+}
+
+static Dynarr_Diag Server_c_diags(Doc* doc)
+{
+    Unit unit = Unit_check(doc->path, doc->text);
+    Transpiler transpiler = Transpiler_new(&unit);
+    Transpiler_write(&transpiler);
+    return transpiler.diags;
 }
 
 static Doc* Server_at(Server* self, char* body, int* line, int* column)

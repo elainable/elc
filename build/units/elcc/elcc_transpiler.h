@@ -9,6 +9,8 @@
 #include "elcl_maybe.h"
 #include "elcl_buf.h"
 #include "elcl_dynarr.h"
+#include "elcl_hashmap.h"
+#include "elcl_slice.h"
 #include "elcc_ast.h"
 #include "elcc_eval.h"
 #include "elcc_unit.h"
@@ -36,6 +38,18 @@ typedef struct Dynarr_Inst Dynarr_Inst;
 #define ELC_TYPEDEF_Dynarr_Stat
 typedef struct Dynarr_Stat Dynarr_Stat;
 #endif
+#ifndef ELC_TYPEDEF_HashMap_String_String
+#define ELC_TYPEDEF_HashMap_String_String
+typedef struct HashMap_String_String HashMap_String_String;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_int
+#define ELC_TYPEDEF_Dynarr_int
+typedef struct Dynarr_int Dynarr_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Diag
+#define ELC_TYPEDEF_Dynarr_Diag
+typedef struct Dynarr_Diag Dynarr_Diag;
+#endif
 #ifndef ELC_TYPEDEF_Maybe_Type
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
@@ -47,6 +61,10 @@ typedef struct Dynarr_Expr Dynarr_Expr;
 #ifndef ELC_TYPEDEF_Dynarr_Maybe_Type
 #define ELC_TYPEDEF_Dynarr_Maybe_Type
 typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_String
+#define ELC_TYPEDEF_Maybe_String
+typedef struct Maybe_String Maybe_String;
 #endif
 #ifndef ELC_TYPEDEF_Slice_String
 #define ELC_TYPEDEF_Slice_String
@@ -114,6 +132,40 @@ struct Dynarr_Stat
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_int
+#define ELC_STRUCT_Dynarr_int
+struct Dynarr_int
+{
+    int* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_String_String
+#define ELC_STRUCT_HashMap_String_String
+struct HashMap_String_String
+{
+    Dynarr_String keys;
+    Dynarr_String values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Diag
+#define ELC_STRUCT_Dynarr_Diag
+struct Dynarr_Diag
+{
+    Diag* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 struct Transpiler
 {
     Eval eval;
@@ -139,6 +191,12 @@ struct Transpiler
     Expr* call;
     int bare;
     int tries;
+    HashMap_String_String decl_names;
+    HashMap_String_String made;
+    Dynarr_String clashes;
+    Dynarr_Diag diags;
+    char* at_file;
+    int at_line;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -169,6 +227,15 @@ struct Dynarr_Maybe_Type
     int len;
     int cap;
     Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Maybe_String
+#define ELC_STRUCT_Maybe_String
+struct Maybe_String
+{
+    MaybeKind kind;
+    String value;
 };
 #endif
 
@@ -211,5 +278,8 @@ void Transpiler_member(Transpiler* self, Expr* expr);
 void Transpiler_struct_lit(Transpiler* self, Expr* expr);
 String Transpiler_header(Transpiler* self);
 String Transpiler_source(Transpiler* self);
+void Transpiler_made(Transpiler* self, String c_name, String name);
+void Transpiler_made_func(Transpiler* self, String c_name, Decl* decl, Dynarr_Type args);
+void Transpiler_at(Transpiler* self, char* file, int line);
 
 #endif

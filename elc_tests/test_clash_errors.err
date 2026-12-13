@@ -1,0 +1,6 @@
+8: error: already declared `Color`
+18: error: already declared `Kind`
+28: error: `A::B_C` is `A_B_C` in C, as is `A_B::C`
+43: error: `Parser::new` is `Parser_new` in C, as is `Parser_new`
+50: error: already declared `FILE`
+60: error: already declared `Shape`

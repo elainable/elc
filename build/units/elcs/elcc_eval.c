@@ -1,12 +1,17 @@
 #include "elcc_eval.h"
 
 static void Eval_global(Eval* self, Decl* decl);
-static void Eval_unique(Eval* self, Decl* decl, int index);
 static int Eval_is_known(Eval* self, Type type);
 static int is_number(String name);
 static void Eval_type_bounds(Eval* self, Type type, Decl* decl, int line);
 static Type Eval_open_alias(Eval* self, Type type, int c_too);
 static String Names_key(Decl* decl);
+static String Eval_join(Dynarr_String path, char* sep);
+static String Eval_member_name(String name, String member, char* sep);
+static void Eval_c_names(Decl* decl, int index, Dynarr_CName* out);
+static int Eval_is_checked(Eval* self, int index);
+static Clash Eval_clash(Eval* self, CName first, CName later);
+static void Eval_clash_error(Eval* self, Clash clash);
 static int Eval_generic(Eval* self, String name);
 static int Eval_impl_of(Eval* self, Decl* member, String type);
 static int Eval_is_bound(Eval* self, Type arg, String trait);
@@ -68,6 +73,12 @@ static void Dynarr_push_int(Dynarr_int* self, int value);
 static int Slice_eq_String(Slice_String self, Slice_String other);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static int Slice_has_String(Slice_String self, String value);
+static void Dynarr_push_CName(Dynarr_CName* self, CName value);
+static int HashMap_has_String_String(HashMap_String_String* self, String key);
+static void HashMap_set_String_String(HashMap_String_String* self, String key, String value);
+static int HashMap_find_String_int(HashMap_String_int* self, String key);
+static void HashMap_set_String_int(HashMap_String_int* self, String key, int value);
+static void Dynarr_push_Clash(Dynarr_Clash* self, Clash value);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
@@ -78,6 +89,9 @@ static void HashMap_grow_String_Dynarr_int(HashMap_String_Dynarr_int* self);
 static void Dynarr_push_Dynarr_int(Dynarr_Dynarr_int* self, Dynarr_int value);
 static Slice_String Slice_of_String(String* data, int len);
 static int Slice_find_String(Slice_String self, String value);
+static int HashMap_find_String_String(HashMap_String_String* self, String key);
+static void HashMap_grow_String_String(HashMap_String_String* self);
+static void HashMap_grow_String_int(HashMap_String_int* self);
 
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
 {
@@ -103,27 +117,9 @@ static void Eval_global(Eval* self, Decl* decl)
     }
 }
 
-static void Eval_unique(Eval* self, Decl* decl, int index)
-{
-    int first = -1;
-    String name = decl->name;
-    if (decl->kind == DeclKind_Func)
-    {
-        first = Eval_find_func(self, decl->path);
-        name = decl->path.data[decl->path.len - 1];
-    }
-    else if (decl->kind == DeclKind_Struct || decl->kind == DeclKind_Enum || decl->kind == DeclKind_Alias || decl->kind == DeclKind_Var)
-    {
-        first = Eval_find(self, decl->kind, decl->name);
-    }
-    if (first >= 0 && first != index)
-    {
-        Eval_error(self, decl->line, String_from_c(""), "already declared", name);
-    }
-}
-
 int Eval_run(Eval* self)
 {
+    Eval_unique(self);
     for (int i = 0; i < self->check_len; i++)
     {
         Decl* decl = &self->decls.data[i];
@@ -132,7 +128,6 @@ int Eval_run(Eval* self)
             continue;
         }
         self->file = decl->file;
-        Eval_unique(self, decl, i);
         if (decl->kind == DeclKind_Struct)
         {
             Eval_struct_decl(self, decl);
@@ -428,15 +423,16 @@ void Eval_type_ok(Eval* self, Type type, int line)
     {
         Eval_count(self, line, type.name, "wrong number of type args to", type.name, Eval_count_text(self->decls.data[generic].generics.len), type.args.len);
     }
-    if (!self->has_c && !is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
+    if (!is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
     {
         Eval_error(self, line, type.name, "unknown type", type.name);
     }
+    int diags = self->diags.len;
     for (int i = 0; i < type.args.len; i++)
     {
         Eval_type_ok(self, type.args.data[i], line);
     }
-    if (generic >= 0 && self->decls.data[generic].generics.len == type.args.len)
+    if (generic >= 0 && self->decls.data[generic].generics.len == type.args.len && self->diags.len == diags)
     {
         Eval_type_bounds(self, type, &self->decls.data[generic], line);
     }
@@ -454,9 +450,15 @@ static void Eval_type_bounds(Eval* self, Type type, Decl* decl, int line)
         }
         if (g < type.args.len && !Eval_is_bound(self, type.args.data[g], bound.trait))
         {
-            Eval_error(self, line, type.name, "type does not impl", bound.trait);
+            Eval_not_bound(self, line, type.name, type.args.data[g], bound.trait);
         }
     }
+}
+
+void Eval_not_bound(Eval* self, int line, String span, Type type, String trait)
+{
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = "type", .name = Type_text(type), .join = "does not impl", .other = trait, };
+    Dynarr_push_Diag(&self->diags, diag);
 }
 
 static Type Eval_open_alias(Eval* self, Type type, int c_too)
@@ -591,13 +593,152 @@ int Eval_find_macro(Eval* self, Dynarr_String path)
 
 int Eval_is_enum_member(Eval* self, String name, String member)
 {
-    int index = Eval_find(self, DeclKind_Enum, name);
-    if (index < 0)
+    Dynarr_int found = Names_of(&self->names, name);
+    for (int k = 0; k < found.len; k++)
     {
-        return 0;
+        Decl* decl = &self->decls.data[found.data[k]];
+        if (decl->kind == DeclKind_Enum && String_eq(decl->name, name) && Slice_has_String(Dynarr_slice_String(&decl->names), member))
+        {
+            return 1;
+        }
     }
-    Decl* decl = &self->decls.data[index];
-    return Slice_has_String(Dynarr_slice_String(&decl->names), member);
+    return 0;
+}
+
+static String Eval_join(Dynarr_String path, char* sep)
+{
+    Buf out = (Buf){ 0 };
+    for (int i = 0; i < path.len; i++)
+    {
+        if (i > 0)
+        {
+            Buf_add(&out, sep);
+        }
+        Buf_add_str(&out, path.data[i]);
+    }
+    return Buf_text(out);
+}
+
+static String Eval_member_name(String name, String member, char* sep)
+{
+    Buf out = (Buf){ 0 };
+    Buf_add_str(&out, name);
+    Buf_add(&out, sep);
+    Buf_add_str(&out, member);
+    return Buf_text(out);
+}
+
+static void Eval_c_names(Decl* decl, int index, Dynarr_CName* out)
+{
+    if (decl->kind == DeclKind_Func && decl->generics.len == 0)
+    {
+        Dynarr_push_CName(out, (CName){ .index = index, .name = Eval_join(decl->path, "::"), .c_name = Eval_join(decl->path, "_"), });
+    }
+    else if (decl->kind == DeclKind_Struct || decl->kind == DeclKind_Enum || decl->kind == DeclKind_Alias || decl->kind == DeclKind_Var || (decl->kind == DeclKind_Macro && !decl->is_elc))
+    {
+        Dynarr_push_CName(out, (CName){ .index = index, .name = decl->name, .c_name = decl->name, });
+    }
+    if (decl->kind != DeclKind_Enum)
+    {
+        return;
+    }
+    for (int i = 0; i < decl->names.len; i++)
+    {
+        Dynarr_push_CName(out, (CName){ .index = index, .name = Eval_member_name(decl->name, decl->names.data[i], "::"), .c_name = Eval_member_name(decl->name, decl->names.data[i], "_"), });
+    }
+}
+
+static int Eval_is_checked(Eval* self, int index)
+{
+    return index < self->check_len && !self->decls.data[index].is_c;
+}
+
+static Clash Eval_clash(Eval* self, CName first, CName later)
+{
+    if (!Eval_is_checked(self, later.index))
+    {
+        return (Clash){ .at = first, .other = later, };
+    }
+    return (Clash){ .at = later, .other = first, };
+}
+
+static void Eval_clash_error(Eval* self, Clash clash)
+{
+    CName at = clash.at;
+    CName other = clash.other;
+    Decl* decl = &self->decls.data[at.index];
+    self->file = decl->file;
+    if (String_eq(at.name, other.name))
+    {
+        Eval_error(self, decl->line, String_from_c(""), "already declared", at.name);
+        return;
+    }
+    Buf msg = (Buf){ 0 };
+    Buf_addf(&msg, "`%.*s` is `%.*s` in C, as is", at.name.len, at.name.data, at.c_name.len, at.c_name.data);
+    Eval_error(self, decl->line, String_from_c(""), Buf_text(msg).data, other.name);
+}
+
+HashMap_String_String Eval_c_name_map(Eval* self)
+{
+    Dynarr_CName names = (Dynarr_CName){ 0 };
+    HashMap_String_String map = (HashMap_String_String){ 0 };
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        Eval_c_names(&self->decls.data[i], i, &names);
+    }
+    for (int k = 0; k < names.len; k++)
+    {
+        if (!HashMap_has_String_String(&map, names.data[k].c_name))
+        {
+            HashMap_set_String_String(&map, names.data[k].c_name, names.data[k].name);
+        }
+    }
+    return map;
+}
+
+void Eval_unique(Eval* self)
+{
+    Dynarr_CName names = (Dynarr_CName){ 0 };
+    HashMap_String_int first = (HashMap_String_int){ 0 };
+    Dynarr_Clash clashes = (Dynarr_Clash){ 0 };
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        Eval_c_names(&self->decls.data[i], i, &names);
+    }
+    for (int k = 0; k < names.len; k++)
+    {
+        CName name = names.data[k];
+        int at = HashMap_find_String_int(&first, name.c_name);
+        if (at < 0)
+        {
+            HashMap_set_String_int(&first, name.c_name, k);
+            continue;
+        }
+        CName before = names.data[first.values.data[at]];
+        if (before.index == name.index)
+        {
+            continue;
+        }
+        if (Eval_is_checked(self, before.index) || Eval_is_checked(self, name.index))
+        {
+            Dynarr_push_Clash(&clashes, Eval_clash(self, before, name));
+        }
+    }
+    for (int i = 1; i < clashes.len; i++)
+    {
+        Clash clash = clashes.data[i];
+        int j = i;
+        while (j > 0 && clashes.data[j - 1].at.index > clash.at.index)
+        {
+            clashes.data[j] = clashes.data[j - 1];
+            j--;
+        }
+        clashes.data[j] = clash;
+    }
+    for (int i = 0; i < clashes.len; i++)
+    {
+        Eval_clash_error(self, clashes.data[i]);
+    }
 }
 
 static int Eval_generic(Eval* self, String name)
@@ -694,7 +835,7 @@ void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args)
         }
         if (!Eval_is_bound(self, args.data[g], bound.trait))
         {
-            Eval_error(self, callee->line, callee->span, "type does not impl", bound.trait);
+            Eval_not_bound(self, callee->line, callee->span, args.data[g], bound.trait);
         }
     }
 }
@@ -2506,6 +2647,91 @@ static int Slice_has_String(Slice_String self, String value)
     return Slice_find_String(self, value) >= 0;
 }
 
+static void Dynarr_push_CName(Dynarr_CName* self, CName value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CName) * self->cap, sizeof(CName) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static int HashMap_has_String_String(HashMap_String_String* self, String key)
+{
+    return HashMap_find_String_String(self, key) >= 0;
+}
+
+static void HashMap_set_String_String(HashMap_String_String* self, String key, String value)
+{
+    int at = HashMap_find_String_String(self, key);
+    if (at >= 0)
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (self->keys.len * 2 >= self->heads.len)
+    {
+        HashMap_grow_String_String(self);
+    }
+    int h = String_hash(key) % self->heads.len;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_String(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.len - 1;
+}
+
+static int HashMap_find_String_int(HashMap_String_int* self, String key)
+{
+    if (self->heads.len == 0)
+    {
+        return -1;
+    }
+    for (int i = self->heads.data[String_hash(key) % self->heads.len]; i >= 0; i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void HashMap_set_String_int(HashMap_String_int* self, String key, int value)
+{
+    int at = HashMap_find_String_int(self, key);
+    if (at >= 0)
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (self->keys.len * 2 >= self->heads.len)
+    {
+        HashMap_grow_String_int(self);
+    }
+    int h = String_hash(key) % self->heads.len;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_int(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.len - 1;
+}
+
+static void Dynarr_push_Clash(Dynarr_Clash* self, Clash value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Clash) * self->cap, sizeof(Clash) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static void Dynarr_push_String(Dynarr_String* self, String value)
 {
     if (self->len == self->cap)
@@ -2626,5 +2852,69 @@ static int Slice_find_String(Slice_String self, String value)
         }
     }
     return -1;
+}
+
+static int HashMap_find_String_String(HashMap_String_String* self, String key)
+{
+    if (self->heads.len == 0)
+    {
+        return -1;
+    }
+    for (int i = self->heads.data[String_hash(key) % self->heads.len]; i >= 0; i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void HashMap_grow_String_String(HashMap_String_String* self)
+{
+    int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
+    if (size == 0)
+    {
+        size = 16;
+    }
+    Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
+    for (int i = 0; i < size; i++)
+    {
+        Dynarr_push_int(&self->heads, -1);
+    }
+    for (int i = 0; i < self->keys.len; i++)
+    {
+        int h = String_hash(self->keys.data[i]) % size;
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
+}
+
+static void HashMap_grow_String_int(HashMap_String_int* self)
+{
+    int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
+    if (size == 0)
+    {
+        size = 16;
+    }
+    Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
+    for (int i = 0; i < size; i++)
+    {
+        Dynarr_push_int(&self->heads, -1);
+    }
+    for (int i = 0; i < self->keys.len; i++)
+    {
+        int h = String_hash(self->keys.data[i]) % size;
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
 }
 

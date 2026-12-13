@@ -1,0 +1,85 @@
+#module "./elcc_transpiler.elc"
+
+// Mem::push<Decl> for a generic func written with args
+static func Transpiler::inst_text(Decl* decl, Dynarr<Type> args) -> String
+{
+    Buf out = Buf {};
+
+    for (int i = 0; i < decl.path.len; i++)
+    {
+        if (i > 0)
+        {
+            Buf::add(&out, "::");
+        }
+
+        Buf::add_str(&out, decl.path.data[i]);
+    }
+
+    Buf::add(&out, "<");
+
+    for (int i = 0; i < args.len; i++)
+    {
+        if (i > 0)
+        {
+            Buf::add(&out, ", ");
+        }
+
+        Buf::add_str(&out, Type::text(args.data[i]));
+    }
+
+    Buf::add(&out, ">");
+
+    return Buf::text(out);
+}
+
+// a generic struct or func, or a func type, written with the C name c_name: an error when a decl
+// or another one has it, like struct Maybe_int and Maybe<int>, or Pair<A_B, C> and Pair<A, B_C>
+func Transpiler::made(Transpiler* self, String c_name, String name)
+{
+    String other = name;
+
+    if (String decl ?= HashMap::get(&self.decl_names, c_name))
+    {
+        other = decl;
+    }
+    else if (String made ?= HashMap::get(&self.made, c_name))
+    {
+        other = made;
+    }
+    else
+    {
+        HashMap::set(&self.made, c_name, name);
+
+        return;
+    }
+
+    if (String::eq(other, name) || Slice::has(Dynarr::slice(&self.clashes), c_name))
+    {
+        return;
+    }
+
+    Buf msg = Buf {};
+
+    Buf::addf(&msg, "`%.*s` is `%.*s` in C, as is", name.len, name.data, c_name.len, c_name.data);
+    Dynarr::push(&self.clashes, c_name);
+    Dynarr::push(&self.diags, Diag {
+        .file = self.at_file,
+        .line = self.at_line,
+        .msg = Buf::text(msg).data,
+        .name = other,
+    });
+}
+
+func Transpiler::made_func(Transpiler* self, String c_name, Decl* decl, Dynarr<Type> args)
+{
+    if (args.len > 0)
+    {
+        Transpiler::made(self, c_name, Transpiler::inst_text(decl, args));
+    }
+}
+
+func Transpiler::at(Transpiler* self, c_string file, int line)
+{
+    self.at_file = file;
+    self.at_line = line;
+}

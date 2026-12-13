@@ -1,0 +1,51 @@
+#include elcl::{Maybe}
+
+struct Maybe_int
+{
+    int x;
+}
+
+struct A_B
+{
+    int a;
+}
+
+struct C
+{
+    int c;
+}
+
+struct A
+{
+    int a;
+}
+
+struct B_C
+{
+    int b;
+}
+
+struct Pair<T, U>
+{
+    T   t;
+    U   u;
+}
+
+func id<T>(T x) -> T
+{
+    return x;
+}
+
+func id_int(int x) -> int
+{
+    return x;
+}
+
+func main() -> int
+{
+    Maybe<int>      m = Maybe::just(1);
+    Pair<A_B, C>    p = Pair<A_B, C> {};
+    Pair<A, B_C>    q = Pair<A, B_C> {};
+
+    return id(3);
+}

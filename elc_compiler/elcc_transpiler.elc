@@ -1,5 +1,5 @@
 #header "elcc_transpiler.h"
-#include elcl::{C, String, Mem, Maybe, Buf, Dynarr}
+#include elcl::{C, String, Mem, Maybe, Buf, Dynarr, HashMap, Slice}
 #include "./elcc_ast.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit.elc"
@@ -14,6 +14,7 @@
 #include "./elcc_transpiler_member.elc"
 #include "./elcc_transpiler_decl.elc"
 #include "./elcc_transpiler_unit.elc"
+#include "./elcc_transpiler_clash.elc"
 
 // a generic func to write for some type args: Mem::Push<Decl>
 struct Inst
@@ -66,12 +67,26 @@ struct Transpiler
 
     // how many x? were written: each is kept in its own elc_try<n>
     int                 tries;
+
+    // C names of the decls, and of the generic structs and funcs written so far, to their elc
+    // names: Maybe<int> is Maybe_int. Two elc names with one C name are in diags
+    HashMap<String, String> decl_names;
+    HashMap<String, String> made;
+    Dynarr<String>          clashes;
+    Dynarr<Diag>            diags;
+
+    // the file and line being written, for diags
+    c_string            at_file;
+    int                 at_line;
 }
 
 func Transpiler::new(Unit* unit) -> Transpiler
 {
+    Eval eval = Eval::new(unit.decls, unit.decls.len, unit.names);
+
     return Transpiler {
-        .eval = Eval::new(unit.decls, unit.decls.len, unit.names),
+        .eval = eval,
+        .decl_names = Eval::c_name_map(&eval),
     };
 }
 
@@ -80,6 +95,7 @@ func Transpiler::write(Transpiler* self)
 {
     for (int i = 0; i < self.eval.decls.len; i++)
     {
+        Transpiler::at(self, self.eval.decls.data[i].file, self.eval.decls.data[i].line);
         Transpiler::decl(self, &self.eval.decls.data[i]);
     }
 

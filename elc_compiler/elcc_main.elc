@@ -195,7 +195,14 @@ func main(int argc, c_string* argv) -> int
 
     transpiler.lines = lines;
 
-    if (!File::write(files.data[1], Transpiler::run(&transpiler)))
+    String c = Transpiler::run(&transpiler);
+
+    if (print_diags(&unit, transpiler.diags))
+    {
+        return 1;
+    }
+
+    if (!File::write(files.data[1], c))
     {
         print_usage();
 
@@ -203,6 +210,17 @@ func main(int argc, c_string* argv) -> int
     }
 
     return 0;
+}
+
+// the diags of writing C, like two generics with one C name; 1 when there are any
+static func print_diags(Unit* unit, Dynarr<Diag> diags) -> int
+{
+    for (int i = 0; i < diags.len; i++)
+    {
+        print_diag(unit, diags.data[i]);
+    }
+
+    return diags.len > 0;
 }
 
 // elcc_parser.h -> elcc_parser.c
@@ -240,6 +258,11 @@ static func write_units(Unit* unit, c_string dir, int lines) -> int
         transpiler.lines = lines;
         transpiler.deps = Unit::deps(unit, name);
         Transpiler::write(&transpiler);
+
+        if (print_diags(unit, transpiler.diags))
+        {
+            return 1;
+        }
 
         if (!File::write(Path::join(dir, String::from_c(name)), Transpiler::header(&transpiler))
             || !File::write(Path::join(dir, source_name(name)), Transpiler::source(&transpiler)))

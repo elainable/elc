@@ -50,6 +50,24 @@ typedef struct Dynarr_Diag Dynarr_Diag;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
+typedef struct CName CName;
+#ifndef ELC_TYPEDEF_Dynarr_CName
+#define ELC_TYPEDEF_Dynarr_CName
+typedef struct Dynarr_CName Dynarr_CName;
+#endif
+typedef struct Clash Clash;
+#ifndef ELC_TYPEDEF_HashMap_String_String
+#define ELC_TYPEDEF_HashMap_String_String
+typedef struct HashMap_String_String HashMap_String_String;
+#endif
+#ifndef ELC_TYPEDEF_HashMap_String_int
+#define ELC_TYPEDEF_HashMap_String_int
+typedef struct HashMap_String_int HashMap_String_int;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Clash
+#define ELC_TYPEDEF_Dynarr_Clash
+typedef struct Dynarr_Clash Dynarr_Clash;
+#endif
 #ifndef ELC_TYPEDEF_Dynarr_Maybe_Type
 #define ELC_TYPEDEF_Dynarr_Maybe_Type
 typedef struct Dynarr_Maybe_Type Dynarr_Maybe_Type;
@@ -186,6 +204,65 @@ struct Maybe_Type
 };
 #endif
 
+struct CName
+{
+    int index;
+    String name;
+    String c_name;
+};
+
+struct Clash
+{
+    CName at;
+    CName other;
+};
+
+#ifndef ELC_STRUCT_HashMap_String_String
+#define ELC_STRUCT_HashMap_String_String
+struct HashMap_String_String
+{
+    Dynarr_String keys;
+    Dynarr_String values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_CName
+#define ELC_STRUCT_Dynarr_CName
+struct Dynarr_CName
+{
+    CName* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_String_int
+#define ELC_STRUCT_HashMap_String_int
+struct HashMap_String_int
+{
+    Dynarr_String keys;
+    Dynarr_int values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Clash
+#define ELC_STRUCT_Dynarr_Clash
+struct Dynarr_Clash
+{
+    Clash* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Dynarr_Maybe_Type
 #define ELC_STRUCT_Dynarr_Maybe_Type
 struct Dynarr_Maybe_Type
@@ -247,6 +324,7 @@ Maybe_Type Type_subst(Type self, Dynarr_String names, Dynarr_Type args);
 Maybe_Type Type_erase(Type self, Dynarr_String names);
 Maybe_Type Eval_resolve(Eval* self, Type type);
 void Eval_type_ok(Eval* self, Type type, int line);
+void Eval_not_bound(Eval* self, int line, String span, Type type, String trait);
 Type Eval_unalias(Eval* self, Type type);
 Type Eval_expand(Eval* self, Type type);
 Maybe_Type Eval_unalias_maybe(Eval* self, Maybe_Type type);
@@ -256,6 +334,8 @@ int Eval_find(Eval* self, DeclKind kind, String name);
 int Eval_find_func(Eval* self, Dynarr_String path);
 int Eval_find_macro(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
+HashMap_String_String Eval_c_name_map(Eval* self);
+void Eval_unique(Eval* self);
 int Eval_find_call(Eval* self, Dynarr_String path);
 int Eval_has_impl(Eval* self, String trait, Type type);
 void Eval_bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr_Type args);

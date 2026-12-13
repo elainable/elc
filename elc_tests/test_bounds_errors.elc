@@ -17,3 +17,7 @@ func main() -> int
 
     return 0;
 }
+
+// String is not included: told once, not again as no impl of Hash
+static HashMap<String, int> bad;
+static Nope worse;

@@ -1,6 +1,6 @@
 #module "./elcc_eval.elc"
 
-// the type must be built in, a struct, an enum or a typedef
+// the type must be built in, a struct, an enum or a typedef: elc reads C's from its headers
 func Eval::type_ok(Eval* self, Type type, int line)
 {
     int alias = Eval::find(self, DeclKind::Alias, type.name);
@@ -20,7 +20,7 @@ func Eval::type_ok(Eval* self, Type type, int line)
     }
 
     // with a C header, a type elc does not know may be C's, like FILE: C checks it
-    if (!self.has_c && !is_number(type.name) && !String::is(type.name, "void") && !Type::is_func(type)
+    if (!is_number(type.name) && !String::is(type.name, "void") && !Type::is_func(type)
         && Eval::find(self, DeclKind::Struct, type.name) < 0
         && Eval::find(self, DeclKind::Enum, type.name) < 0
         && alias < 0)
@@ -28,12 +28,15 @@ func Eval::type_ok(Eval* self, Type type, int line)
         Eval::error(self, line, type.name, "unknown type", type.name);
     }
 
+    int diags = self.diags.len;
+
     for (int i = 0; i < type.args.len; i++)
     {
         Eval::type_ok(self, type.args.data[i], line);
     }
 
-    if (generic >= 0 && self.decls.data[generic].generics.len == type.args.len)
+    // a bad type arg is told once, not again as one that does not impl a trait
+    if (generic >= 0 && self.decls.data[generic].generics.len == type.args.len && self.diags.len == diags)
     {
         Eval::type_bounds(self, type, &self.decls.data[generic], line);
     }
@@ -54,7 +57,23 @@ static func Eval::type_bounds(Eval* self, Type type, Decl* decl, int line)
 
         if (g < type.args.len && !Eval::is_bound(self, type.args.data[g], bound.trait))
         {
-            Eval::error(self, line, type.name, "type does not impl", bound.trait);
+            Eval::not_bound(self, line, type.name, type.args.data[g], bound.trait);
         }
     }
+}
+
+// `String` does not impl `Hash`
+func Eval::not_bound(Eval* self, int line, String span, Type type, String trait)
+{
+    Diag diag = Diag {
+        .file = self.file,
+        .line = line,
+        .span = span,
+        .msg = "type",
+        .name = Type::text(type),
+        .join = "does not impl",
+        .other = trait,
+    };
+
+    Dynarr::push(&self.diags, diag);
 }

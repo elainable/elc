@@ -123,7 +123,7 @@ func Eval::bounds_ok(Eval* self, Expr* callee, Decl* func, Dynarr<Type> args)
 
         if (!Eval::is_bound(self, args.data[g], bound.trait))
         {
-            Eval::error(self, callee.line, callee.span, "type does not impl", bound.trait);
+            Eval::not_bound(self, callee.line, callee.span, args.data[g], bound.trait);
         }
     }
 }

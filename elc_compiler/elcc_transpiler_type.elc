@@ -69,6 +69,7 @@ static func Transpiler::func_typedef(Transpiler* self, Type type)
     Buf*    out = self.out;
 
     Type::mangle(type, &name);
+    Transpiler::made(self, Buf::text(name), Type::text(type));
 
     if (Slice::has(Dynarr::slice(&self.typedefs), Buf::text(name)))
     {

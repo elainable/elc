@@ -1,8 +1,10 @@
 #module "./elcc_parser.elc"
 
-// `Type name` starts a local variable
+// `Type name` starts a local variable, `static Type name` one kept between calls
 static func Parser::is_var(Parser self) -> int
 {
+    Parser::eat(&self, "static");
+
     if (self.token.kind != TokenKind::Ident)
     {
         return 0;
@@ -60,11 +62,13 @@ static func Parser::var_name(Parser* self) -> int
 
 static func Parser::var(Parser* self, Stat stat) -> Stat
 {
+    int     is_static = Parser::eat(self, "static");
     Type    type = Parser::type(self);
     Decl    var = Decl {
         .kind = DeclKind::Var,
         .line = stat.line,
         .type = Mem::box(type),
+        .is_static = is_static,
     };
 
     var.name = Parser::ident(self);

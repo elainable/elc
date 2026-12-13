@@ -1,0 +1,206 @@
+#module "./elcc_eval.elc"
+
+// a name a decl gives C: Vector3::add is Vector3_add, Color::Red is Color_Red
+struct CName
+{
+    int     index;
+    String  name;
+    String  c_name;
+}
+
+// Vector3, add with "::" -> Vector3::add
+static func Eval::join(Dynarr<String> path, c_string sep) -> String
+{
+    Buf out = Buf {};
+
+    for (int i = 0; i < path.len; i++)
+    {
+        if (i > 0)
+        {
+            Buf::add(&out, sep);
+        }
+
+        Buf::add_str(&out, path.data[i]);
+    }
+
+    return Buf::text(out);
+}
+
+static func Eval::member_name(String name, String member, c_string sep) -> String
+{
+    Buf out = Buf {};
+
+    Buf::add_str(&out, name);
+    Buf::add(&out, sep);
+    Buf::add_str(&out, member);
+
+    return Buf::text(out);
+}
+
+// the names C has for decl: structs, enums, typedefs, globals, #defines and funcs share one
+// space in C, and each enum member is Enum_Member there. A generic func has its C names only
+// where it is used
+static func Eval::c_names(Decl* decl, int index, Dynarr<CName>* out)
+{
+    if (decl.kind == DeclKind::Func && decl.generics.len == 0)
+    {
+        Dynarr::push(out, CName {
+            .index = index,
+            .name = Eval::join(decl.path, "::"),
+            .c_name = Eval::join(decl.path, "_"),
+        });
+    }
+    else if (decl.kind == DeclKind::Struct || decl.kind == DeclKind::Enum || decl.kind == DeclKind::Alias
+        || decl.kind == DeclKind::Var || (decl.kind == DeclKind::Macro && !decl.is_elc))
+    {
+        Dynarr::push(out, CName {
+            .index = index,
+            .name = decl.name,
+            .c_name = decl.name,
+        });
+    }
+
+    if (decl.kind != DeclKind::Enum)
+    {
+        return;
+    }
+
+    for (int i = 0; i < decl.names.len; i++)
+    {
+        Dynarr::push(out, CName {
+            .index = index,
+            .name = Eval::member_name(decl.name, decl.names.data[i], "::"),
+            .c_name = Eval::member_name(decl.name, decl.names.data[i], "_"),
+        });
+    }
+}
+
+static func Eval::is_checked(Eval* self, int index) -> int
+{
+    return index < self.check_len && !self.decls.data[index].is_c;
+}
+
+// two decls with one C name: the error is at, the later one unless only the first is checked
+struct Clash
+{
+    CName   at;
+    CName   other;
+}
+
+static func Eval::clash(Eval* self, CName first, CName later) -> Clash
+{
+    if (!Eval::is_checked(self, later.index))
+    {
+        return Clash {
+            .at = first,
+            .other = later,
+        };
+    }
+
+    return Clash {
+        .at = later,
+        .other = first,
+    };
+}
+
+static func Eval::clash_error(Eval* self, Clash clash)
+{
+    CName   at = clash.at;
+    CName   other = clash.other;
+    Decl*   decl = &self.decls.data[at.index];
+
+    self.file = decl.file;
+
+    if (String::eq(at.name, other.name))
+    {
+        Eval::error(self, decl.line, String::from_c(""), "already declared", at.name);
+
+        return;
+    }
+
+    Buf msg = Buf {};
+
+    Buf::addf(&msg, "`%.*s` is `%.*s` in C, as is", at.name.len, at.name.data, at.c_name.len, at.c_name.data);
+    Eval::error(self, decl.line, String::from_c(""), Buf::text(msg).data, other.name);
+}
+
+// two decls that C would see with one name, like enum Color and struct Color, or
+// A_B::C and A::B_C (both A_B_C)
+// the C names of all decls to their elc names, the first decl's when two have one
+func Eval::c_name_map(Eval* self) -> HashMap<String, String>
+{
+    Dynarr<CName>           names = Dynarr<CName> {};
+    HashMap<String, String> map = HashMap<String, String> {};
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        Eval::c_names(&self.decls.data[i], i, &names);
+    }
+
+    for (int k = 0; k < names.len; k++)
+    {
+        if (!HashMap::has(&map, names.data[k].c_name))
+        {
+            HashMap::set(&map, names.data[k].c_name, names.data[k].name);
+        }
+    }
+
+    return map;
+}
+
+func Eval::unique(Eval* self)
+{
+    Dynarr<CName>           names = Dynarr<CName> {};
+    HashMap<String, int>    first = HashMap<String, int> {};
+    Dynarr<Clash>           clashes = Dynarr<Clash> {};
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        Eval::c_names(&self.decls.data[i], i, &names);
+    }
+
+    for (int k = 0; k < names.len; k++)
+    {
+        CName   name = names.data[k];
+        int     at = HashMap::find(&first, name.c_name);
+
+        if (at < 0)
+        {
+            HashMap::set(&first, name.c_name, k);
+
+            continue;
+        }
+
+        CName before = names.data[first.values.data[at]];
+
+        if (before.index == name.index)
+        {
+            continue;
+        }
+
+        if (Eval::is_checked(self, before.index) || Eval::is_checked(self, name.index))
+        {
+            Dynarr::push(&clashes, Eval::clash(self, before, name));
+        }
+    }
+
+    // in the order of the file: a clash with a C header is found only at the header's decl
+    for (int i = 1; i < clashes.len; i++)
+    {
+        Clash   clash = clashes.data[i];
+        int     j = i;
+
+        while (j > 0 && clashes.data[j - 1].at.index > clash.at.index)
+        {
+            clashes.data[j] = clashes.data[j - 1];
+            j--;
+        }
+
+        clashes.data[j] = clash;
+    }
+
+    for (int i = 0; i < clashes.len; i++)
+    {
+        Eval::clash_error(self, clashes.data[i]);
+    }
+}

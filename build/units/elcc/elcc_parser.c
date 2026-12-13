@@ -1111,6 +1111,7 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
 
 static int Parser_is_var(Parser self)
 {
+    Parser_eat(&self, "static");
     if (self.token.kind != TokenKind_Ident)
     {
         return 0;
@@ -1153,8 +1154,9 @@ static int Parser_var_name(Parser* self)
 
 static Stat Parser_var(Parser* self, Stat stat)
 {
+    int is_static = Parser_eat(self, "static");
     Type type = Parser_type(self);
-    Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_box_Type(type), };
+    Decl var = (Decl){ .kind = DeclKind_Var, .line = stat.line, .type = Mem_box_Type(type), .is_static = is_static, };
     var.name = Parser_ident(self);
     Parser_sizes(self, &var.sizes, var.type);
     if (Parser_eat(self, "="))

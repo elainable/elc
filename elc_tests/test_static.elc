@@ -1,0 +1,25 @@
+// a static local keeps its value between calls; a static global is seen only in its file
+#include <stdio.h>
+#include elcl::{HashMap, String}
+
+static HashMap<String, int> seen;
+
+func count() -> int
+{
+    static int calls = 0;
+    static HashMap<int, int> twice;
+
+    calls++;
+    HashMap::set(&twice, calls, calls * 2);
+
+    return HashMap::get(&twice, calls).value;
+}
+
+func main() -> int
+{
+    count();
+    HashMap::set(&seen, String::from_c("a"), 1);
+    printf("%d %d\n", count(), HashMap::get(&seen, String::from_c("a")).value);
+
+    return 0;
+}

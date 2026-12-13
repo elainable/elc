@@ -16,6 +16,7 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
     }
 
     Transpiler::line(self, stat.line);
+    Transpiler::at(self, self.at_file, stat.line);
     Transpiler::newline(self);
 
     // the x? in it come first

@@ -22,6 +22,11 @@ func Transpiler::sizes(Transpiler* self, Dynarr<Expr> sizes)
 
 static func Transpiler::var(Transpiler* self, Decl* decl)
 {
+    if (decl.is_static)
+    {
+        Buf::add(self.out, "static ");
+    }
+
     Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
 
     if (decl.body != 0)

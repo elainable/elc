@@ -61,17 +61,21 @@ func Eval::find_macro(Eval* self, Dynarr<String> path) -> int
     return -1;
 }
 
-// Number::Even
+// Number::Even; a second enum Number, already an error, still has its members
 func Eval::is_enum_member(Eval* self, String name, String member) -> int
 {
-    int index = Eval::find(self, DeclKind::Enum, name);
+    Dynarr<int> found = Names::of(&self.names, name);
 
-    if (index < 0)
+    for (int k = 0; k < found.len; k++)
     {
-        return 0;
+        Decl* decl = &self.decls.data[found.data[k]];
+
+        if (decl.kind == DeclKind::Enum && String::eq(decl.name, name)
+            && Slice::has(Dynarr::slice(&decl.names), member))
+        {
+            return 1;
+        }
     }
 
-    Decl* decl = &self.decls.data[index];
-
-    return Slice::has(Dynarr::slice(&decl.names), member);
+    return 0;
 }

@@ -1,0 +1,82 @@
+#include <stdio.h>
+
+enum Color
+{
+    Red,
+}
+
+struct Color
+{
+    int r;
+}
+
+enum Kind
+{
+    One,
+}
+
+func Kind() -> int
+{
+    return 0;
+}
+
+enum A_B
+{
+    C,
+}
+
+enum A
+{
+    B_C,
+}
+
+struct Parser
+{
+    int x;
+}
+
+struct Parser_new
+{
+    int y;
+}
+
+func Parser::new() -> Parser
+{
+    return Parser {
+        .x = 0,
+    };
+}
+
+enum FILE
+{
+    Open,
+}
+
+enum Shape
+{
+    Dot,
+}
+
+enum Shape
+{
+    Line,
+    Box,
+}
+
+enum Left
+{
+    Same,
+}
+
+enum Right
+{
+    Same,
+}
+
+func main() -> int
+{
+    Right   right = Right::Same;
+    Shape   shape = Shape::Box;
+
+    return 0;
+}

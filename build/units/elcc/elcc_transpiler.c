@@ -47,6 +47,7 @@ static void Transpiler_array_typedef(Transpiler* self, Decl* decl);
 static void Transpiler_decl(Transpiler* self, Decl* decl);
 static char* Transpiler_guard_name(char* unit);
 static void Transpiler_guard(Buf* out, char* unit);
+static String Transpiler_inst_text(Decl* decl, Dynarr_Type args);
 static int Slice_has_String(Slice_String self, String value);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static void Dynarr_push_String(Dynarr_String* self, String value);
@@ -61,20 +62,31 @@ static Decl* Mem_box_Decl(Decl value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static Maybe_Type Maybe_just_Type(Type value);
+static Maybe_String HashMap_get_String_String(HashMap_String_String* self, String key);
+static void HashMap_set_String_String(HashMap_String_String* self, String key, String value);
+static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static int Slice_find_String(Slice_String self, String value);
 static Slice_String Slice_of_String(String* data, int len);
 static Expr* Mem_alloc_Expr(int count);
 static Decl* Mem_alloc_Decl(int count);
+static int HashMap_find_String_String(HashMap_String_String* self, String key);
+static Maybe_String Maybe_nothing_String(void);
+static Maybe_String Maybe_just_String(String value);
+static void HashMap_grow_String_String(HashMap_String_String* self);
+static void Dynarr_push_int(Dynarr_int* self, int value);
+static void Dynarr_free_int(Dynarr_int* self);
 
 Transpiler Transpiler_new(Unit* unit)
 {
-    return (Transpiler){ .eval = Eval_new(unit->decls, unit->decls.len, unit->names), };
+    Eval eval = Eval_new(unit->decls, unit->decls.len, unit->names);
+    return (Transpiler){ .eval = eval, .decl_names = Eval_c_name_map(&eval), };
 }
 
 void Transpiler_write(Transpiler* self)
 {
     for (int i = 0; i < self->eval.decls.len; i++)
     {
+        Transpiler_at(self, self->eval.decls.data[i].file, self->eval.decls.data[i].line);
         Transpiler_decl(self, &self->eval.decls.data[i]);
     }
     for (int i = 0; i < self->insts.len; i++)
@@ -205,6 +217,7 @@ static void Transpiler_func_typedef(Transpiler* self, Type type)
     Buf def = (Buf){ 0 };
     Buf* out = self->out;
     Type_mangle(type, &name);
+    Transpiler_made(self, Buf_text(name), Type_text(type));
     if (Slice_has_String(Dynarr_slice_String(&self->typedefs), Buf_text(name)))
     {
         return;
@@ -295,6 +308,10 @@ void Transpiler_declare(Transpiler* self, Type type)
 {
     Buf name = (Buf){ 0 };
     Type_mangle(type, &name);
+    if (type.args.len > 0)
+    {
+        Transpiler_made(self, Buf_text(name), Type_text(type));
+    }
     if (Slice_has_String(Dynarr_slice_String(&self->typedefs), Buf_text(name)) || Transpiler_is_outside(self, type))
     {
         return;
@@ -318,6 +335,10 @@ void Transpiler_ensure(Transpiler* self, Type type)
     Buf* out = self->out;
     int index = Eval_find(&self->eval, DeclKind_Struct, type.name);
     Type_mangle(type, &name);
+    if (type.args.len > 0)
+    {
+        Transpiler_made(self, Buf_text(name), Type_text(type));
+    }
     if (index < 0 || Transpiler_is_done(self, Buf_text(name)) || Transpiler_is_outside(self, type))
     {
         return;
@@ -371,6 +392,7 @@ void Transpiler_func(Transpiler* self, Decl* decl, Dynarr_Type args)
     Eval* eval = &self->eval;
     eval->current = decl;
     eval->args = args;
+    Transpiler_at(self, decl->file, decl->line);
     eval->args.len = args.len;
     eval->vars.len = 0;
     self->out = &self->protos;
@@ -445,6 +467,7 @@ void Transpiler_request(Transpiler* self, Decl* decl, Dynarr_Type args)
 {
     Buf name = (Buf){ 0 };
     Transpiler_func_name(&name, decl, args);
+    Transpiler_made_func(self, Buf_text(name), decl, args);
     if (Transpiler_is_done(self, Buf_text(name)))
     {
         return;
@@ -497,6 +520,7 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
         return;
     }
     Transpiler_line(self, stat->line);
+    Transpiler_at(self, self->at_file, stat->line);
     Transpiler_newline(self);
     if (stat->kind == StatKind_Expr || stat->kind == StatKind_Return)
     {
@@ -701,6 +725,10 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes)
 
 static void Transpiler_var(Transpiler* self, Decl* decl)
 {
+    if (decl->is_static)
+    {
+        Buf_add(self->out, "static ");
+    }
     Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
     if (decl->body != 0)
     {
@@ -1545,6 +1573,78 @@ String Transpiler_source(Transpiler* self)
     return Buf_text(c);
 }
 
+static String Transpiler_inst_text(Decl* decl, Dynarr_Type args)
+{
+    Buf out = (Buf){ 0 };
+    for (int i = 0; i < decl->path.len; i++)
+    {
+        if (i > 0)
+        {
+            Buf_add(&out, "::");
+        }
+        Buf_add_str(&out, decl->path.data[i]);
+    }
+    Buf_add(&out, "<");
+    for (int i = 0; i < args.len; i++)
+    {
+        if (i > 0)
+        {
+            Buf_add(&out, ", ");
+        }
+        Buf_add_str(&out, Type_text(args.data[i]));
+    }
+    Buf_add(&out, ">");
+    return Buf_text(out);
+}
+
+void Transpiler_made(Transpiler* self, String c_name, String name)
+{
+    String other = name;
+    {
+        Maybe_String elc_try0 = HashMap_get_String_String(&self->decl_names, c_name);
+        if (elc_try0.kind == MaybeKind_Just)
+        {
+            String decl = elc_try0.value;
+            other = decl;
+        }
+        else {
+            Maybe_String elc_try1 = HashMap_get_String_String(&self->made, c_name);
+            if (elc_try1.kind == MaybeKind_Just)
+            {
+                String made = elc_try1.value;
+                other = made;
+            }
+            else
+            {
+                HashMap_set_String_String(&self->made, c_name, name);
+                return;
+            }
+        }
+    }
+    if (String_eq(other, name) || Slice_has_String(Dynarr_slice_String(&self->clashes), c_name))
+    {
+        return;
+    }
+    Buf msg = (Buf){ 0 };
+    Buf_addf(&msg, "`%.*s` is `%.*s` in C, as is", name.len, name.data, c_name.len, c_name.data);
+    Dynarr_push_String(&self->clashes, c_name);
+    Dynarr_push_Diag(&self->diags, (Diag){ .file = self->at_file, .line = self->at_line, .msg = Buf_text(msg).data, .name = other, });
+}
+
+void Transpiler_made_func(Transpiler* self, String c_name, Decl* decl, Dynarr_Type args)
+{
+    if (args.len > 0)
+    {
+        Transpiler_made(self, c_name, Transpiler_inst_text(decl, args));
+    }
+}
+
+void Transpiler_at(Transpiler* self, char* file, int line)
+{
+    self->at_file = file;
+    self->at_line = line;
+}
+
 static int Slice_has_String(Slice_String self, String value)
 {
     return Slice_find_String(self, value) >= 0;
@@ -1677,6 +1777,48 @@ static Maybe_Type Maybe_just_Type(Type value)
     return (Maybe_Type){ .kind = MaybeKind_Just, .value = value, };
 }
 
+static Maybe_String HashMap_get_String_String(HashMap_String_String* self, String key)
+{
+    int at = HashMap_find_String_String(self, key);
+    if (at < 0)
+    {
+        return Maybe_nothing_String();
+    }
+    return Maybe_just_String(self->values.data[at]);
+}
+
+static void HashMap_set_String_String(HashMap_String_String* self, String key, String value)
+{
+    int at = HashMap_find_String_String(self, key);
+    if (at >= 0)
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (self->keys.len * 2 >= self->heads.len)
+    {
+        HashMap_grow_String_String(self);
+    }
+    int h = String_hash(key) % self->heads.len;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_String(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.len - 1;
+}
+
+static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Diag) * self->cap, sizeof(Diag) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static int Slice_find_String(Slice_String self, String value)
 {
     for (int i = 0; i < self.len; i++)
@@ -1702,5 +1844,76 @@ static Expr* Mem_alloc_Expr(int count)
 static Decl* Mem_alloc_Decl(int count)
 {
     return malloc(sizeof(Decl) * count);
+}
+
+static int HashMap_find_String_String(HashMap_String_String* self, String key)
+{
+    if (self->heads.len == 0)
+    {
+        return -1;
+    }
+    for (int i = self->heads.data[String_hash(key) % self->heads.len]; i >= 0; i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static Maybe_String Maybe_nothing_String(void)
+{
+    return (Maybe_String){ .kind = MaybeKind_Nothing, };
+}
+
+static Maybe_String Maybe_just_String(String value)
+{
+    return (Maybe_String){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static void HashMap_grow_String_String(HashMap_String_String* self)
+{
+    int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
+    if (size == 0)
+    {
+        size = 16;
+    }
+    Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
+    for (int i = 0; i < size; i++)
+    {
+        Dynarr_push_int(&self->heads, -1);
+    }
+    for (int i = 0; i < self->keys.len; i++)
+    {
+        int h = String_hash(self->keys.data[i]) % size;
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
+}
+
+static void Dynarr_push_int(Dynarr_int* self, int value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, sizeof(int) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static void Dynarr_free_int(Dynarr_int* self)
+{
+    Alloc_resize(self->alloc, self->data, sizeof(int) * self->cap, 0);
+    self->data = 0;
+    self->len = 0;
+    self->cap = 0;
 }
 

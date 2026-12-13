@@ -9,6 +9,7 @@ func Transpiler::func(Transpiler* self, Decl* decl, Dynarr<Type> args)
 
     eval.current = decl;
     eval.args = args;
+    Transpiler::at(self, decl.file, decl.line);
     eval.args.len = args.len;
     eval.vars.len = 0;
 

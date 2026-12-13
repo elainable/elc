@@ -15,6 +15,7 @@
 #include "elcl_path.h"
 #include "elcl_dynarr.h"
 #include "elcc_unit.h"
+#include "elcc_transpiler.h"
 
 typedef struct Server Server;
 #ifndef ELC_TYPEDEF_Dynarr_Doc

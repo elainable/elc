@@ -27,7 +27,26 @@ static func Server::changed(Server* self, char* body)
         doc.unit = Maybe::just(unit);
     }
 
+    if (unit.diags.len == 0)
+    {
+        Publish::diags(doc, Server::c_diags(doc));
+
+        return;
+    }
+
     Publish::diags(doc, unit.diags);
+}
+
+// the errors found only when writing C, like Maybe<int> and a struct Maybe_int; writing C
+// changes the tree, so it gets a copy of its own
+static func Server::c_diags(Doc* doc) -> Dynarr<Diag>
+{
+    Unit        unit = Unit::check(doc.path, doc.text);
+    Transpiler  transpiler = Transpiler::new(&unit);
+
+    Transpiler::write(&transpiler);
+
+    return transpiler.diags;
 }
 
 // the doc and cursor of a request, or 0 when something is missing

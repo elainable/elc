@@ -3,6 +3,7 @@
 static void print_diag(Unit* unit, Diag diag);
 static int print_width(char* s, char* end);
 static void print_pad(char* s, char* end);
+static int print_diags(Unit* unit, Dynarr_Diag diags);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
@@ -180,12 +181,26 @@ int main(int argc, char** argv)
     }
     Transpiler transpiler = Transpiler_new(&unit);
     transpiler.lines = lines;
-    if (!File_write(files.data[1], Transpiler_run(&transpiler)))
+    String c = Transpiler_run(&transpiler);
+    if (print_diags(&unit, transpiler.diags))
+    {
+        return 1;
+    }
+    if (!File_write(files.data[1], c))
     {
         print_usage();
         return 1;
     }
     return 0;
+}
+
+static int print_diags(Unit* unit, Dynarr_Diag diags)
+{
+    for (int i = 0; i < diags.len; i++)
+    {
+        print_diag(unit, diags.data[i]);
+    }
+    return diags.len > 0;
 }
 
 static String source_name(char* unit)
@@ -215,6 +230,10 @@ static int write_units(Unit* unit, char* dir, int lines)
         transpiler.lines = lines;
         transpiler.deps = Unit_deps(unit, name);
         Transpiler_write(&transpiler);
+        if (print_diags(unit, transpiler.diags))
+        {
+            return 1;
+        }
         if (!File_write(Path_join(dir, String_from_c(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
         {
             print_usage();

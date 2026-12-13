@@ -1,6 +1,7 @@
 #header "elcs.h"
 #include elcl::{String, Mem, Maybe, Buf, File, Path, Dynarr}
 #include "../elc_compiler/elcc_unit.elc"
+#include "../elc_compiler/elcc_transpiler.elc"
 #include "./elcs_io.elc"
 #include "./elcs_json.elc"
 #include "./elcs_publish.elc"

@@ -27,6 +27,10 @@
 #define ELC_TYPEDEF_Dynarr_charp
 typedef struct Dynarr_charp Dynarr_charp;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_Diag
+#define ELC_TYPEDEF_Dynarr_Diag
+typedef struct Dynarr_Diag Dynarr_Diag;
+#endif
 typedef struct RunFlags RunFlags;
 #ifndef ELC_TYPEDEF_Slice_charp
 #define ELC_TYPEDEF_Slice_charp
@@ -38,6 +42,17 @@ typedef struct Slice_charp Slice_charp;
 struct Dynarr_charp
 {
     char** data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Diag
+#define ELC_STRUCT_Dynarr_Diag
+struct Dynarr_Diag
+{
+    Diag* data;
     int len;
     int cap;
     Alloc alloc;

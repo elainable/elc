@@ -2,7 +2,7 @@
 12:6: error: impl is missing func `id`
 17:6: error: not a func of the trait `other`
 21:6: error: unknown trait `Nope`
-37:5: error: type does not impl `Show`
-38:5: error: type does not impl `Show`
+37:5: error: type `P` does not impl `Show`
+38:5: error: type `long` does not impl `Show`
 39:5: error: no impl of `Show` for `long`
 40:5: error: cannot tell Self from the args of `Show::show`
