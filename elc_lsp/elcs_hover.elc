@@ -107,7 +107,16 @@ func Hover::run(Doc* doc, int line, int column) -> Buf
         return out;
     }
 
-    if (String::ends(String::from_c(spot.file), ".elc"))
+    // a variable or param: its type and name, not the whole line it is on
+    if (spot.is_var && spot.type.len > 0)
+    {
+        Buf::add(&value, "```elc\n");
+        Buf::add_str(&value, spot.type);
+        Buf::add(&value, " ");
+        Buf::add_str(&value, Define::name(doc, line, column));
+        Buf::add(&value, "\n```\n");
+    }
+    else if (String::ends(String::from_c(spot.file), ".elc"))
     {
         Buf::add(&value, "```elc\n");
         Hover::code(text, spot.line - 1, &value);

@@ -55,5 +55,10 @@ func Eval::resolve(Eval* self, Type type) -> Maybe<Type>
 {
     Decl* func = self.current;
 
+    if (self.keep_generics && self.args.len == 0)
+    {
+        return Maybe::just(type);
+    }
+
     return Type::subst(type, func.generics, self.args);
 }

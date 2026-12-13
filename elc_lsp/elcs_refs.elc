@@ -4,7 +4,8 @@
 #include <string.h>
 #include <sys/stat.h>
 
-// a use of a name: the file, the line (from 0) and its columns
+// a use of a name: the file, the line (from 0) and its columns, in UTF-16 units as the
+// editor counts them
 struct Place
 {
     c_string    path;
@@ -69,8 +70,8 @@ static func Refs::doc(Doc* doc, String name, Spot target, Dynarr<Place>* places)
                 Place place = Place {
                     .path = doc.path,
                     .line = line,
-                    .start = column,
-                    .end = column + name.len,
+                    .start = Text::units(text, column),
+                    .end = Text::units(text, column + name.len),
                 };
 
                 Dynarr::push(places, place);

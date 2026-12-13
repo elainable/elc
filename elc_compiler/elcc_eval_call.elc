@@ -34,7 +34,8 @@ static func Eval::macro_call(Eval* self, Expr* expr, Decl* macro) -> Maybe<Type>
     if (macro.has_params && macro.names.len != expr.args.len
         && !(macro.is_variadic && expr.args.len >= macro.names.len))
     {
-        Eval::error(self, expr.line, expr.span, "wrong number of args to", macro.name);
+        Eval::count(self, expr.line, expr.span, "wrong number of args to", macro.name,
+            Eval::count_text(macro.names.len), expr.args.len);
     }
     else if (macro.is_elc && !macro.has_params)
     {
@@ -71,7 +72,8 @@ static func Eval::call_value(Eval* self, Expr* expr, Maybe<Type> callee) -> Mayb
 
     if (func.args.len - 1 != expr.args.len)
     {
-        Eval::error(self, expr.line, expr.span, "wrong number of args to", expr.lhs.span);
+        Eval::count(self, expr.line, expr.span, "wrong number of args to", expr.lhs.span,
+            Eval::count_text(func.args.len - 1), expr.args.len);
     }
 
     for (int i = 0; i < expr.args.len; i++)
@@ -163,7 +165,8 @@ static func Eval::call(Eval* self, Expr* expr, Type want) -> Maybe<Type>
 
     if (func.fields.len != expr.args.len && !(func.is_variadic && expr.args.len > func.fields.len))
     {
-        Eval::error(self, expr.line, expr.span, "wrong number of args to", name);
+        Eval::count(self, expr.line, expr.span, "wrong number of args to", name,
+            func.is_variadic ? Eval::at_least_text(func.fields.len) : Eval::count_text(func.fields.len), expr.args.len);
     }
 
     Dynarr<Maybe<Type>> types = Eval::args(self, expr, func);

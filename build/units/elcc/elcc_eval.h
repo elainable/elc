@@ -174,6 +174,7 @@ struct Eval
     int in_for_init;
     int macro_depth;
     Type want;
+    int keep_generics;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type
@@ -227,6 +228,10 @@ struct Slice_String
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names);
 int Eval_run(Eval* self);
 void Eval_error(Eval* self, int line, String span, char* msg, String name);
+char* Eval_count_text(int n);
+char* Eval_at_least_text(int n);
+void Eval_expected(Eval* self, int line, String span, char* msg, String want, String got);
+void Eval_count(Eval* self, int line, String span, char* msg, String name, char* want, int got);
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
 void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got);
 Type Type_named(char* name);

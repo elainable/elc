@@ -43,8 +43,9 @@ func Eval::try_expr(Eval* self, Expr* expr) -> Maybe<Type>
             .file = self.file,
             .line = expr.line,
             .span = expr.span,
-            .msg = "? takes a Maybe or a Result, not",
-            .name = Type::text(got.value),
+            .msg = "? expected a Maybe or a Result",
+            .join = ", got",
+            .other = Type::text(got.value),
         };
 
         Dynarr::push(&self.diags, diag);
@@ -71,9 +72,10 @@ func Eval::try_expr(Eval* self, Expr* expr) -> Maybe<Type>
             .file = self.file,
             .line = expr.line,
             .span = expr.span,
-            .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe, not"
-                : "? returns its Fail, so the func must return a Result with the same error, not",
-            .name = Type::text(ret.value),
+            .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe"
+                : "? returns its Fail, so the func must return a Result with the same error",
+            .join = ", got",
+            .other = Type::text(ret.value),
         };
 
         Dynarr::push(&self.diags, diag);

@@ -8,6 +8,9 @@ struct Spot
     char*   file;
     int     line;
     int     is_var;
+
+    // a variable or param: its type as text, for hover; empty when not known
+    String  type;
 }
 
 func Spot::same(Spot self, Spot other) -> int
@@ -86,7 +89,15 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
     {
         before.len = before.len - 1;
 
-        return Define::member(&eval, Text::receiver(before), name, spot);
+        String receiver = Text::receiver(before);
+
+        // .x = 1 in Point { ... }
+        if (receiver.len == 0)
+        {
+            return Define::literal(&eval, doc.text, before.data + before.len, name, spot);
+        }
+
+        return Define::member(&eval, receiver, name, spot);
     }
 
     if (String::ends(before, "::"))
@@ -98,13 +109,15 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         return Define::scoped(&eval, Text::chain(before), name, after, spot);
     }
 
+    String word = name;
+
     // struct tm: the C struct is called `struct tm`
     if (String::ends(before, "struct ") || String::ends(before, "union "))
     {
-        name = Define::tagged(before, name);
+        word = Define::tagged(before, name);
     }
 
-    return Define::word(&eval, doc, name, spot);
+    return Define::word(&eval, doc, word, spot) || Define::declared(&eval, doc, line + 1, name, spot);
 }
 
 // the text between the first two " of a line, or an empty one

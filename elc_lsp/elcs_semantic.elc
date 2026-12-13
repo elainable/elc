@@ -75,17 +75,22 @@ static func Semantic::kind(Eval* eval, Token before, Token prev, Token tok, Toke
     return -1;
 }
 
-// the column of at in its line
+// the column of at in its line, in UTF-16 units as the editor counts them
 static func Semantic::column(c_string text, c_string at) -> int
-inline {
-    const char *start = at;
+{
+    c_string start = at;
 
     while (start > text && start[-1] != '\n')
     {
-        start--;
+        start = start - 1;
     }
 
-    return (int)(at - start);
+    String line = String {
+        .data = start,
+        .len = at - start,
+    };
+
+    return Text::units(line, line.len);
 }
 
 // {"data":[...]}: five numbers for each name: line and column after the last one, length, kind, 0

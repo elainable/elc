@@ -23,6 +23,7 @@ static void Complete_snippet(Buf* out, char* label, char* text);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
+static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot);
 static int Define_find_type(Eval* eval, String name);
 static int Define_find_space(Eval* eval, String name);
 static char* Hover_source(Doc* doc, char* file);
@@ -303,6 +304,8 @@ static void Publish_range(Buf* out, Diag diag, char* text)
     {
         Diag_where(text, diag.span.data, &line, &start);
         Diag_where(text, diag.span.data + diag.span.len, &end_line, &end);
+        start = Text_units(Text_line(text, line - 1), start - 1) + 1;
+        end = Text_units(Text_line(text, end_line - 1), end - 1) + 1;
     }
     Buf_add(out, "{\"start\":");
     Publish_position(out, line, start);
@@ -355,6 +358,42 @@ String Text_line(char* text, int line)
     }
 
     return (String){ .data = text, .len = strcspn(text, "\n") };
+}
+
+int Text_units(String line, int bytes)
+{
+    int units = 0;
+
+    for (int i = 0; i < bytes && i < line.len; i++)
+    {
+        unsigned char c = (unsigned char)line.data[i];
+
+        // a byte that starts a code point; 4-byte ones are 2 units
+        units += (c & 0xC0) != 0x80;
+        units += c >= 0xF0;
+    }
+
+    return units;
+}
+
+int Text_bytes(String line, int units)
+{
+    int i = 0;
+
+    while (i < line.len && units > 0)
+    {
+        unsigned char c = (unsigned char)line.data[i];
+
+        units -= c >= 0xF0 ? 2 : 1;
+        i++;
+
+        while (i < line.len && ((unsigned char)line.data[i] & 0xC0) == 0x80)
+        {
+            i++;
+        }
+    }
+
+    return i;
 }
 
 int Text_int(String raw)
@@ -487,6 +526,10 @@ String Text_receiver(String self)
         {
             start = start - 2;
         }
+        else if ((c == ']' || c == ')') && start < self.len && Text_is_word(self.data[start]))
+        {
+            break;
+        }
         else if (c == ']' || c == ')')
         {
             start = Text_open_of(self, start - 1);
@@ -501,6 +544,66 @@ String Text_receiver(String self)
         }
     }
     return (String){ .data = self.data + start, .len = self.len - start, };
+}
+
+String Text_literal_type(char* text, char* at)
+{
+    int depth = 0;
+    char* c = at;
+    String none = (String){ .data = at, .len = 0, };
+    while (c > text)
+    {
+        c = c - 1;
+        if (c[0] == '"' || c[0] == '\'')
+        {
+            char quote = c[0];
+            c = c - 1;
+            while (c > text && !(c[0] == quote && c[-1] != '\\'))
+            {
+                c = c - 1;
+            }
+        }
+        else if (c[0] == '}' || c[0] == ')' || c[0] == ']')
+        {
+            depth++;
+        }
+        else if ((c[0] == '(' || c[0] == '[' || c[0] == '{') && depth > 0)
+        {
+            depth--;
+        }
+        else if (c[0] == '{' && depth == 0)
+        {
+            break;
+        }
+        else if ((c[0] == '(' || c[0] == '[' || c[0] == ';') && depth == 0)
+        {
+            return none;
+        }
+    }
+    if (c <= text)
+    {
+        return none;
+    }
+    while (c > text && (c[-1] == ' ' || c[-1] == '\t' || c[-1] == '\n' || c[-1] == '\r'))
+    {
+        c = c - 1;
+    }
+    int angle = 0;
+    while ((c > text && c[-1] == '>') || (angle > 0 && c > text))
+    {
+        c = c - 1;
+        angle += (c[0] == '>') - (c[0] == '<');
+        if (angle == 0)
+        {
+            break;
+        }
+    }
+    char* end = c;
+    while (c > text && Text_is_word(c[-1]))
+    {
+        c = c - 1;
+    }
+    return (String){ .data = c, .len = end - c, };
 }
 
 static int Text_open_of(String self, int close)
@@ -563,6 +666,7 @@ Eval Look_eval(Doc* doc, int line)
     Unit unit = doc->unit.value;
     Eval eval = Eval_new(unit.decls, unit.main_len, unit.names);
     eval.stop_line = line + 1;
+    eval.keep_generics = 1;
     Eval_run(&eval);
     eval.current = Look_func_at(&eval, doc->path, line + 1);
     eval.args.len = 0;
@@ -1098,7 +1202,12 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     if (String_ends(before, "."))
     {
         before.len = before.len - 1;
-        return Define_member(&eval, Text_receiver(before), name, spot);
+        String receiver = Text_receiver(before);
+        if (receiver.len == 0)
+        {
+            return Define_literal(&eval, doc->text, before.data + before.len, name, spot);
+        }
+        return Define_member(&eval, receiver, name, spot);
     }
     if (String_ends(before, "::"))
     {
@@ -1106,11 +1215,12 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         String after = String_sub(text, Text_word_end(text, column), text.len);
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
+    String word = name;
     if (String_ends(before, "struct ") || String_ends(before, "union "))
     {
-        name = Define_tagged(before, name);
+        word = Define_tagged(before, name);
     }
-    return Define_word(&eval, doc, name, spot);
+    return Define_word(&eval, doc, word, spot) || Define_declared(&eval, doc, line + 1, name, spot);
 }
 
 static String Define_quoted(String text)
@@ -1181,7 +1291,31 @@ Buf Define_run(Doc* doc, int line, int column)
 
 int Define_member(Eval* eval, String receiver, String name, Spot* spot)
 {
-    Decl* decl = Look_struct_of(eval, receiver);
+    return Define_field(eval, Look_struct_of(eval, receiver), name, spot);
+}
+
+int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot)
+{
+    String type = Text_literal_type(text, at);
+    if (type.len == 0)
+    {
+        return 0;
+    }
+    int index = Eval_find(eval, DeclKind_Struct, type);
+    if (index < 0)
+    {
+        index = Eval_find(eval, DeclKind_Alias, type);
+        if (index < 0)
+        {
+            return 0;
+        }
+        index = Eval_find(eval, DeclKind_Struct, Eval_unalias(eval, eval->decls.data[index].type[0]).name);
+    }
+    return index >= 0 && Define_field(eval, &eval->decls.data[index], name, spot);
+}
+
+static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot)
+{
     int i = 0;
     if (decl != 0 && Eval_anon_of(eval, decl, name) >= 0)
     {
@@ -1211,6 +1345,13 @@ int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spo
     {
         index = Eval_find(eval, DeclKind_Enum, scope);
     }
+    if (index < 0 && Eval_find_macro(eval, path) >= 0)
+    {
+        index = Eval_find_macro(eval, path);
+        spot->file = eval->decls.data[index].file;
+        spot->line = eval->decls.data[index].line;
+        return 1;
+    }
     if (index < 0)
     {
         return 0;
@@ -1221,6 +1362,49 @@ int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spo
     return 1;
 }
 
+int Define_declared(Eval* eval, Doc* doc, int line, String name, Spot* spot)
+{
+    char* path = Path_real(doc->path);
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->file == 0 || !Path_same(Path_real(decl->file), path))
+        {
+            continue;
+        }
+        spot->file = decl->file;
+        spot->line = decl->line;
+        spot->is_var = 0;
+        if (decl->kind == DeclKind_Macro && decl->line == line && Slice_has_String(Dynarr_slice_String(&decl->names), name))
+        {
+            spot->is_var = 1;
+            return 1;
+        }
+        if (decl->line == line && (String_eq(decl->name, name) || (decl->path.len > 0 && String_eq(decl->path.data[decl->path.len - 1], name))))
+        {
+            return 1;
+        }
+        if (decl->kind == DeclKind_Enum && decl->line <= line && Slice_has_String(Dynarr_slice_String(&decl->names), name))
+        {
+            return 1;
+        }
+        for (int k = 0; k < decl->fields.len; k++)
+        {
+            if (decl->fields.data[k].line == line && String_eq(decl->fields.data[k].name, name))
+            {
+                spot->line = line;
+                spot->is_var = decl->kind == DeclKind_Func;
+                if (spot->is_var)
+                {
+                    spot->type = Type_text(decl->fields.data[k].type);
+                }
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 int Define_word(Eval* eval, Doc* doc, String name, Spot* spot)
 {
     int i = Look_var(eval, name);
@@ -1229,6 +1413,10 @@ int Define_word(Eval* eval, Doc* doc, String name, Spot* spot)
         spot->file = doc->path;
         spot->line = eval->seen.data[i].line;
         spot->is_var = 1;
+        if (eval->seen.data[i].type.kind == MaybeKind_Just)
+        {
+            spot->type = Type_text(eval->seen.data[i].type.value);
+        }
         return 1;
     }
     i = Define_find_type(eval, name);
@@ -1367,7 +1555,15 @@ Buf Hover_run(Doc* doc, int line, int column)
         Buf_add(&out, "null");
         return out;
     }
-    if (String_ends(String_from_c(spot.file), ".elc"))
+    if (spot.is_var && spot.type.len > 0)
+    {
+        Buf_add(&value, "```elc\n");
+        Buf_add_str(&value, spot.type);
+        Buf_add(&value, " ");
+        Buf_add_str(&value, Define_name(doc, line, column));
+        Buf_add(&value, "\n```\n");
+    }
+    else if (String_ends(String_from_c(spot.file), ".elc"))
     {
         Buf_add(&value, "```elc\n");
         Hover_code(text, spot.line - 1, &value);
@@ -1521,7 +1717,7 @@ static void Refs_doc(Doc* doc, String name, Spot target, Dynarr_Place* places)
             Spot spot = (Spot){ 0 };
             if (Refs_is_at(text, column, name) && Define_spot(doc, line, column, &spot) && Spot_same(spot, target))
             {
-                Place place = (Place){ .path = doc->path, .line = line, .start = column, .end = column + name.len, };
+                Place place = (Place){ .path = doc->path, .line = line, .start = Text_units(text, column), .end = Text_units(text, column + name.len), };
                 Dynarr_push_Place(places, place);
             }
         }
@@ -2036,14 +2232,13 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
 
 static int Semantic_column(char* text, char* at)
 {
-    const char *start = at;
-
+    char* start = at;
     while (start > text && start[-1] != '\n')
     {
-        start--;
+        start = start - 1;
     }
-
-    return (int)(at - start);
+    String line = (String){ .data = start, .len = at - start, };
+    return Text_units(line, line.len);
 }
 
 Buf Semantic_run(Doc* doc)
@@ -2241,9 +2436,14 @@ static Doc* Server_at(Server* self, char* body, int* line, int* column)
     {
         return 0;
     }
+    Doc* doc = Server_doc(self, uri.value);
     line[0] = Text_int(at_line.value);
     column[0] = Text_int(at_column.value);
-    return Server_doc(self, uri.value);
+    if (doc->text != 0)
+    {
+        column[0] = Text_bytes(Text_line(doc->text, line[0]), column[0]);
+    }
+    return doc;
 }
 
 static void Server_complete(Server* self, char* body, String id)

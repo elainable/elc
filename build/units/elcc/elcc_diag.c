@@ -11,9 +11,12 @@ String Diag_message(Diag self)
         Buf_add_str(&msg, self.name);
         Buf_add(&msg, "`");
     }
-    if (self.join != 0 && self.other.len > 0)
+    if (self.join != 0 && self.join[0] != ',')
     {
         Buf_add(&msg, " ");
+    }
+    if (self.join != 0 && self.other.len > 0)
+    {
         Buf_add(&msg, self.join);
         Buf_add(&msg, " `");
         Buf_add_str(&msg, self.other);
@@ -21,7 +24,6 @@ String Diag_message(Diag self)
     }
     else if (self.join != 0)
     {
-        Buf_add(&msg, " ");
         Buf_add(&msg, self.join);
         Buf_add(&msg, " the end of the file");
     }

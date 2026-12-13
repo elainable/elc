@@ -8,7 +8,7 @@ static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
 
     if (at.kind == MaybeKind::Just && !Type::is_number(at.value))
     {
-        Eval::error(self, expr.line, expr.rhs.span, "index is not a number", at.value.name);
+        Eval::expected(self, expr.line, expr.rhs.span, "expected a number as the index", String {}, Type::text(at.value));
     }
 
     if (type.kind == MaybeKind::Nothing)

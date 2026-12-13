@@ -3,8 +3,40 @@
 // a.b: the field b in the struct of a
 func Define::member(Eval* eval, String receiver, String name, Spot* spot) -> int
 {
-    Decl*   decl = Look::struct_of(eval, receiver);
-    int     i = 0;
+    return Define::field(eval, Look::struct_of(eval, receiver), name, spot);
+}
+
+// Point { .x = 1 }: the field x of the struct the literal around at makes
+func Define::literal(Eval* eval, c_string text, c_string at, String name, Spot* spot) -> int
+{
+    String type = Text::literal_type(text, at);
+
+    if (type.len == 0)
+    {
+        return 0;
+    }
+
+    int index = Eval::find(eval, DeclKind::Struct, type);
+
+    if (index < 0)
+    {
+        index = Eval::find(eval, DeclKind::Alias, type);
+
+        if (index < 0)
+        {
+            return 0;
+        }
+
+        index = Eval::find(eval, DeclKind::Struct, Eval::unalias(eval, eval.decls.data[index].type[0]).name);
+    }
+
+    return index >= 0 && Define::field(eval, &eval.decls.data[index], name, spot);
+}
+
+// the field name of the struct decl, or of a nameless union in it
+static func Define::field(Eval* eval, Decl* decl, String name, Spot* spot) -> int
+{
+    int i = 0;
 
     // a field of a nameless union in it
     if (decl != 0 && Eval::anon_of(eval, decl, name) >= 0)
@@ -46,6 +78,16 @@ func Define::scoped(Eval* eval, String scope, String name, String after, Spot* s
         index = Eval::find(eval, DeclKind::Enum, scope);
     }
 
+    // #macro Maybe::early_yield(m)
+    if (index < 0 && Eval::find_macro(eval, path) >= 0)
+    {
+        index = Eval::find_macro(eval, path);
+        spot.file = eval.decls.data[index].file;
+        spot.line = eval.decls.data[index].line;
+
+        return 1;
+    }
+
     if (index < 0)
     {
         return 0;
@@ -58,6 +100,65 @@ func Define::scoped(Eval* eval, String scope, String name, String after, Spot* s
     return 1;
 }
 
+// the name declared at line (from 1) of the doc: the decl itself, so a declaration leads to
+// itself. A struct, func, macro or global; a field or param; an enum member is its enum
+func Define::declared(Eval* eval, Doc* doc, int line, String name, Spot* spot) -> int
+{
+    c_string path = Path::real(doc.path);
+
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.file == 0 || !Path::same(Path::real(decl.file), path))
+        {
+            continue;
+        }
+
+        spot.file = decl.file;
+        spot.line = decl.line;
+        spot.is_var = 0;
+
+        // #macro ADD(a, b) a + b: a param
+        if (decl.kind == DeclKind::Macro && decl.line == line && Slice::has(Dynarr::slice(&decl.names), name))
+        {
+            spot.is_var = 1;
+
+            return 1;
+        }
+
+        // Vector3::add: the name is its last part
+        if (decl.line == line && (String::eq(decl.name, name)
+            || (decl.path.len > 0 && String::eq(decl.path.data[decl.path.len - 1], name))))
+        {
+            return 1;
+        }
+
+        if (decl.kind == DeclKind::Enum && decl.line <= line && Slice::has(Dynarr::slice(&decl.names), name))
+        {
+            return 1;
+        }
+
+        for (int k = 0; k < decl.fields.len; k++)
+        {
+            if (decl.fields.data[k].line == line && String::eq(decl.fields.data[k].name, name))
+            {
+                spot.line = line;
+                spot.is_var = decl.kind == DeclKind::Func;
+
+                if (spot.is_var)
+                {
+                    spot.type = Type::text(decl.fields.data[k].type);
+                }
+
+                return 1;
+            }
+        }
+    }
+
+    return 0;
+}
+
 // a plain name: a variable, a struct or enum, a func, or a name like Mem
 func Define::word(Eval* eval, Doc* doc, String name, Spot* spot) -> int
 {
@@ -68,6 +169,11 @@ func Define::word(Eval* eval, Doc* doc, String name, Spot* spot) -> int
         spot.file = doc.path;
         spot.line = eval.seen.data[i].line;
         spot.is_var = 1;
+
+        if (eval.seen.data[i].type.kind == MaybeKind::Just)
+        {
+            spot.type = Type::text(eval.seen.data[i].type.value);
+        }
 
         return 1;
     }

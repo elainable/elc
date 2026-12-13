@@ -43,10 +43,18 @@ static func Server::at(Server* self, char* body, int* line, int* column) -> Doc*
         return 0;
     }
 
+    Doc* doc = Server::doc(self, uri.value);
+
     line[0] = Text::int(at_line.value);
     column[0] = Text::int(at_column.value);
 
-    return Server::doc(self, uri.value);
+    // the editor counts UTF-16 units, elcs bytes
+    if (doc.text != 0)
+    {
+        column[0] = Text::bytes(Text::line(doc.text, line[0]), column[0]);
+    }
+
+    return doc;
 }
 
 static func Server::complete(Server* self, char* body, String id)

@@ -1,6 +1,6 @@
 3:22: error: C does not know `Utf8::peek` in a #define; use #macro, or the C name `Utf8_peek`
 12:13: error: macro uses itself `SELF`
 13:13: error: no expression from macro `BAD`
-14:13: error: wrong number of args to `TWO`
+14:13: error: wrong number of args to `TWO`: expected 2, got 1
 15:13: error: args to a macro without params `NOARG`
 16:13: error: no args to a macro with params `TWO`

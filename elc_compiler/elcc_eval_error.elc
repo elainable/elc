@@ -14,15 +14,60 @@ func Eval::error(Eval* self, int line, String span, c_string msg, String name)
     Dynarr::push(&self.diags, diag);
 }
 
+// "2", "1", for a count in a message
+func Eval::count_text(int n) -> c_string
+{
+    Buf text = Buf {};
+
+    Buf::addf(&text, "%d", n);
+
+    return text.data;
+}
+
+// "at least 2", for the args of a func(char* fmt, ...)
+func Eval::at_least_text(int n) -> c_string
+{
+    Buf text = Buf {};
+
+    Buf::addf(&text, "at least %d", n);
+
+    return text.data;
+}
+
+// expected `want`, got `got`: what msg asks for and what is there
+func Eval::expected(Eval* self, int line, String span, c_string msg, String want, String got)
+{
+    Diag diag = Diag {
+        .file = self.file,
+        .line = line,
+        .span = span,
+        .msg = msg,
+        .name = want,
+        .join = ", got",
+        .other = got,
+    };
+
+    Dynarr::push(&self.diags, diag);
+}
+
+// msg: expected 2, got 3, for a count of args
+func Eval::count(Eval* self, int line, String span, c_string msg, String name, c_string want, int got)
+{
+    Buf text = Buf {};
+
+    Buf::addf(&text, "%s `%.*s`: expected %s, got %d", msg, name.len, name.data, want, got);
+    Eval::error(self, line, span, Buf::text(text).data, String {});
+}
+
 func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
 {
     Diag diag = Diag {
         .file = self.file,
         .line = line,
         .span = span,
-        .msg = "type mismatch",
+        .msg = "expected",
         .name = Type::text(want),
-        .join = "and",
+        .join = ", got",
         .other = Type::text(got),
     };
 

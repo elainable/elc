@@ -317,7 +317,15 @@ void Parser_fail(Parser* self, char* expected)
 {
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = "but found", .other = self->token.text, };
+        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = ", got", .other = self->token.text, };
+        if (expected[0] == 'a' && (expected[1] == ' ' || (expected[1] == 'n' && expected[2] == ' ')))
+        {
+            Buf msg = (Buf){ 0 };
+            Buf_add(&msg, "expected ");
+            Buf_add(&msg, expected);
+            diag.msg = msg.data;
+            diag.name = (String){ 0 };
+        }
         Dynarr_push_Diag(&self->diags, diag);
     }
     Lexer_stop(&self->lexer);

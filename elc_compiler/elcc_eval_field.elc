@@ -15,7 +15,7 @@ func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Ty
 
     if (index < 0)
     {
-        Eval::error(self, line, name, "not a struct", owner.name);
+        Eval::expected(self, line, name, "expected a struct", String {}, Type::text(owner));
 
         return Maybe::nothing::<Type>();
     }

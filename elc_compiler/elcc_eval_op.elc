@@ -34,7 +34,7 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
     {
         if (type.value.is_ptr == 0)
         {
-            Eval::error(self, expr.line, expr.lhs.span, "not a pointer", type.value.name);
+            Eval::expected(self, expr.line, expr.lhs.span, "expected a pointer", String {}, Type::text(type.value));
 
             return Maybe::nothing::<Type>();
         }

@@ -7,6 +7,7 @@ func Look::eval(Doc* doc, int line) -> Eval
     Eval eval = Eval::new(unit.decls, unit.main_len, unit.names);
 
     eval.stop_line = line + 1;
+    eval.keep_generics = 1;
     Eval::run(&eval);
 
     // T::show in a func with <T: Show> is found through the func at line

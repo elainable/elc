@@ -155,6 +155,7 @@ struct Spot
     char* file;
     int line;
     int is_var;
+    String type;
 };
 
 struct Place
@@ -212,6 +213,8 @@ Maybe_String Json_get(char* json, char* key);
 char* Json_text(String raw);
 void Publish_diags(Doc* doc, Dynarr_Diag diags);
 String Text_line(char* text, int line);
+int Text_units(String line, int bytes);
+int Text_bytes(String line, int units);
 int Text_int(String raw);
 int Text_depth(char* text, int line);
 int Text_is_word(char c);
@@ -221,6 +224,7 @@ int Text_word_end(String self, int column);
 String Text_chain(String self);
 String Text_part(String self, int index);
 String Text_receiver(String self);
+String Text_literal_type(char* text, char* at);
 Doc* Server_doc(Server* self, String uri);
 Doc Server_file(Server* self, char* path);
 Eval Look_eval(Doc* doc, int line);
@@ -239,7 +243,9 @@ String Define_name(Doc* doc, int line, int column);
 int Define_spot(Doc* doc, int line, int column, Spot* spot);
 Buf Define_run(Doc* doc, int line, int column);
 int Define_member(Eval* eval, String receiver, String name, Spot* spot);
+int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot);
 int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spot);
+int Define_declared(Eval* eval, Doc* doc, int line, String name, Spot* spot);
 int Define_word(Eval* eval, Doc* doc, String name, Spot* spot);
 Buf Hover_run(Doc* doc, int line, int column);
 void Hover_comments(char* text, int line, Buf* out);

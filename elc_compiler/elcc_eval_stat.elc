@@ -109,6 +109,7 @@ static func Eval::if_var(Eval* self, Stat* stat)
         self.try_ok = self.in_defer == 0;
         Eval::var(self, decl);
         self.try_ok = try_ok;
+        Eval::snapshot(self, decl.line);
         Eval::block(self, stat.body);
         self.vars.len = vars_len;
         self.scope = scope;
@@ -126,7 +127,7 @@ static func Eval::if_var(Eval* self, Stat* stat)
 
     if (got.kind == MaybeKind::Just && Eval::try_kind(got.value) == 0)
     {
-        Eval::error(self, decl.line, decl.body.span, "?= takes a Maybe or a Result, not", Type::text(got.value));
+        Eval::expected(self, decl.line, decl.body.span, "?= expected a Maybe or a Result", String {}, Type::text(got.value));
     }
     else if (got.kind == MaybeKind::Just)
     {
@@ -136,6 +137,7 @@ static func Eval::if_var(Eval* self, Stat* stat)
     // x has a scope of its own around the body, as the variable of a for
     self.scope = vars_len;
     Eval::push_var(self, type, decl.name, decl.line);
+    Eval::snapshot(self, decl.line);
     Eval::block(self, stat.body);
     self.vars.len = vars_len;
     self.scope = scope;
@@ -155,6 +157,7 @@ static func Eval::for_stat(Eval* self, Stat* stat)
         self.in_for_init = 1;
         Eval::stat(self, stat.init);
         self.in_for_init = 0;
+        Eval::snapshot(self, stat.line);
     }
 
     if (stat.expr != 0)

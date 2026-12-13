@@ -15,6 +15,45 @@ inline {
     return (String){ .data = text, .len = strcspn(text, "\n") };
 }
 
+// the UTF-16 units of the first bytes of line: an editor counts columns so, and 한 is
+// 3 bytes but 1 unit; a code point past U+FFFF is 2
+func Text::units(String line, int bytes) -> int
+inline {
+    int units = 0;
+
+    for (int i = 0; i < bytes && i < line.len; i++)
+    {
+        unsigned char c = (unsigned char)line.data[i];
+
+        // a byte that starts a code point; 4-byte ones are 2 units
+        units += (c & 0xC0) != 0x80;
+        units += c >= 0xF0;
+    }
+
+    return units;
+}
+
+// the bytes of the first units UTF-16 units of line: a column from the editor
+func Text::bytes(String line, int units) -> int
+inline {
+    int i = 0;
+
+    while (i < line.len && units > 0)
+    {
+        unsigned char c = (unsigned char)line.data[i];
+
+        units -= c >= 0xF0 ? 2 : 1;
+        i++;
+
+        while (i < line.len && ((unsigned char)line.data[i] & 0xC0) == 0x80)
+        {
+            i++;
+        }
+    }
+
+    return i;
+}
+
 func Text::int(String raw) -> int
 inline {
     return atoi(raw.data);

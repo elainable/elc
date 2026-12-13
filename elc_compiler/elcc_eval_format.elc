@@ -188,7 +188,7 @@ func Eval::format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr<May
 
         if (arg >= expr.args.len)
         {
-            Eval::error(self, format.line, format.span, "too few args for the format", String {});
+            Eval::count(self, format.line, format.span, "too few args for the format", format.span, Eval::count_text(kinds.len), expr.args.len - index - 1);
 
             return;
         }
@@ -205,9 +205,9 @@ func Eval::format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr<May
             .file = self.file,
             .line = expr.args.data[arg].line,
             .span = expr.args.data[arg].span,
-            .msg = "the format wants",
+            .msg = "the format expected",
             .name = Eval::format_want(want),
-            .join = "but got",
+            .join = ", got",
             .other = Type::text(got.value),
         };
 
@@ -218,6 +218,6 @@ func Eval::format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr<May
 
     if (arg < expr.args.len)
     {
-        Eval::error(self, expr.args.data[arg].line, expr.args.data[arg].span, "too many args for the format", String {});
+        Eval::count(self, expr.args.data[arg].line, expr.args.data[arg].span, "too many args for the format", format.span, Eval::count_text(kinds.len), expr.args.len - index - 1);
     }
 }

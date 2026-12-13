@@ -3,7 +3,7 @@
 #include elcl::{C, String, Buf, Dynarr}
 
 // one error, shown as: msg `name` join `other`
-// e.g. expected `;` but found `}`, type mismatch `int` and `Vector3`
+// e.g. expected `;`, got `}` / expected `int`, got `Vector3`
 struct Diag
 {
     c_string    file;
@@ -29,9 +29,14 @@ func Diag::message(Diag self) -> String
         Buf::add(&msg, "`");
     }
 
-    if (self.join != 0 && self.other.len > 0)
+    // a join like ", got" goes right after the name
+    if (self.join != 0 && self.join[0] != ',')
     {
         Buf::add(&msg, " ");
+    }
+
+    if (self.join != 0 && self.other.len > 0)
+    {
         Buf::add(&msg, self.join);
         Buf::add(&msg, " `");
         Buf::add_str(&msg, self.other);
@@ -39,7 +44,6 @@ func Diag::message(Diag self) -> String
     }
     else if (self.join != 0)
     {
-        Buf::add(&msg, " ");
         Buf::add(&msg, self.join);
         Buf::add(&msg, " the end of the file");
     }

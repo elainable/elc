@@ -529,6 +529,7 @@ struct Eval
     int in_for_init;
     int macro_depth;
     Type want;
+    int keep_generics;
 };
 
 struct Lexer
@@ -980,6 +981,7 @@ struct Spot
     char* file;
     int line;
     int is_var;
+    String type;
 };
 
 struct Place
@@ -1129,6 +1131,10 @@ Decl Parser_decl(Parser* self);
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names);
 int Eval_run(Eval* self);
 void Eval_error(Eval* self, int line, String span, char* msg, String name);
+char* Eval_count_text(int n);
+char* Eval_at_least_text(int n);
+void Eval_expected(Eval* self, int line, String span, char* msg, String want, String got);
+void Eval_count(Eval* self, int line, String span, char* msg, String name, char* want, int got);
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
 void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got);
 Type Type_named(char* name);
@@ -1238,6 +1244,8 @@ Maybe_String Json_get(char* json, char* key);
 char* Json_text(String raw);
 void Publish_diags(Doc* doc, Dynarr_Diag diags);
 String Text_line(char* text, int line);
+int Text_units(String line, int bytes);
+int Text_bytes(String line, int units);
 int Text_int(String raw);
 int Text_depth(char* text, int line);
 int Text_is_word(char c);
@@ -1247,6 +1255,7 @@ int Text_word_end(String self, int column);
 String Text_chain(String self);
 String Text_part(String self, int index);
 String Text_receiver(String self);
+String Text_literal_type(char* text, char* at);
 Doc* Server_doc(Server* self, String uri);
 Doc Server_file(Server* self, char* path);
 Eval Look_eval(Doc* doc, int line);
@@ -1265,7 +1274,9 @@ String Define_name(Doc* doc, int line, int column);
 int Define_spot(Doc* doc, int line, int column, Spot* spot);
 Buf Define_run(Doc* doc, int line, int column);
 int Define_member(Eval* eval, String receiver, String name, Spot* spot);
+int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot);
 int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spot);
+int Define_declared(Eval* eval, Doc* doc, int line, String name, Spot* spot);
 int Define_word(Eval* eval, Doc* doc, String name, Spot* spot);
 Buf Hover_run(Doc* doc, int line, int column);
 void Hover_comments(char* text, int line, Buf* out);
@@ -1486,6 +1497,7 @@ static void Complete_snippet(Buf* out, char* label, char* text);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
+static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot);
 static int Define_find_type(Eval* eval, String name);
 static int Define_find_space(Eval* eval, String name);
 static char* Hover_source(Doc* doc, char* file);
@@ -2270,9 +2282,12 @@ String Diag_message(Diag self)
         Buf_add_str(&msg, self.name);
         Buf_add(&msg, "`");
     }
-    if (self.join != 0 && self.other.len > 0)
+    if (self.join != 0 && self.join[0] != ',')
     {
         Buf_add(&msg, " ");
+    }
+    if (self.join != 0 && self.other.len > 0)
+    {
         Buf_add(&msg, self.join);
         Buf_add(&msg, " `");
         Buf_add_str(&msg, self.other);
@@ -2280,7 +2295,6 @@ String Diag_message(Diag self)
     }
     else if (self.join != 0)
     {
-        Buf_add(&msg, " ");
         Buf_add(&msg, self.join);
         Buf_add(&msg, " the end of the file");
     }
@@ -2536,7 +2550,15 @@ void Parser_fail(Parser* self, char* expected)
 {
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = "but found", .other = self->token.text, };
+        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = ", got", .other = self->token.text, };
+        if (expected[0] == 'a' && (expected[1] == ' ' || (expected[1] == 'n' && expected[2] == ' ')))
+        {
+            Buf msg = (Buf){ 0 };
+            Buf_add(&msg, "expected ");
+            Buf_add(&msg, expected);
+            diag.msg = msg.data;
+            diag.name = (String){ 0 };
+        }
         Dynarr_push_Diag(&self->diags, diag);
     }
     Lexer_stop(&self->lexer);
@@ -3923,9 +3945,36 @@ void Eval_error(Eval* self, int line, String span, char* msg, String name)
     Dynarr_push_Diag(&self->diags, diag);
 }
 
+char* Eval_count_text(int n)
+{
+    Buf text = (Buf){ 0 };
+    Buf_addf(&text, "%d", n);
+    return text.data;
+}
+
+char* Eval_at_least_text(int n)
+{
+    Buf text = (Buf){ 0 };
+    Buf_addf(&text, "at least %d", n);
+    return text.data;
+}
+
+void Eval_expected(Eval* self, int line, String span, char* msg, String want, String got)
+{
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = msg, .name = want, .join = ", got", .other = got, };
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
+void Eval_count(Eval* self, int line, String span, char* msg, String name, char* want, int got)
+{
+    Buf text = (Buf){ 0 };
+    Buf_addf(&text, "%s `%.*s`: expected %s, got %d", msg, name.len, name.data, want, got);
+    Eval_error(self, line, span, Buf_text(text).data, (String){ 0 });
+}
+
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got)
 {
-    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = "type mismatch", .name = Type_text(want), .join = "and", .other = Type_text(got), };
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = "expected", .name = Type_text(want), .join = ", got", .other = Type_text(got), };
     Dynarr_push_Diag(&self->diags, diag);
 }
 
@@ -4137,6 +4186,10 @@ Maybe_Type Type_erase(Type self, Dynarr_String names)
 Maybe_Type Eval_resolve(Eval* self, Type type)
 {
     Decl* func = self->current;
+    if (self->keep_generics && self->args.len == 0)
+    {
+        return Maybe_just_Type(type);
+    }
     return Type_subst(type, func->generics, self->args);
 }
 
@@ -4150,7 +4203,7 @@ void Eval_type_ok(Eval* self, Type type, int line)
     }
     if (generic >= 0 && self->decls.data[generic].generics.len != type.args.len && self->decls.data[generic].generics.len > 0)
     {
-        Eval_error(self, line, type.name, "wrong number of type args to", type.name);
+        Eval_count(self, line, type.name, "wrong number of type args to", type.name, Eval_count_text(self->decls.data[generic].generics.len), type.args.len);
     }
     if (!self->has_c && !is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
     {
@@ -4977,7 +5030,7 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     {
         if (type.value.is_ptr == 0)
         {
-            Eval_error(self, expr->line, expr->lhs->span, "not a pointer", type.value.name);
+            Eval_expected(self, expr->line, expr->lhs->span, "expected a pointer", (String){ 0 }, Type_text(type.value));
             return Maybe_nothing_Type();
         }
         type.value.is_ptr--;
@@ -5333,7 +5386,7 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
 {
     if (macro->has_params && macro->names.len != expr->args.len && !(macro->is_variadic && expr->args.len >= macro->names.len))
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", macro->name);
+        Eval_count(self, expr->line, expr->span, "wrong number of args to", macro->name, Eval_count_text(macro->names.len), expr->args.len);
     }
     else if (macro->is_elc && !macro->has_params)
     {
@@ -5363,7 +5416,7 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
     Type func = callee.value;
     if (func.args.len - 1 != expr->args.len)
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs->span);
+        Eval_count(self, expr->line, expr->span, "wrong number of args to", expr->lhs->span, Eval_count_text(func.args.len - 1), expr->args.len);
     }
     for (int i = 0; i < expr->args.len; i++)
     {
@@ -5423,7 +5476,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr, Type want)
     Decl* func = &self->decls.data[index];
     if (func->fields.len != expr->args.len && !(func->is_variadic && expr->args.len > func->fields.len))
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", name);
+        Eval_count(self, expr->line, expr->span, "wrong number of args to", name, func->is_variadic ? Eval_at_least_text(func->fields.len) : Eval_count_text(func->fields.len), expr->args.len);
     }
     Dynarr_Maybe_Type types = Eval_args(self, expr, func);
     Eval_format_ok(self, expr, func, name, types);
@@ -5589,7 +5642,7 @@ void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Mayb
         }
         if (arg >= expr->args.len)
         {
-            Eval_error(self, format->line, format->span, "too few args for the format", (String){ 0 });
+            Eval_count(self, format->line, format->span, "too few args for the format", format->span, Eval_count_text(kinds.len), expr->args.len - index - 1);
             {
                 Buf_free(&kinds);
                 return;
@@ -5601,13 +5654,13 @@ void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Mayb
         {
             continue;
         }
-        Diag diag = (Diag){ .file = self->file, .line = expr->args.data[arg].line, .span = expr->args.data[arg].span, .msg = "the format wants", .name = Eval_format_want(want), .join = "but got", .other = Type_text(got.value), };
+        Diag diag = (Diag){ .file = self->file, .line = expr->args.data[arg].line, .span = expr->args.data[arg].span, .msg = "the format expected", .name = Eval_format_want(want), .join = ", got", .other = Type_text(got.value), };
         Dynarr_push_Diag(&self->diags, diag);
     }
     arg = index + 1 + kinds.len;
     if (arg < expr->args.len)
     {
-        Eval_error(self, expr->args.data[arg].line, expr->args.data[arg].span, "too many args for the format", (String){ 0 });
+        Eval_count(self, expr->args.data[arg].line, expr->args.data[arg].span, "too many args for the format", format->span, Eval_count_text(kinds.len), expr->args.len - index - 1);
     }
     Buf_free(&kinds);
 }
@@ -5622,7 +5675,7 @@ Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line)
     }
     if (index < 0)
     {
-        Eval_error(self, line, name, "not a struct", owner.name);
+        Eval_expected(self, line, name, "expected a struct", (String){ 0 }, Type_text(owner));
         return Maybe_nothing_Type();
     }
     Decl* decl = &self->decls.data[index];
@@ -5713,7 +5766,7 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr)
     Maybe_Type at = Eval_expr(self, expr->rhs);
     if (at.kind == MaybeKind_Just && !Type_is_number(at.value))
     {
-        Eval_error(self, expr->line, expr->rhs->span, "index is not a number", at.value.name);
+        Eval_expected(self, expr->line, expr->rhs->span, "expected a number as the index", (String){ 0 }, Type_text(at.value));
     }
     if (type.kind == MaybeKind_Nothing)
     {
@@ -5774,7 +5827,7 @@ Maybe_Type Eval_block(Eval* self, Expr* expr)
     {
         Eval_snapshot(self, expr->stats.data[i].line);
         Eval_stat(self, &expr->stats.data[i]);
-        if (expr->stats.data[i].kind == StatKind_Decl)
+        if (expr->stats.data[i].kind == StatKind_Decl || expr->stats.data[i].kind == StatKind_Directive)
         {
             Eval_snapshot(self, expr->stats.data[i].line);
         }
@@ -5868,7 +5921,7 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
     int kind = Eval_try_kind(got.value);
     if (kind == 0)
     {
-        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "? takes a Maybe or a Result, not", .name = Type_text(got.value), };
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "? expected a Maybe or a Result", .join = ", got", .other = Type_text(got.value), };
         Dynarr_push_Diag(&self->diags, diag);
         return Maybe_nothing_Type();
     }
@@ -5883,7 +5936,7 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
     }
     if (ret.kind == MaybeKind_Just && (Eval_try_kind(ret.value) != kind || (kind == 2 && !Type_same(ret.value.args.data[1], got.value.args.data[1]))))
     {
-        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe, not" : "? returns its Fail, so the func must return a Result with the same error, not", .name = Type_text(ret.value), };
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe" : "? returns its Fail, so the func must return a Result with the same error", .join = ", got", .other = Type_text(ret.value), };
         Dynarr_push_Diag(&self->diags, diag);
     }
     return Maybe_just_Type(got.value.args.data[0]);
@@ -5977,6 +6030,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
         self->try_ok = self->in_defer == 0;
         Eval_var(self, decl);
         self->try_ok = try_ok;
+        Eval_snapshot(self, decl->line);
         Eval_block(self, stat->body);
         self->vars.len = vars_len;
         self->scope = scope;
@@ -5990,7 +6044,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     }
     if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
     {
-        Eval_error(self, decl->line, decl->body->span, "?= takes a Maybe or a Result, not", Type_text(got.value));
+        Eval_expected(self, decl->line, decl->body->span, "?= expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
     }
     else if (got.kind == MaybeKind_Just)
     {
@@ -5998,6 +6052,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     }
     self->scope = vars_len;
     Eval_push_var(self, type, decl->name, decl->line);
+    Eval_snapshot(self, decl->line);
     Eval_block(self, stat->body);
     self->vars.len = vars_len;
     self->scope = scope;
@@ -6013,6 +6068,7 @@ static void Eval_for_stat(Eval* self, Stat* stat)
         self->in_for_init = 1;
         Eval_stat(self, stat->init);
         self->in_for_init = 0;
+        Eval_snapshot(self, stat->line);
     }
     if (stat->expr != 0)
     {
@@ -8604,6 +8660,8 @@ static void Publish_range(Buf* out, Diag diag, char* text)
     {
         Diag_where(text, diag.span.data, &line, &start);
         Diag_where(text, diag.span.data + diag.span.len, &end_line, &end);
+        start = Text_units(Text_line(text, line - 1), start - 1) + 1;
+        end = Text_units(Text_line(text, end_line - 1), end - 1) + 1;
     }
     Buf_add(out, "{\"start\":");
     Publish_position(out, line, start);
@@ -8656,6 +8714,42 @@ String Text_line(char* text, int line)
     }
 
     return (String){ .data = text, .len = strcspn(text, "\n") };
+}
+
+int Text_units(String line, int bytes)
+{
+    int units = 0;
+
+    for (int i = 0; i < bytes && i < line.len; i++)
+    {
+        unsigned char c = (unsigned char)line.data[i];
+
+        // a byte that starts a code point; 4-byte ones are 2 units
+        units += (c & 0xC0) != 0x80;
+        units += c >= 0xF0;
+    }
+
+    return units;
+}
+
+int Text_bytes(String line, int units)
+{
+    int i = 0;
+
+    while (i < line.len && units > 0)
+    {
+        unsigned char c = (unsigned char)line.data[i];
+
+        units -= c >= 0xF0 ? 2 : 1;
+        i++;
+
+        while (i < line.len && ((unsigned char)line.data[i] & 0xC0) == 0x80)
+        {
+            i++;
+        }
+    }
+
+    return i;
 }
 
 int Text_int(String raw)
@@ -8788,6 +8882,10 @@ String Text_receiver(String self)
         {
             start = start - 2;
         }
+        else if ((c == ']' || c == ')') && start < self.len && Text_is_word(self.data[start]))
+        {
+            break;
+        }
         else if (c == ']' || c == ')')
         {
             start = Text_open_of(self, start - 1);
@@ -8802,6 +8900,66 @@ String Text_receiver(String self)
         }
     }
     return (String){ .data = self.data + start, .len = self.len - start, };
+}
+
+String Text_literal_type(char* text, char* at)
+{
+    int depth = 0;
+    char* c = at;
+    String none = (String){ .data = at, .len = 0, };
+    while (c > text)
+    {
+        c = c - 1;
+        if (c[0] == '"' || c[0] == '\'')
+        {
+            char quote = c[0];
+            c = c - 1;
+            while (c > text && !(c[0] == quote && c[-1] != '\\'))
+            {
+                c = c - 1;
+            }
+        }
+        else if (c[0] == '}' || c[0] == ')' || c[0] == ']')
+        {
+            depth++;
+        }
+        else if ((c[0] == '(' || c[0] == '[' || c[0] == '{') && depth > 0)
+        {
+            depth--;
+        }
+        else if (c[0] == '{' && depth == 0)
+        {
+            break;
+        }
+        else if ((c[0] == '(' || c[0] == '[' || c[0] == ';') && depth == 0)
+        {
+            return none;
+        }
+    }
+    if (c <= text)
+    {
+        return none;
+    }
+    while (c > text && (c[-1] == ' ' || c[-1] == '\t' || c[-1] == '\n' || c[-1] == '\r'))
+    {
+        c = c - 1;
+    }
+    int angle = 0;
+    while ((c > text && c[-1] == '>') || (angle > 0 && c > text))
+    {
+        c = c - 1;
+        angle += (c[0] == '>') - (c[0] == '<');
+        if (angle == 0)
+        {
+            break;
+        }
+    }
+    char* end = c;
+    while (c > text && Text_is_word(c[-1]))
+    {
+        c = c - 1;
+    }
+    return (String){ .data = c, .len = end - c, };
 }
 
 static int Text_open_of(String self, int close)
@@ -8864,6 +9022,7 @@ Eval Look_eval(Doc* doc, int line)
     Unit unit = doc->unit.value;
     Eval eval = Eval_new(unit.decls, unit.main_len, unit.names);
     eval.stop_line = line + 1;
+    eval.keep_generics = 1;
     Eval_run(&eval);
     eval.current = Look_func_at(&eval, doc->path, line + 1);
     eval.args.len = 0;
@@ -9399,7 +9558,12 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     if (String_ends(before, "."))
     {
         before.len = before.len - 1;
-        return Define_member(&eval, Text_receiver(before), name, spot);
+        String receiver = Text_receiver(before);
+        if (receiver.len == 0)
+        {
+            return Define_literal(&eval, doc->text, before.data + before.len, name, spot);
+        }
+        return Define_member(&eval, receiver, name, spot);
     }
     if (String_ends(before, "::"))
     {
@@ -9407,11 +9571,12 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         String after = String_sub(text, Text_word_end(text, column), text.len);
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
+    String word = name;
     if (String_ends(before, "struct ") || String_ends(before, "union "))
     {
-        name = Define_tagged(before, name);
+        word = Define_tagged(before, name);
     }
-    return Define_word(&eval, doc, name, spot);
+    return Define_word(&eval, doc, word, spot) || Define_declared(&eval, doc, line + 1, name, spot);
 }
 
 static String Define_quoted(String text)
@@ -9482,7 +9647,31 @@ Buf Define_run(Doc* doc, int line, int column)
 
 int Define_member(Eval* eval, String receiver, String name, Spot* spot)
 {
-    Decl* decl = Look_struct_of(eval, receiver);
+    return Define_field(eval, Look_struct_of(eval, receiver), name, spot);
+}
+
+int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot)
+{
+    String type = Text_literal_type(text, at);
+    if (type.len == 0)
+    {
+        return 0;
+    }
+    int index = Eval_find(eval, DeclKind_Struct, type);
+    if (index < 0)
+    {
+        index = Eval_find(eval, DeclKind_Alias, type);
+        if (index < 0)
+        {
+            return 0;
+        }
+        index = Eval_find(eval, DeclKind_Struct, Eval_unalias(eval, eval->decls.data[index].type[0]).name);
+    }
+    return index >= 0 && Define_field(eval, &eval->decls.data[index], name, spot);
+}
+
+static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot)
+{
     int i = 0;
     if (decl != 0 && Eval_anon_of(eval, decl, name) >= 0)
     {
@@ -9512,6 +9701,13 @@ int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spo
     {
         index = Eval_find(eval, DeclKind_Enum, scope);
     }
+    if (index < 0 && Eval_find_macro(eval, path) >= 0)
+    {
+        index = Eval_find_macro(eval, path);
+        spot->file = eval->decls.data[index].file;
+        spot->line = eval->decls.data[index].line;
+        return 1;
+    }
     if (index < 0)
     {
         return 0;
@@ -9522,6 +9718,49 @@ int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spo
     return 1;
 }
 
+int Define_declared(Eval* eval, Doc* doc, int line, String name, Spot* spot)
+{
+    char* path = Path_real(doc->path);
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->file == 0 || !Path_same(Path_real(decl->file), path))
+        {
+            continue;
+        }
+        spot->file = decl->file;
+        spot->line = decl->line;
+        spot->is_var = 0;
+        if (decl->kind == DeclKind_Macro && decl->line == line && Slice_has_String(Dynarr_slice_String(&decl->names), name))
+        {
+            spot->is_var = 1;
+            return 1;
+        }
+        if (decl->line == line && (String_eq(decl->name, name) || (decl->path.len > 0 && String_eq(decl->path.data[decl->path.len - 1], name))))
+        {
+            return 1;
+        }
+        if (decl->kind == DeclKind_Enum && decl->line <= line && Slice_has_String(Dynarr_slice_String(&decl->names), name))
+        {
+            return 1;
+        }
+        for (int k = 0; k < decl->fields.len; k++)
+        {
+            if (decl->fields.data[k].line == line && String_eq(decl->fields.data[k].name, name))
+            {
+                spot->line = line;
+                spot->is_var = decl->kind == DeclKind_Func;
+                if (spot->is_var)
+                {
+                    spot->type = Type_text(decl->fields.data[k].type);
+                }
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 int Define_word(Eval* eval, Doc* doc, String name, Spot* spot)
 {
     int i = Look_var(eval, name);
@@ -9530,6 +9769,10 @@ int Define_word(Eval* eval, Doc* doc, String name, Spot* spot)
         spot->file = doc->path;
         spot->line = eval->seen.data[i].line;
         spot->is_var = 1;
+        if (eval->seen.data[i].type.kind == MaybeKind_Just)
+        {
+            spot->type = Type_text(eval->seen.data[i].type.value);
+        }
         return 1;
     }
     i = Define_find_type(eval, name);
@@ -9668,7 +9911,15 @@ Buf Hover_run(Doc* doc, int line, int column)
         Buf_add(&out, "null");
         return out;
     }
-    if (String_ends(String_from_c(spot.file), ".elc"))
+    if (spot.is_var && spot.type.len > 0)
+    {
+        Buf_add(&value, "```elc\n");
+        Buf_add_str(&value, spot.type);
+        Buf_add(&value, " ");
+        Buf_add_str(&value, Define_name(doc, line, column));
+        Buf_add(&value, "\n```\n");
+    }
+    else if (String_ends(String_from_c(spot.file), ".elc"))
     {
         Buf_add(&value, "```elc\n");
         Hover_code(text, spot.line - 1, &value);
@@ -9822,7 +10073,7 @@ static void Refs_doc(Doc* doc, String name, Spot target, Dynarr_Place* places)
             Spot spot = (Spot){ 0 };
             if (Refs_is_at(text, column, name) && Define_spot(doc, line, column, &spot) && Spot_same(spot, target))
             {
-                Place place = (Place){ .path = doc->path, .line = line, .start = column, .end = column + name.len, };
+                Place place = (Place){ .path = doc->path, .line = line, .start = Text_units(text, column), .end = Text_units(text, column + name.len), };
                 Dynarr_push_Place(places, place);
             }
         }
@@ -10337,14 +10588,13 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
 
 static int Semantic_column(char* text, char* at)
 {
-    const char *start = at;
-
+    char* start = at;
     while (start > text && start[-1] != '\n')
     {
-        start--;
+        start = start - 1;
     }
-
-    return (int)(at - start);
+    String line = (String){ .data = start, .len = at - start, };
+    return Text_units(line, line.len);
 }
 
 Buf Semantic_run(Doc* doc)
@@ -10542,9 +10792,14 @@ static Doc* Server_at(Server* self, char* body, int* line, int* column)
     {
         return 0;
     }
+    Doc* doc = Server_doc(self, uri.value);
     line[0] = Text_int(at_line.value);
     column[0] = Text_int(at_column.value);
-    return Server_doc(self, uri.value);
+    if (doc->text != 0)
+    {
+        column[0] = Text_bytes(Text_line(doc->text, line[0]), column[0]);
+    }
+    return doc;
 }
 
 static void Server_complete(Server* self, char* body, String id)

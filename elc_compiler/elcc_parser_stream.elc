@@ -10,9 +10,20 @@ func Parser::fail(Parser* self, c_string expected)
             .span = self.token.text,
             .msg = "expected",
             .name = String::from_c(expected),
-            .join = "but found",
+            .join = ", got",
             .other = self.token.text,
         };
+
+        // expected a name: words, not code, have no quotes
+        if (expected[0] == 'a' && (expected[1] == ' ' || (expected[1] == 'n' && expected[2] == ' ')))
+        {
+            Buf msg = Buf {};
+
+            Buf::add(&msg, "expected ");
+            Buf::add(&msg, expected);
+            diag.msg = msg.data;
+            diag.name = String {};
+        }
 
         Dynarr::push(&self.diags, diag);
     }

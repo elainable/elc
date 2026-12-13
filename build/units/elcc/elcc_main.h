@@ -5,11 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <locale.h>
+#include <wchar.h>
+#include <unistd.h>
 #define ELC_VERSION "0.1.0"
 #include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
-#include <unistd.h>
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"

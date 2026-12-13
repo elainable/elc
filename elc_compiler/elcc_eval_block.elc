@@ -23,7 +23,8 @@ func Eval::block(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::snapshot(self, expr.stats.data[i].line);
         Eval::stat(self, &expr.stats.data[i]);
 
-        if (expr.stats.data[i].kind == StatKind::Decl)
+        // a #define in a block is a name from its line on
+        if (expr.stats.data[i].kind == StatKind::Decl || expr.stats.data[i].kind == StatKind::Directive)
         {
             Eval::snapshot(self, expr.stats.data[i].line);
         }

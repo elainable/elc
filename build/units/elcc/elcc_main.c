@@ -1,6 +1,8 @@
 #include "elcc_main.h"
 
 static void print_diag(Unit* unit, Diag diag);
+static int print_width(char* s, char* end);
+static void print_pad(char* s, char* end);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
@@ -20,16 +22,110 @@ static Slice_charp Slice_of_charp(char** data, int len);
 
 static void print_diag(Unit* unit, Diag diag)
 {
-    String  msg = Diag_message(diag);
-    int     column = Diag_column(diag, Unit_text(unit, diag.file));
+    String      msg = Diag_message(diag);
+    const char *text = Unit_text(unit, diag.file);
+    int         column = Diag_column(diag, (char *)text);
+    int         tty = isatty(2);
+    const char *red = tty ? "\033[1;31m" : "";
+    const char *bold = tty ? "\033[1m" : "";
+    const char *plain = tty ? "\033[0m" : "";
 
     if (column > 0)
     {
-        fprintf(stderr, "%s:%d:%d: error: %.*s\n", diag.file, diag.line, column, msg.len, msg.data);
+        fprintf(stderr, "%s%s:%d:%d:%s %serror:%s %s%.*s%s\n", bold, diag.file, diag.line, column, plain, red, plain, bold, msg.len, msg.data, plain);
     }
     else
     {
-        fprintf(stderr, "%s:%d: error: %.*s\n", diag.file, diag.line, msg.len, msg.data);
+        fprintf(stderr, "%s%s:%d:%s %serror:%s %s%.*s%s\n", bold, diag.file, diag.line, plain, red, plain, bold, msg.len, msg.data, plain);
+    }
+
+    if (!tty || column == 0 || text == 0)
+    {
+        return;
+    }
+
+    const char *start = diag.span.data - (column - 1);
+    const char *end = strchr(start, '\n');
+    const char *span_end = diag.span.data + diag.span.len;
+
+    if (end == 0)
+    {
+        end = start + strlen(start);
+    }
+
+    if (span_end > end)
+    {
+        span_end = end;
+    }
+
+    fprintf(stderr, "%5d | %.*s\n      | ", diag.line, (int)(end - start), start);
+    print_pad(start, diag.span.data);
+    fprintf(stderr, "%s^", red);
+
+    for (int i = 1; i < print_width(diag.span.data, span_end); i++)
+    {
+        fputc('~', stderr);
+    }
+
+    fprintf(stderr, "%s\n", plain);
+}
+
+static int print_width(char* s, char* end)
+{
+    static int locale;
+    int width = 0;
+
+    if (!locale)
+    {
+        setlocale(LC_CTYPE, "");
+        locale = 1;
+    }
+
+    while (s < end)
+    {
+        wchar_t c;
+        int     n = mbtowc(&c, s, end - s);
+
+        if (n <= 0)
+        {
+            width++;
+            s++;
+            continue;
+        }
+
+        int w = wcwidth(c);
+
+        width += w < 0 ? 1 : w;
+        s += n;
+    }
+
+    return width;
+}
+
+static void print_pad(char* s, char* end)
+{
+    for (const char *c = s; c < end; )
+    {
+        if (*c == '\t')
+        {
+            fputc('\t', stderr);
+            c++;
+            continue;
+        }
+
+        int n = 1;
+
+        while (c + n < end && ((unsigned char)c[n] & 0xC0) == 0x80)
+        {
+            n++;
+        }
+
+        for (int w = print_width(c, c + n); w > 0; w--)
+        {
+            fputc(' ', stderr);
+        }
+
+        c += n;
     }
 }
 

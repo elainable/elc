@@ -65,6 +65,11 @@ func Text::receiver(String self) -> String
         {
             start = start - 2;
         }
+        // (unsigned char)rest: a cast, not a call, when a name comes right after the )
+        else if ((c == ']' || c == ')') && start < self.len && Text::is_word(self.data[start]))
+        {
+            break;
+        }
         else if (c == ']' || c == ')')
         {
             start = Text::open_of(self, start - 1);
@@ -86,6 +91,88 @@ func Text::receiver(String self) -> String
     return String {
         .data = self.data + start,
         .len = self.len - start,
+    };
+}
+
+// The type of the struct literal that at is in: "Point" for Point { .x = |, "Maybe" for
+// Maybe<int> { ...; empty when at is in no { or the { has no type before it
+func Text::literal_type(c_string text, c_string at) -> String
+{
+    int         depth = 0;
+    c_string    c = at;
+    String      none = String {
+        .data = at,
+        .len = 0,
+    };
+
+    while (c > text)
+    {
+        c = c - 1;
+
+        // "a; b" and '{': what is in quotes is no bracket
+        if (c[0] == '"' || c[0] == '\'')
+        {
+            char quote = c[0];
+
+            c = c - 1;
+
+            while (c > text && !(c[0] == quote && c[-1] != '\\'))
+            {
+                c = c - 1;
+            }
+        }
+        else if (c[0] == '}' || c[0] == ')' || c[0] == ']')
+        {
+            depth++;
+        }
+        else if ((c[0] == '(' || c[0] == '[' || c[0] == '{') && depth > 0)
+        {
+            depth--;
+        }
+        else if (c[0] == '{' && depth == 0)
+        {
+            break;
+        }
+        else if ((c[0] == '(' || c[0] == '[' || c[0] == ';') && depth == 0)
+        {
+            return none;
+        }
+    }
+
+    if (c <= text)
+    {
+        return none;
+    }
+
+    while (c > text && (c[-1] == ' ' || c[-1] == '\t' || c[-1] == '\n' || c[-1] == '\r'))
+    {
+        c = c - 1;
+    }
+
+    // Maybe<int> {: the name before the <
+    int angle = 0;
+
+    while (c > text && c[-1] == '>' || (angle > 0 && c > text))
+    {
+        c = c - 1;
+        angle += (c[0] == '>') - (c[0] == '<');
+
+        if (angle == 0)
+        {
+            break;
+        }
+    }
+
+    c_string end = c;
+
+    while (c > text && Text::is_word(c[-1]))
+    {
+        c = c - 1;
+    }
+
+    return String {
+        .data = c,
+        .len = end - c,
     };
 }
 

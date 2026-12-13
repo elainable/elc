@@ -67,6 +67,10 @@ struct Eval
     // the type the expr being checked goes to, Maybe<int> m = ...: a type arg the args
     // do not give comes from it, Maybe::nothing(); no name when there is none
     Type            want;
+
+    // for the language server: T stays T where no type arg is known, so self of a
+    // Dynarr<T>* self still has its fields
+    int             keep_generics;
 }
 
 // all decls are used for lookup; only the first check_len are checked.

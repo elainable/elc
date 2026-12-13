@@ -2,6 +2,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <locale.h>
+#include <wchar.h>
+#include <unistd.h>
 #define ELC_VERSION "0.1.0"
 #include <stdint.h>
 #include <stdarg.h>
@@ -9,7 +12,6 @@
 #include <dirent.h>
 #include <ctype.h>
 #include <glob.h>
-#include <unistd.h>
 #include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -478,6 +480,7 @@ struct Eval
     int in_for_init;
     int macro_depth;
     Type want;
+    int keep_generics;
 };
 
 struct Buf
@@ -1088,6 +1091,10 @@ Decl Parser_decl(Parser* self);
 Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names);
 int Eval_run(Eval* self);
 void Eval_error(Eval* self, int line, String span, char* msg, String name);
+char* Eval_count_text(int n);
+char* Eval_at_least_text(int n);
+void Eval_expected(Eval* self, int line, String span, char* msg, String want, String got);
+void Eval_count(Eval* self, int line, String span, char* msg, String name, char* want, int got);
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got);
 void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got);
 Type Type_named(char* name);
@@ -1223,6 +1230,8 @@ String Transpiler_header(Transpiler* self);
 String Transpiler_source(Transpiler* self);
 int Run_main(int argc, char** argv);
 static void print_diag(Unit* unit, Diag diag);
+static int print_width(char* s, char* end);
+static void print_pad(char* s, char* end);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
 static void print_usage(void);
@@ -1553,16 +1562,110 @@ static Dynarr_charp include_dirs;
 static Buf command_defines;
 static void print_diag(Unit* unit, Diag diag)
 {
-    String  msg = Diag_message(diag);
-    int     column = Diag_column(diag, Unit_text(unit, diag.file));
+    String      msg = Diag_message(diag);
+    const char *text = Unit_text(unit, diag.file);
+    int         column = Diag_column(diag, (char *)text);
+    int         tty = isatty(2);
+    const char *red = tty ? "\033[1;31m" : "";
+    const char *bold = tty ? "\033[1m" : "";
+    const char *plain = tty ? "\033[0m" : "";
 
     if (column > 0)
     {
-        fprintf(stderr, "%s:%d:%d: error: %.*s\n", diag.file, diag.line, column, msg.len, msg.data);
+        fprintf(stderr, "%s%s:%d:%d:%s %serror:%s %s%.*s%s\n", bold, diag.file, diag.line, column, plain, red, plain, bold, msg.len, msg.data, plain);
     }
     else
     {
-        fprintf(stderr, "%s:%d: error: %.*s\n", diag.file, diag.line, msg.len, msg.data);
+        fprintf(stderr, "%s%s:%d:%s %serror:%s %s%.*s%s\n", bold, diag.file, diag.line, plain, red, plain, bold, msg.len, msg.data, plain);
+    }
+
+    if (!tty || column == 0 || text == 0)
+    {
+        return;
+    }
+
+    const char *start = diag.span.data - (column - 1);
+    const char *end = strchr(start, '\n');
+    const char *span_end = diag.span.data + diag.span.len;
+
+    if (end == 0)
+    {
+        end = start + strlen(start);
+    }
+
+    if (span_end > end)
+    {
+        span_end = end;
+    }
+
+    fprintf(stderr, "%5d | %.*s\n      | ", diag.line, (int)(end - start), start);
+    print_pad(start, diag.span.data);
+    fprintf(stderr, "%s^", red);
+
+    for (int i = 1; i < print_width(diag.span.data, span_end); i++)
+    {
+        fputc('~', stderr);
+    }
+
+    fprintf(stderr, "%s\n", plain);
+}
+
+static int print_width(char* s, char* end)
+{
+    static int locale;
+    int width = 0;
+
+    if (!locale)
+    {
+        setlocale(LC_CTYPE, "");
+        locale = 1;
+    }
+
+    while (s < end)
+    {
+        wchar_t c;
+        int     n = mbtowc(&c, s, end - s);
+
+        if (n <= 0)
+        {
+            width++;
+            s++;
+            continue;
+        }
+
+        int w = wcwidth(c);
+
+        width += w < 0 ? 1 : w;
+        s += n;
+    }
+
+    return width;
+}
+
+static void print_pad(char* s, char* end)
+{
+    for (const char *c = s; c < end; )
+    {
+        if (*c == '\t')
+        {
+            fputc('\t', stderr);
+            c++;
+            continue;
+        }
+
+        int n = 1;
+
+        while (c + n < end && ((unsigned char)c[n] & 0xC0) == 0x80)
+        {
+            n++;
+        }
+
+        for (int w = print_width(c, c + n); w > 0; w--)
+        {
+            fputc(' ', stderr);
+        }
+
+        c += n;
     }
 }
 
@@ -2306,9 +2409,12 @@ String Diag_message(Diag self)
         Buf_add_str(&msg, self.name);
         Buf_add(&msg, "`");
     }
-    if (self.join != 0 && self.other.len > 0)
+    if (self.join != 0 && self.join[0] != ',')
     {
         Buf_add(&msg, " ");
+    }
+    if (self.join != 0 && self.other.len > 0)
+    {
         Buf_add(&msg, self.join);
         Buf_add(&msg, " `");
         Buf_add_str(&msg, self.other);
@@ -2316,7 +2422,6 @@ String Diag_message(Diag self)
     }
     else if (self.join != 0)
     {
-        Buf_add(&msg, " ");
         Buf_add(&msg, self.join);
         Buf_add(&msg, " the end of the file");
     }
@@ -2572,7 +2677,15 @@ void Parser_fail(Parser* self, char* expected)
 {
     if (self->diags.len == 0)
     {
-        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = "but found", .other = self->token.text, };
+        Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "expected", .name = String_from_c(expected), .join = ", got", .other = self->token.text, };
+        if (expected[0] == 'a' && (expected[1] == ' ' || (expected[1] == 'n' && expected[2] == ' ')))
+        {
+            Buf msg = (Buf){ 0 };
+            Buf_add(&msg, "expected ");
+            Buf_add(&msg, expected);
+            diag.msg = msg.data;
+            diag.name = (String){ 0 };
+        }
         Dynarr_push_Diag(&self->diags, diag);
     }
     Lexer_stop(&self->lexer);
@@ -3959,9 +4072,36 @@ void Eval_error(Eval* self, int line, String span, char* msg, String name)
     Dynarr_push_Diag(&self->diags, diag);
 }
 
+char* Eval_count_text(int n)
+{
+    Buf text = (Buf){ 0 };
+    Buf_addf(&text, "%d", n);
+    return text.data;
+}
+
+char* Eval_at_least_text(int n)
+{
+    Buf text = (Buf){ 0 };
+    Buf_addf(&text, "at least %d", n);
+    return text.data;
+}
+
+void Eval_expected(Eval* self, int line, String span, char* msg, String want, String got)
+{
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = msg, .name = want, .join = ", got", .other = got, };
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
+void Eval_count(Eval* self, int line, String span, char* msg, String name, char* want, int got)
+{
+    Buf text = (Buf){ 0 };
+    Buf_addf(&text, "%s `%.*s`: expected %s, got %d", msg, name.len, name.data, want, got);
+    Eval_error(self, line, span, Buf_text(text).data, (String){ 0 });
+}
+
 void Eval_mismatch(Eval* self, int line, String span, Type want, Type got)
 {
-    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = "type mismatch", .name = Type_text(want), .join = "and", .other = Type_text(got), };
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = "expected", .name = Type_text(want), .join = ", got", .other = Type_text(got), };
     Dynarr_push_Diag(&self->diags, diag);
 }
 
@@ -4173,6 +4313,10 @@ Maybe_Type Type_erase(Type self, Dynarr_String names)
 Maybe_Type Eval_resolve(Eval* self, Type type)
 {
     Decl* func = self->current;
+    if (self->keep_generics && self->args.len == 0)
+    {
+        return Maybe_just_Type(type);
+    }
     return Type_subst(type, func->generics, self->args);
 }
 
@@ -4186,7 +4330,7 @@ void Eval_type_ok(Eval* self, Type type, int line)
     }
     if (generic >= 0 && self->decls.data[generic].generics.len != type.args.len && self->decls.data[generic].generics.len > 0)
     {
-        Eval_error(self, line, type.name, "wrong number of type args to", type.name);
+        Eval_count(self, line, type.name, "wrong number of type args to", type.name, Eval_count_text(self->decls.data[generic].generics.len), type.args.len);
     }
     if (!self->has_c && !is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
     {
@@ -5013,7 +5157,7 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     {
         if (type.value.is_ptr == 0)
         {
-            Eval_error(self, expr->line, expr->lhs->span, "not a pointer", type.value.name);
+            Eval_expected(self, expr->line, expr->lhs->span, "expected a pointer", (String){ 0 }, Type_text(type.value));
             return Maybe_nothing_Type();
         }
         type.value.is_ptr--;
@@ -5369,7 +5513,7 @@ static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro)
 {
     if (macro->has_params && macro->names.len != expr->args.len && !(macro->is_variadic && expr->args.len >= macro->names.len))
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", macro->name);
+        Eval_count(self, expr->line, expr->span, "wrong number of args to", macro->name, Eval_count_text(macro->names.len), expr->args.len);
     }
     else if (macro->is_elc && !macro->has_params)
     {
@@ -5399,7 +5543,7 @@ static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee)
     Type func = callee.value;
     if (func.args.len - 1 != expr->args.len)
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", expr->lhs->span);
+        Eval_count(self, expr->line, expr->span, "wrong number of args to", expr->lhs->span, Eval_count_text(func.args.len - 1), expr->args.len);
     }
     for (int i = 0; i < expr->args.len; i++)
     {
@@ -5459,7 +5603,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr, Type want)
     Decl* func = &self->decls.data[index];
     if (func->fields.len != expr->args.len && !(func->is_variadic && expr->args.len > func->fields.len))
     {
-        Eval_error(self, expr->line, expr->span, "wrong number of args to", name);
+        Eval_count(self, expr->line, expr->span, "wrong number of args to", name, func->is_variadic ? Eval_at_least_text(func->fields.len) : Eval_count_text(func->fields.len), expr->args.len);
     }
     Dynarr_Maybe_Type types = Eval_args(self, expr, func);
     Eval_format_ok(self, expr, func, name, types);
@@ -5625,7 +5769,7 @@ void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Mayb
         }
         if (arg >= expr->args.len)
         {
-            Eval_error(self, format->line, format->span, "too few args for the format", (String){ 0 });
+            Eval_count(self, format->line, format->span, "too few args for the format", format->span, Eval_count_text(kinds.len), expr->args.len - index - 1);
             {
                 Buf_free(&kinds);
                 return;
@@ -5637,13 +5781,13 @@ void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Mayb
         {
             continue;
         }
-        Diag diag = (Diag){ .file = self->file, .line = expr->args.data[arg].line, .span = expr->args.data[arg].span, .msg = "the format wants", .name = Eval_format_want(want), .join = "but got", .other = Type_text(got.value), };
+        Diag diag = (Diag){ .file = self->file, .line = expr->args.data[arg].line, .span = expr->args.data[arg].span, .msg = "the format expected", .name = Eval_format_want(want), .join = ", got", .other = Type_text(got.value), };
         Dynarr_push_Diag(&self->diags, diag);
     }
     arg = index + 1 + kinds.len;
     if (arg < expr->args.len)
     {
-        Eval_error(self, expr->args.data[arg].line, expr->args.data[arg].span, "too many args for the format", (String){ 0 });
+        Eval_count(self, expr->args.data[arg].line, expr->args.data[arg].span, "too many args for the format", format->span, Eval_count_text(kinds.len), expr->args.len - index - 1);
     }
     Buf_free(&kinds);
 }
@@ -5658,7 +5802,7 @@ Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line)
     }
     if (index < 0)
     {
-        Eval_error(self, line, name, "not a struct", owner.name);
+        Eval_expected(self, line, name, "expected a struct", (String){ 0 }, Type_text(owner));
         return Maybe_nothing_Type();
     }
     Decl* decl = &self->decls.data[index];
@@ -5749,7 +5893,7 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr)
     Maybe_Type at = Eval_expr(self, expr->rhs);
     if (at.kind == MaybeKind_Just && !Type_is_number(at.value))
     {
-        Eval_error(self, expr->line, expr->rhs->span, "index is not a number", at.value.name);
+        Eval_expected(self, expr->line, expr->rhs->span, "expected a number as the index", (String){ 0 }, Type_text(at.value));
     }
     if (type.kind == MaybeKind_Nothing)
     {
@@ -5810,7 +5954,7 @@ Maybe_Type Eval_block(Eval* self, Expr* expr)
     {
         Eval_snapshot(self, expr->stats.data[i].line);
         Eval_stat(self, &expr->stats.data[i]);
-        if (expr->stats.data[i].kind == StatKind_Decl)
+        if (expr->stats.data[i].kind == StatKind_Decl || expr->stats.data[i].kind == StatKind_Directive)
         {
             Eval_snapshot(self, expr->stats.data[i].line);
         }
@@ -5904,7 +6048,7 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
     int kind = Eval_try_kind(got.value);
     if (kind == 0)
     {
-        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "? takes a Maybe or a Result, not", .name = Type_text(got.value), };
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "? expected a Maybe or a Result", .join = ", got", .other = Type_text(got.value), };
         Dynarr_push_Diag(&self->diags, diag);
         return Maybe_nothing_Type();
     }
@@ -5919,7 +6063,7 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
     }
     if (ret.kind == MaybeKind_Just && (Eval_try_kind(ret.value) != kind || (kind == 2 && !Type_same(ret.value.args.data[1], got.value.args.data[1]))))
     {
-        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe, not" : "? returns its Fail, so the func must return a Result with the same error, not", .name = Type_text(ret.value), };
+        Diag diag = (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = kind == 1 ? "? returns its Nothing, so the func must return a Maybe" : "? returns its Fail, so the func must return a Result with the same error", .join = ", got", .other = Type_text(ret.value), };
         Dynarr_push_Diag(&self->diags, diag);
     }
     return Maybe_just_Type(got.value.args.data[0]);
@@ -6013,6 +6157,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
         self->try_ok = self->in_defer == 0;
         Eval_var(self, decl);
         self->try_ok = try_ok;
+        Eval_snapshot(self, decl->line);
         Eval_block(self, stat->body);
         self->vars.len = vars_len;
         self->scope = scope;
@@ -6026,7 +6171,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     }
     if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
     {
-        Eval_error(self, decl->line, decl->body->span, "?= takes a Maybe or a Result, not", Type_text(got.value));
+        Eval_expected(self, decl->line, decl->body->span, "?= expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
     }
     else if (got.kind == MaybeKind_Just)
     {
@@ -6034,6 +6179,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     }
     self->scope = vars_len;
     Eval_push_var(self, type, decl->name, decl->line);
+    Eval_snapshot(self, decl->line);
     Eval_block(self, stat->body);
     self->vars.len = vars_len;
     self->scope = scope;
@@ -6049,6 +6195,7 @@ static void Eval_for_stat(Eval* self, Stat* stat)
         self->in_for_init = 1;
         Eval_stat(self, stat->init);
         self->in_for_init = 0;
+        Eval_snapshot(self, stat->line);
     }
     if (stat->expr != 0)
     {
