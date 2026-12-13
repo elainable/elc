@@ -26,3 +26,13 @@ func main() -> int
 
     return 0;
 }
+
+func first<T>(Dynarr<T>* d) -> T
+{
+    if (d.len == 0)
+    {
+        return 1;
+    }
+
+    return d.data;
+}

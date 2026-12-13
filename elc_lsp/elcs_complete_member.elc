@@ -1,10 +1,9 @@
 #module "./elcs.elc"
 
-// list[0]. -> the fields of the element type
-static func Complete::members(Eval* eval, String receiver, Buf* out)
+// list[0]. -> the fields of the struct decl (0 gives none)
+static func Complete::members(Eval* eval, Decl* decl, Buf* out)
 {
-    Decl*   decl = Look::struct_of(eval, receiver);
-    int     i = 0;
+    int i = 0;
 
     while (decl != 0 && i < decl.fields.len)
     {

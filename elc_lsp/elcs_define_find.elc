@@ -9,28 +9,7 @@ func Define::member(Eval* eval, String receiver, String name, Spot* spot) -> int
 // Point { .x = 1 }: the field x of the struct the literal around at makes
 func Define::literal(Eval* eval, c_string text, c_string at, String name, Spot* spot) -> int
 {
-    String type = Text::literal_type(text, at);
-
-    if (type.len == 0)
-    {
-        return 0;
-    }
-
-    int index = Eval::find(eval, DeclKind::Struct, type);
-
-    if (index < 0)
-    {
-        index = Eval::find(eval, DeclKind::Alias, type);
-
-        if (index < 0)
-        {
-            return 0;
-        }
-
-        index = Eval::find(eval, DeclKind::Struct, Eval::unalias(eval, eval.decls.data[index].type[0]).name);
-    }
-
-    return index >= 0 && Define::field(eval, &eval.decls.data[index], name, spot);
+    return Define::field(eval, Look::literal(eval, text, at), name, spot);
 }
 
 // the field name of the struct decl, or of a nameless union in it

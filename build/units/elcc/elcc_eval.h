@@ -192,7 +192,6 @@ struct Eval
     int in_for_init;
     int macro_depth;
     Type want;
-    int keep_generics;
 };
 
 #ifndef ELC_STRUCT_Maybe_Type

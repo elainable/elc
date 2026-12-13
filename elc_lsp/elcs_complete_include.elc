@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 // #include "./ -> the .elc files next to this one, each after prefix
 func Complete::files(Doc* doc, char* prefix, Buf* out)
@@ -54,25 +55,43 @@ static func Complete::some_files(Doc* doc, char* prefix, char* suffix, int heade
     }
 }
 
-// elcl_ptr.elc -> Ptr; parts like elcl_buf_json.elc give 0
-func Complete::lib_name(char* file) -> char*
+// elcl_hashmap.elc -> HashMap, as its text writes it after struct, trait or func, else
+// Hashmap; parts like elcl_buf_json.elc give 0. The text is freed
+func Complete::lib_name(char* file, char* text) -> char*
 inline {
     size_t len = strlen(file);
 
     if (strncmp(file, "elcl_", 5) != 0 || len < 10 || strcmp(file + len - 4, ".elc") != 0)
     {
+        free(text);
         return 0;
     }
 
-    char *name = strndup(file + 5, len - 9);
+    char    *name = strndup(file + 5, len - 9);
+    size_t  n = len - 9;
 
     if (strchr(name, '_'))
     {
         free(name);
+        free(text);
         return 0;
     }
 
     name[0] = toupper((unsigned char)name[0]);
+
+    for (char *c = text; c && *c; c++)
+    {
+        char *word = strncmp(c, "struct ", 7) == 0 ? c + 7 : strncmp(c, "trait ", 6) == 0 ? c + 6
+            : strncmp(c, "func ", 5) == 0 ? c + 5 : 0;
+
+        if (word && strncasecmp(word, name, n) == 0 && !isalnum((unsigned char)word[n]) && word[n] != '_')
+        {
+            memcpy(name, word, n);
+            break;
+        }
+    }
+
+    free(text);
 
     return name;
 }
@@ -93,7 +112,7 @@ func Complete::libs(Doc* doc, char* open, char* close, Buf* out)
             return;
         }
 
-        char* name = Complete::lib_name(Path::base(entry));
+        char* name = Complete::lib_name(Path::base(entry), File::read(entry));
 
         if (name != 0)
         {

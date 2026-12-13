@@ -11,7 +11,7 @@ static void Complete_item(Buf* out, String label, int kind);
 static int Complete_directive(Doc* doc, int line, String before, Buf* out);
 static void Complete_items(Doc* doc, int line, String before, Buf* out);
 static void Complete_macros(Doc* doc, int line, Buf* out);
-static void Complete_members(Eval* eval, String receiver, Buf* out);
+static void Complete_members(Eval* eval, Decl* decl, Buf* out);
 static void Complete_fields(Decl* decl, Buf* out);
 static void Complete_scoped(Doc* doc, Eval* eval, String name, Buf* out);
 static void Complete_bound(Doc* doc, Eval* eval, String name, Buf* out);
@@ -667,7 +667,6 @@ Eval Look_eval(Doc* doc, int line)
     Unit unit = doc->unit.value;
     Eval eval = Eval_new(unit.decls, unit.main_len, unit.names);
     eval.stop_line = line + 1;
-    eval.keep_generics = 1;
     Eval_run(&eval);
     eval.current = Look_func_at(&eval, doc->path, line + 1);
     eval.args.len = 0;
@@ -719,6 +718,30 @@ Decl* Look_struct_of(Eval* eval, String text)
         return 0;
     }
     int index = Eval_find(eval, DeclKind_Struct, Eval_unalias(eval, type.value).name);
+    if (index < 0)
+    {
+        return 0;
+    }
+    return &eval->decls.data[index];
+}
+
+Decl* Look_literal(Eval* eval, char* text, char* at)
+{
+    String type = Text_literal_type(text, at);
+    if (type.len == 0)
+    {
+        return 0;
+    }
+    int index = Eval_find(eval, DeclKind_Struct, type);
+    if (index < 0)
+    {
+        index = Eval_find(eval, DeclKind_Alias, type);
+        if (index < 0)
+        {
+            return 0;
+        }
+        index = Eval_find(eval, DeclKind_Struct, Eval_unalias(eval, eval->decls.data[index].type[0]).name);
+    }
     if (index < 0)
     {
         return 0;
@@ -849,8 +872,15 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     Eval eval = Look_eval(doc, line);
     if (String_ends(before, "."))
     {
-        before.len = before.len - 1;
-        Complete_members(&eval, Text_receiver(before), out);
+        String receiver = Text_receiver(String_head(before, before.len - 1));
+        if (receiver.len == 0)
+        {
+            Complete_members(&eval, Look_literal(&eval, doc->text, before.data + before.len - 1), out);
+        }
+        else
+        {
+            Complete_members(&eval, Look_struct_of(&eval, receiver), out);
+        }
     }
     else if (String_ends(before, "::"))
     {
@@ -900,9 +930,8 @@ static void Complete_macros(Doc* doc, int line, Buf* out)
     }
 }
 
-static void Complete_members(Eval* eval, String receiver, Buf* out)
+static void Complete_members(Eval* eval, Decl* decl, Buf* out)
 {
-    Decl* decl = Look_struct_of(eval, receiver);
     int i = 0;
     while (decl != 0 && i < decl->fields.len)
     {
@@ -996,48 +1025,49 @@ static void Complete_list(Buf* out, char* words, int kind)
 static void Complete_words(Eval* eval, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
-    int i = 0;
     Complete_list(out, "func struct union enum typedef trait impl static const return defer if else while for switch case default break continue inline sizeof ", 14);
     Complete_list(out, "int char long float double void ", 22);
-    while (i < eval->decls.len)
+    for (int i = 0; i < eval->decls.len; i++)
     {
         Decl* decl = &eval->decls.data[i];
-        if ((decl->kind == DeclKind_Struct || decl->kind == DeclKind_Alias) && !String_has(decl->name, ' '))
+        String name = decl->kind == DeclKind_Func ? decl->path.data[0] : decl->name;
+        if (String_starts(name, String_from_c("__")) || String_has(name, ' '))
         {
-            Complete_item(out, decl->name, 22);
+            continue;
+        }
+        if (decl->kind == DeclKind_Struct || decl->kind == DeclKind_Alias)
+        {
+            Complete_item(out, name, 22);
         }
         else if (decl->kind == DeclKind_Var)
         {
-            Complete_item(out, decl->name, 6);
+            Complete_item(out, name, 6);
         }
         else if (decl->kind == DeclKind_Macro)
         {
-            Complete_item(out, decl->name, 21);
+            Complete_item(out, name, 21);
         }
         else if (decl->kind == DeclKind_Enum)
         {
-            Complete_item(out, decl->name, 13);
+            Complete_item(out, name, 13);
         }
         else if (decl->kind == DeclKind_Trait)
         {
-            Complete_item(out, decl->name, 8);
+            Complete_item(out, name, 8);
         }
         else if (decl->kind == DeclKind_Func && decl->path.len == 1)
         {
-            Complete_item(out, decl->path.data[0], 3);
+            Complete_item(out, name, 3);
         }
-        else if (decl->kind == DeclKind_Func && !Slice_has_String(Dynarr_slice_String(&spaces), decl->path.data[0]) && Eval_find(eval, DeclKind_Struct, decl->path.data[0]) < 0)
+        else if (decl->kind == DeclKind_Func && !Slice_has_String(Dynarr_slice_String(&spaces), name) && Eval_find(eval, DeclKind_Struct, name) < 0 && Eval_find(eval, DeclKind_Trait, name) < 0 && Eval_find(eval, DeclKind_Enum, name) < 0)
         {
-            Dynarr_push_String(&spaces, decl->path.data[0]);
-            Complete_item(out, decl->path.data[0], 9);
+            Dynarr_push_String(&spaces, name);
+            Complete_item(out, name, 9);
         }
-        i = i + 1;
     }
-    i = 0;
-    while (i < eval->seen.len)
+    for (int i = 0; i < eval->seen.len; i++)
     {
         Complete_item(out, eval->seen.data[i].name, 6);
-        i = i + 1;
     }
 }
 
@@ -1081,24 +1111,41 @@ static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int header
     }
 }
 
-char* Complete_lib_name(char* file)
+char* Complete_lib_name(char* file, char* text)
 {
     size_t len = strlen(file);
 
     if (strncmp(file, "elcl_", 5) != 0 || len < 10 || strcmp(file + len - 4, ".elc") != 0)
     {
+        free(text);
         return 0;
     }
 
-    char *name = strndup(file + 5, len - 9);
+    char    *name = strndup(file + 5, len - 9);
+    size_t  n = len - 9;
 
     if (strchr(name, '_'))
     {
         free(name);
+        free(text);
         return 0;
     }
 
     name[0] = toupper((unsigned char)name[0]);
+
+    for (char *c = text; c && *c; c++)
+    {
+        char *word = strncmp(c, "struct ", 7) == 0 ? c + 7 : strncmp(c, "trait ", 6) == 0 ? c + 6
+            : strncmp(c, "func ", 5) == 0 ? c + 5 : 0;
+
+        if (word && strncasecmp(word, name, n) == 0 && !isalnum((unsigned char)word[n]) && word[n] != '_')
+        {
+            memcpy(name, word, n);
+            break;
+        }
+    }
+
+    free(text);
 
     return name;
 }
@@ -1114,7 +1161,7 @@ void Complete_libs(Doc* doc, char* open, char* close, Buf* out)
         {
             return;
         }
-        char* name = Complete_lib_name(Path_base(entry));
+        char* name = Complete_lib_name(Path_base(entry), File_read(entry));
         if (name != 0)
         {
             Buf label = (Buf){ 0 };
@@ -1297,22 +1344,7 @@ int Define_member(Eval* eval, String receiver, String name, Spot* spot)
 
 int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot)
 {
-    String type = Text_literal_type(text, at);
-    if (type.len == 0)
-    {
-        return 0;
-    }
-    int index = Eval_find(eval, DeclKind_Struct, type);
-    if (index < 0)
-    {
-        index = Eval_find(eval, DeclKind_Alias, type);
-        if (index < 0)
-        {
-            return 0;
-        }
-        index = Eval_find(eval, DeclKind_Struct, Eval_unalias(eval, eval->decls.data[index].type[0]).name);
-    }
-    return index >= 0 && Define_field(eval, &eval->decls.data[index], name, spot);
+    return Define_field(eval, Look_literal(eval, text, at), name, spot);
 }
 
 static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot)

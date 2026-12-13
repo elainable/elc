@@ -74,10 +74,11 @@ func Eval::mismatch(Eval* self, int line, String span, Type want, Type got)
     Dynarr::push(&self.diags, diag);
 }
 
-// a type elc knows: built in, a struct or an enum
+// a type elc knows: built in, a struct, an enum or the T of the func
 static func Eval::is_known(Eval* self, Type type) -> int
 {
     return is_number(type.name) || String::is(type.name, "void") || Type::is_func(type)
+        || Eval::generic(self, type.name) >= 0
         || Eval::find(self, DeclKind::Struct, type.name) >= 0
         || Eval::find(self, DeclKind::Enum, type.name) >= 0;
 }

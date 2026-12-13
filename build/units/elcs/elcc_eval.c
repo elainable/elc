@@ -128,6 +128,7 @@ int Eval_run(Eval* self)
             continue;
         }
         self->file = decl->file;
+        self->current = decl;
         if (decl->kind == DeclKind_Struct)
         {
             Eval_struct_decl(self, decl);
@@ -198,7 +199,7 @@ void Eval_mismatch(Eval* self, int line, String span, Type want, Type got)
 
 static int Eval_is_known(Eval* self, Type type)
 {
-    return is_number(type.name) || String_is(type.name, "void") || Type_is_func(type) || Eval_find(self, DeclKind_Struct, type.name) >= 0 || Eval_find(self, DeclKind_Enum, type.name) >= 0;
+    return is_number(type.name) || String_is(type.name, "void") || Type_is_func(type) || Eval_generic(self, type.name) >= 0 || Eval_find(self, DeclKind_Struct, type.name) >= 0 || Eval_find(self, DeclKind_Enum, type.name) >= 0;
 }
 
 void Eval_check(Eval* self, int line, String span, Maybe_Type want, Maybe_Type got)
@@ -403,12 +404,11 @@ Maybe_Type Type_erase(Type self, Dynarr_String names)
 
 Maybe_Type Eval_resolve(Eval* self, Type type)
 {
-    Decl* func = self->current;
-    if (self->keep_generics && self->args.len == 0)
+    if (self->args.len == 0)
     {
         return Maybe_just_Type(type);
     }
-    return Type_subst(type, func->generics, self->args);
+    return Type_subst(type, self->current->generics, self->args);
 }
 
 void Eval_type_ok(Eval* self, Type type, int line)
@@ -423,7 +423,7 @@ void Eval_type_ok(Eval* self, Type type, int line)
     {
         Eval_count(self, line, type.name, "wrong number of type args to", type.name, Eval_count_text(self->decls.data[generic].generics.len), type.args.len);
     }
-    if (!is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
+    if (!is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_generic(self, type.name) < 0 && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
     {
         Eval_error(self, line, type.name, "unknown type", type.name);
     }

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <strings.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include "elcl_string.h"
@@ -231,11 +232,12 @@ Doc Server_file(Server* self, char* path);
 Eval Look_eval(Doc* doc, int line);
 int Look_var(Eval* eval, String name);
 Decl* Look_struct_of(Eval* eval, String text);
+Decl* Look_literal(Eval* eval, char* text, char* at);
 int Look_impl_of(Eval* eval, int index, String after);
 Buf Complete_run(Doc* doc, int line, int column);
 void Complete_files(Doc* doc, char* prefix, Buf* out);
 void Complete_headers(Doc* doc, char* prefix, Buf* out);
-char* Complete_lib_name(char* file);
+char* Complete_lib_name(char* file, char* text);
 void Complete_libs(Doc* doc, char* open, char* close, Buf* out);
 void Complete_decls(Buf* out);
 int Spot_same(Spot self, Spot other);

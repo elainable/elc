@@ -112,8 +112,17 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
 
     if (String::ends(before, "."))
     {
-        before.len = before.len - 1;
-        Complete::members(&eval, Text::receiver(before), out);
+        String receiver = Text::receiver(String::head(before, before.len - 1));
+
+        // Point { .x = 1, . : a field of the literal
+        if (receiver.len == 0)
+        {
+            Complete::members(&eval, Look::literal(&eval, doc.text, before.data + before.len - 1), out);
+        }
+        else
+        {
+            Complete::members(&eval, Look::struct_of(&eval, receiver), out);
+        }
     }
     else if (String::ends(before, "::"))
     {

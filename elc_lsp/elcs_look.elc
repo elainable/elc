@@ -7,7 +7,6 @@ func Look::eval(Doc* doc, int line) -> Eval
     Eval eval = Eval::new(unit.decls, unit.main_len, unit.names);
 
     eval.stop_line = line + 1;
-    eval.keep_generics = 1;
     Eval::run(&eval);
 
     // T::show in a func with <T: Show> is found through the func at line
@@ -81,6 +80,38 @@ func Look::struct_of(Eval* eval, String text) -> Decl*
     }
 
     int index = Eval::find(eval, DeclKind::Struct, Eval::unalias(eval, type.value).name);
+
+    if (index < 0)
+    {
+        return 0;
+    }
+
+    return &eval.decls.data[index];
+}
+
+// the struct the literal around at makes: Point for Point { .x = 1, .| }, or 0
+func Look::literal(Eval* eval, c_string text, c_string at) -> Decl*
+{
+    String type = Text::literal_type(text, at);
+
+    if (type.len == 0)
+    {
+        return 0;
+    }
+
+    int index = Eval::find(eval, DeclKind::Struct, type);
+
+    if (index < 0)
+    {
+        index = Eval::find(eval, DeclKind::Alias, type);
+
+        if (index < 0)
+        {
+            return 0;
+        }
+
+        index = Eval::find(eval, DeclKind::Struct, Eval::unalias(eval, eval.decls.data[index].type[0]).name);
+    }
 
     if (index < 0)
     {

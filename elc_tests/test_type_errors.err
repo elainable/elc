@@ -3,3 +3,5 @@
 21:25: error: expected `char*`, got `int*`
 23:25: error: expected `String`, got `int`
 24:25: error: expected `Maybe<String>`, got `Maybe<int>`
+34:16: error: expected `T`, got `int`
+37:12: error: expected `T`, got `T*`
