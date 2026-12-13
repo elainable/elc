@@ -1,0 +1,19 @@
+half 2
+half 0
+odd 3
+inner x 4
+outer x 5
+3 14 -1
+a * b > 0
+(quarter 8) 2
+(quarter 6) 0
+11
+0
+plain half 2
+4
+plain zero, then 1
+0
+0
+z is 0
+?= half 5
+?= none

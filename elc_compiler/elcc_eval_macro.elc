@@ -162,6 +162,23 @@ static func Eval::macro_expand(Eval* self, Expr* expr, Decl* macro) -> Maybe<Typ
         return Maybe::nothing::<Type>();
     }
 
+    if (!Eval::macro_replace(self, expr, macro))
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    self.macro_depth++;
+
+    Maybe<Type> type = Eval::expr(self, expr);
+
+    self.macro_depth--;
+
+    return type;
+}
+
+// what the macro becomes, in place of expr; 0 when its text is no expression
+static func Eval::macro_replace(Eval* self, Expr* expr, Decl* macro) -> int
+{
     Buf     text = Eval::macro_text(macro, expr);
     Lexer   lexer = Lexer::new(text.data);
 
@@ -179,20 +196,14 @@ static func Eval::macro_expand(Eval* self, Expr* expr, Decl* macro) -> Maybe<Typ
     {
         Eval::error(self, expr.line, expr.span, "no expression from macro", macro.name);
 
-        return Maybe::nothing::<Type>();
+        return 0;
     }
 
     // errors about all of it point at the use
     value.span = expr.span;
     *expr = value;
 
-    self.macro_depth++;
-
-    Maybe<Type> type = Eval::expr(self, expr);
-
-    self.macro_depth--;
-
-    return type;
+    return 1;
 }
 
 // #define text is C as it is, so an elc path in it, like Utf8::peek, fails in C far from here;

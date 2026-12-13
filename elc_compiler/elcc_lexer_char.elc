@@ -11,19 +11,20 @@ inline {
     return isdigit((unsigned char)c);
 }
 
-// the length of the symbol at s: <<= and >>=, a two-char one like ::, else 1.
+// the length of the symbol at s: <<= and >>=, a two-char one like :: or the ?= of
+// if (T x ?= m), else 1.
 // >> is two > tokens, as it closes Ptr<Ptr<int>>; the parser reads them as a shift
 static func symbol_len(c_string s) -> int
 inline {
     const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
-                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<" };
+                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", "?=" };
 
     if ((s[0] == '<' || s[0] == '>') && s[1] == s[0] && s[2] == '=')
     {
         return 3;
     }
 
-    for (int i = 0; i < 19; i++)
+    for (int i = 0; i < 20; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {

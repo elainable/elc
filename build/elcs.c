@@ -1151,6 +1151,7 @@ HashMap_String_Dynarr_int Names_new(Dynarr_Decl decls);
 Dynarr_int Names_of(HashMap_String_Dynarr_int* names, String name);
 int Eval_find(Eval* self, DeclKind kind, String name);
 int Eval_find_func(Eval* self, Dynarr_String path);
+int Eval_find_macro(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
 int Eval_find_call(Eval* self, Dynarr_String path);
 int Eval_has_impl(Eval* self, String trait, Type type);
@@ -1312,8 +1313,11 @@ static void Parser_end(Parser* self);
 static Stat Parser_directive_stat(Parser* self, Stat stat);
 static void Parser_cond(Parser* self, Stat* stat);
 static Stat Parser_if_stat(Parser* self, Stat stat);
+static int Parser_is_var_cond(Parser self);
 static Stat Parser_for_stat(Parser* self, Stat stat);
 static int Parser_is_var(Parser self);
+static int Parser_is_var_init(Parser self);
+static int Parser_var_name(Parser* self);
 static Stat Parser_var(Parser* self, Stat stat);
 static Expr Parser_array_lit(Parser* self);
 static Field Parser_field(Parser* self);
@@ -1368,6 +1372,7 @@ static int Eval_is_macro_param(Decl* macro, Token tok);
 static void Eval_macro_quote(Buf* out, Expr* expr, Decl* macro, String name);
 static Buf Eval_macro_text(Decl* macro, Expr* expr);
 static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro);
+static int Eval_macro_replace(Eval* self, Expr* expr, Decl* macro);
 static void Eval_define_text(Eval* self, Decl* decl);
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
@@ -1385,6 +1390,7 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr);
 static Maybe_Type Eval_index_at(Eval* self, Expr* expr, Type type);
 static String Eval_directive_word(String text);
 static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat);
+static void Eval_if_var(Eval* self, Stat* stat);
 static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
@@ -2345,14 +2351,14 @@ static int is_digit(char c)
 static int symbol_len(char* s)
 {
     const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
-                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<" };
+                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", "?=" };
 
     if ((s[0] == '<' || s[0] == '>') && s[1] == s[0] && s[2] == '=')
     {
         return 3;
     }
 
-    for (int i = 0; i < 19; i++)
+    for (int i = 0; i < 20; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {
@@ -2887,6 +2893,10 @@ static int Parser_is_try(Parser self)
     {
         return 0;
     }
+    if (self.token.kind == TokenKind_End)
+    {
+        return 1;
+    }
     return self.token.kind == TokenKind_Symbol && !String_is_any(self.token.text, "( - + * & ! ~ ++ -- {");
 }
 
@@ -3235,7 +3245,27 @@ static void Parser_cond(Parser* self, Stat* stat)
 static Stat Parser_if_stat(Parser* self, Stat stat)
 {
     stat.kind = StatKind_If;
-    Parser_cond(self, &stat);
+    if (Parser_is_var_cond(*self))
+    {
+        Parser_expect(self, "(");
+        stat.init = Mem_box_Stat(Parser_var(self, (Stat){ .kind = StatKind_Expr, .line = self->token.line, }));
+        if (Parser_is(self, "?="))
+        {
+            stat.text = self->token.text;
+            Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
+            Parser_advance(self);
+            char* start = self->token.text.data;
+            unwrap.lhs = Mem_box_Expr(Parser_expr(self));
+            unwrap.span = Parser_span(self, start);
+            stat.init->decl->body = Mem_box_Expr(unwrap);
+        }
+        Parser_expect(self, ")");
+        stat.body = Mem_box_Expr(Parser_block(self));
+    }
+    else
+    {
+        Parser_cond(self, &stat);
+    }
     if (!Parser_eat(self, "else"))
     {
         return stat;
@@ -3251,6 +3281,11 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
         stat.other = Mem_box_Stat(other);
     }
     return stat;
+}
+
+static int Parser_is_var_cond(Parser self)
+{
+    return Parser_eat(&self, "(") && Parser_is_var_init(self);
 }
 
 static Stat Parser_for_stat(Parser* self, Stat stat)
@@ -3287,7 +3322,6 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
 
 static int Parser_is_var(Parser self)
 {
-    int depth = 0;
     if (self.token.kind != TokenKind_Ident)
     {
         return 0;
@@ -3296,20 +3330,36 @@ static int Parser_is_var(Parser self)
     {
         return Parser_is(&self, "(");
     }
-    Parser_advance(&self);
-    while (Parser_is(&self, "<") || Parser_is(&self, ">") || Parser_is(&self, ",") || Parser_is(&self, "*") || (depth > 0 && self.token.kind == TokenKind_Ident))
+    return Parser_var_name(&self);
+}
+
+static int Parser_is_var_init(Parser self)
+{
+    if (self.token.kind != TokenKind_Ident || Parser_is(&self, "func") || !Parser_var_name(&self))
     {
-        if (Parser_is(&self, "<"))
+        return 0;
+    }
+    Parser_advance(&self);
+    return Parser_is(&self, "=") || Parser_is(&self, "?=");
+}
+
+static int Parser_var_name(Parser* self)
+{
+    int depth = 0;
+    Parser_advance(self);
+    while (Parser_is(self, "<") || Parser_is(self, ">") || Parser_is(self, ",") || Parser_is(self, "*") || (depth > 0 && self->token.kind == TokenKind_Ident))
+    {
+        if (Parser_is(self, "<"))
         {
             depth++;
         }
-        if (Parser_is(&self, ">"))
+        if (Parser_is(self, ">"))
         {
             depth--;
         }
-        Parser_advance(&self);
+        Parser_advance(self);
     }
-    return depth == 0 && self.token.kind == TokenKind_Ident;
+    return depth == 0 && self->token.kind == TokenKind_Ident;
 }
 
 static Stat Parser_var(Parser* self, Stat stat)
@@ -3651,6 +3701,16 @@ static Decl Parser_define(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Macro;
     decl.name = Parser_ident(self);
+    while (Parser_is(self, "::") && self->token.text.data == decl.name.data + decl.name.len)
+    {
+        if (decl.path.len == 0)
+        {
+            Dynarr_push_String(&decl.path, decl.name);
+        }
+        Parser_advance(self);
+        decl.name = Parser_ident(self);
+        Dynarr_push_String(&decl.path, decl.name);
+    }
     if (Parser_is(self, "(") && self->token.text.data == decl.name.data + decl.name.len)
     {
         decl.has_params = 1;
@@ -4227,6 +4287,25 @@ int Eval_find_func(Eval* self, Dynarr_String path)
         int i = found.data[k];
         Decl* decl = &self->decls.data[i];
         if (decl->kind == DeclKind_Func && Slice_eq_String(Dynarr_slice_String(&decl->path), Dynarr_slice_String(&path)))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int Eval_find_macro(Eval* self, Dynarr_String path)
+{
+    Dynarr_int found = Names_of(&self->names, path.data[path.len - 1]);
+    for (int k = 0; k < found.len; k++)
+    {
+        int i = found.data[k];
+        Decl* decl = &self->decls.data[i];
+        if (decl->kind != DeclKind_Macro)
+        {
+            continue;
+        }
+        if (decl->path.len == 0 ? path.len == 1 : Slice_eq_String(Dynarr_slice_String(&decl->path), Dynarr_slice_String(&path)))
         {
             return i;
         }
@@ -5003,9 +5082,9 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         Type type = (Type){ .name = expr->path.data[0], };
         return Maybe_just_Type(type);
     }
-    if (expr->path.len == 1 && Eval_find(self, DeclKind_Macro, last) >= 0)
+    if (Eval_find_macro(self, expr->path) >= 0)
     {
-        Decl* macro = &self->decls.data[Eval_find(self, DeclKind_Macro, last)];
+        Decl* macro = &self->decls.data[Eval_find_macro(self, expr->path)];
         if (macro->is_elc && macro->has_params)
         {
             Eval_error(self, expr->line, expr->span, "no args to a macro with params", macro->name);
@@ -5165,6 +5244,18 @@ static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro)
         Eval_error(self, expr->line, expr->span, "macro uses itself", macro->name);
         return Maybe_nothing_Type();
     }
+    if (!Eval_macro_replace(self, expr, macro))
+    {
+        return Maybe_nothing_Type();
+    }
+    self->macro_depth++;
+    Maybe_Type type = Eval_expr(self, expr);
+    self->macro_depth--;
+    return type;
+}
+
+static int Eval_macro_replace(Eval* self, Expr* expr, Decl* macro)
+{
     Buf text = Eval_macro_text(macro, expr);
     Lexer lexer = Lexer_new(text.data);
     lexer.line = expr->line;
@@ -5174,14 +5265,11 @@ static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro)
     if (parser.lexer.error != 0 || parser.diags.len > 0 || parser.token.kind != TokenKind_End)
     {
         Eval_error(self, expr->line, expr->span, "no expression from macro", macro->name);
-        return Maybe_nothing_Type();
+        return 0;
     }
     value.span = expr->span;
     (*expr) = value;
-    self->macro_depth++;
-    Maybe_Type type = Eval_expr(self, expr);
-    self->macro_depth--;
-    return type;
+    return 1;
 }
 
 static void Eval_define_text(Eval* self, Decl* decl)
@@ -5313,9 +5401,9 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr, Type want)
     }
     String name = callee->path.data[callee->path.len - 1];
     int index = Eval_find_call(self, callee->path);
-    if (index < 0 && callee->path.len == 1 && Eval_find(self, DeclKind_Macro, name) >= 0)
+    if (index < 0 && Eval_find_macro(self, callee->path) >= 0)
     {
-        return Eval_macro_call(self, expr, &self->decls.data[Eval_find(self, DeclKind_Macro, name)]);
+        return Eval_macro_call(self, expr, &self->decls.data[Eval_find_macro(self, callee->path)]);
     }
     if (index < 0)
     {
@@ -5846,8 +5934,15 @@ static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
         {
             self->jump_out = 0;
         }
-        Eval_expr(self, stat->expr);
-        Eval_block(self, stat->body);
+        if (stat->init != 0)
+        {
+            Eval_if_var(self, stat);
+        }
+        else
+        {
+            Eval_expr(self, stat->expr);
+            Eval_block(self, stat->body);
+        }
         self->jump_out = jump_out;
         if (stat->other != 0)
         {
@@ -5868,6 +5963,44 @@ static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
         }
     }
     return Maybe_just_Type(Type_named("void"));
+}
+
+static void Eval_if_var(Eval* self, Stat* stat)
+{
+    Decl* decl = stat->init->decl;
+    int vars_len = self->vars.len;
+    int scope = self->scope;
+    if (!String_is(stat->text, "?="))
+    {
+        int try_ok = self->try_ok;
+        self->scope = vars_len;
+        self->try_ok = self->in_defer == 0;
+        Eval_var(self, decl);
+        self->try_ok = try_ok;
+        Eval_block(self, stat->body);
+        self->vars.len = vars_len;
+        self->scope = scope;
+        return;
+    }
+    Maybe_Type type = Eval_resolve(self, decl->type[0]);
+    Maybe_Type got = Eval_unalias_maybe(self, Eval_expr(self, decl->body->lhs));
+    if (type.kind == MaybeKind_Just)
+    {
+        Eval_type_ok(self, type.value, decl->line);
+    }
+    if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
+    {
+        Eval_error(self, decl->line, decl->body->span, "?= takes a Maybe or a Result, not", Type_text(got.value));
+    }
+    else if (got.kind == MaybeKind_Just)
+    {
+        Eval_check(self, decl->line, decl->body->span, type, Maybe_just_Type(got.value.args.data[0]));
+    }
+    self->scope = vars_len;
+    Eval_push_var(self, type, decl->name, decl->line);
+    Eval_block(self, stat->body);
+    self->vars.len = vars_len;
+    self->scope = scope;
 }
 
 static void Eval_for_stat(Eval* self, Stat* stat)

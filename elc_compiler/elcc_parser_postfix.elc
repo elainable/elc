@@ -187,6 +187,12 @@ static func Parser::is_try(Parser self) -> int
         return 0;
     }
 
+    // the end of a #macro text: #macro EY(m) m?
+    if (self.token.kind == TokenKind::End)
+    {
+        return 1;
+    }
+
     return self.token.kind == TokenKind::Symbol && !String::is_any(self.token.text, "( - + * & ! ~ ++ -- {");
 }
 

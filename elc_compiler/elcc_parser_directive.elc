@@ -129,6 +129,19 @@ static func Parser::define(Parser* self, Decl decl) -> Decl
     decl.kind = DeclKind::Macro;
     decl.name = Parser::ident(self);
 
+    // #macro Maybe::early_yield(m): a path, called as one; name is its last part
+    while (Parser::is(self, "::") && self.token.text.data == decl.name.data + decl.name.len)
+    {
+        if (decl.path.len == 0)
+        {
+            Dynarr::push(&decl.path, decl.name);
+        }
+
+        Parser::advance(self);
+        decl.name = Parser::ident(self);
+        Dynarr::push(&decl.path, decl.name);
+    }
+
     // NAME(a) takes params, NAME (a) is text
     if (Parser::is(self, "(") && self.token.text.data == decl.name.data + decl.name.len)
     {

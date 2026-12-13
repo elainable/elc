@@ -1,0 +1,154 @@
+#include <stdio.h>
+#include elcl::{Maybe, Result}
+
+func half(int n) -> Maybe<int>
+{
+    if (n % 2 != 0)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(n / 2);
+}
+
+func parse(char* text) -> Result<int, char*>
+{
+    if (text[0] < '0' || text[0] > '9')
+    {
+        return Result::fail("no digit");
+    }
+
+    return Result::success(text[0] - '0');
+}
+
+func show(int n)
+{
+    if (int h ?= half(n))
+    {
+        printf("half %d\n", h);
+    }
+    else
+    {
+        printf("odd %d\n", n);
+    }
+}
+
+// the first that has a value: else if takes one too
+func pick(char* a, char* b) -> int
+{
+    if (int x ?= parse(a))
+    {
+        return x;
+    }
+    else if (int y ?= parse(b))
+    {
+        return 10 + y;
+    }
+
+    return -1;
+}
+
+// ? in the body still returns from the func
+func quarter(int n) -> Maybe<int>
+{
+    if (int h ?= half(n))
+    {
+        defer printf("(quarter %d) ", n);
+
+        int q = half(h)?;
+
+        return Maybe::just(q);
+    }
+
+    return Maybe::nothing();
+}
+
+// Maybe::early_yield(m) is m?, a return of its Nothing; #macro A::b and a ? at its end
+func named(int n) -> Maybe<int>
+{
+    int h = Maybe::early_yield(half(n));
+    int d = Result::or(parse("7"), 0);
+
+    return Maybe::just(h + d);
+}
+
+// = with a ?: the ? returns Nothing from the func as anywhere; the if tests the value, as C++
+func plain(int n) -> Maybe<int>
+{
+    if (int h = half(n)?)
+    {
+        printf("plain half %d\n", h);
+    }
+    else if (int e = Maybe::early_yield(half(n + 2)))
+    {
+        printf("plain zero, then %d\n", e);
+    }
+
+    return Maybe::just(n);
+}
+
+// else if takes ?= too, with a Result
+func assign(int n)
+{
+    if (int h ?= half(n))
+    {
+        printf("?= half %d\n", h);
+    }
+    else if (int d ?= parse("x"))
+    {
+        printf("?= digit %d\n", d);
+    }
+    else
+    {
+        printf("?= none\n");
+    }
+}
+
+func main() -> int
+{
+    int x = 5;
+    int a = 2;
+    int b = 3;
+
+    show(4);
+    show(0);
+    show(3);
+
+    if (int x ?= half(8))
+    {
+        printf("inner x %d\n", x);
+    }
+
+    printf("outer x %d\n", x);
+    printf("%d %d %d\n", pick("3", "4"), pick("a", "4"), pick("a", "b"));
+
+    if (a * b > 0)
+    {
+        printf("a * b > 0\n");
+    }
+
+    Maybe<int> q = quarter(8);
+
+    printf("%d\n", q.value);
+    printf("%d\n", Maybe::has(quarter(6)));
+    printf("%d\n", named(8).value);
+    printf("%d\n", Maybe::has(named(3)));
+
+    printf("%d\n", plain(4).value);
+    printf("%d\n", plain(0).value);
+    printf("%d\n", Maybe::has(plain(3)));
+
+    if (int z = 0)
+    {
+        printf("no\n");
+    }
+    else
+    {
+        printf("z is 0\n");
+    }
+
+    assign(10);
+    assign(7);
+
+    return 0;
+}

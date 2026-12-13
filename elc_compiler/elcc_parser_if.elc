@@ -9,10 +9,45 @@ static func Parser::cond(Parser* self, Stat* stat)
     stat.body = Mem::box(Parser::block(self));
 }
 
+// if (T x ?= m) { body }: the body runs with the value of m, when it has one.
+// if (T x = v) { body }: as C++, when x is not 0
 static func Parser::if_stat(Parser* self, Stat stat) -> Stat
 {
     stat.kind = StatKind::If;
-    Parser::cond(self, &stat);
+
+    if (Parser::is_var_cond(*self))
+    {
+        Parser::expect(self, "(");
+        stat.init = Mem::box(Parser::var(self, Stat {
+            .kind = StatKind::Expr,
+            .line = self.token.line,
+        }));
+
+        // T x ?= m: a Try that goes to the else, not out of the func
+        if (Parser::is(self, "?="))
+        {
+            stat.text = self.token.text;
+            Expr unwrap = Expr {
+                .kind = ExprKind::Try,
+                .line = self.token.line,
+            };
+
+            Parser::advance(self);
+
+            c_string start = self.token.text.data;
+
+            unwrap.lhs = Mem::box(Parser::expr(self));
+            unwrap.span = Parser::span(self, start);
+            stat.init.decl.body = Mem::box(unwrap);
+        }
+
+        Parser::expect(self, ")");
+        stat.body = Mem::box(Parser::block(self));
+    }
+    else
+    {
+        Parser::cond(self, &stat);
+    }
 
     if (!Parser::eat(self, "else"))
     {
@@ -35,6 +70,12 @@ static func Parser::if_stat(Parser* self, Stat stat) -> Stat
     }
 
     return stat;
+}
+
+// ( Type name: an if with a declaration
+static func Parser::is_var_cond(Parser self) -> int
+{
+    return Parser::eat(&self, "(") && Parser::is_var_init(self);
 }
 
 // only `for (;;)`: a while loop with no end

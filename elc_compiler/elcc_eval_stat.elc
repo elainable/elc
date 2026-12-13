@@ -56,8 +56,16 @@ static func Eval::stat_kind(Eval* self, Stat* stat) -> Maybe<Type>
             self.jump_out = 0;
         }
 
-        Eval::expr(self, stat.expr);
-        Eval::block(self, stat.body);
+        if (stat.init != 0)
+        {
+            Eval::if_var(self, stat);
+        }
+        else
+        {
+            Eval::expr(self, stat.expr);
+            Eval::block(self, stat.body);
+        }
+
         self.jump_out = jump_out;
 
         if (stat.other != 0)
@@ -83,6 +91,54 @@ static func Eval::stat_kind(Eval* self, Stat* stat) -> Maybe<Type>
     }
 
     return Maybe::just(Type::named("void"));
+}
+
+// if (T x ?= m): x is the T of a Maybe<T> or Result<T, E>, in the body only.
+// if (T x = v): as C++, the body runs when x is not 0; a ? in v returns as anywhere
+static func Eval::if_var(Eval* self, Stat* stat)
+{
+    Decl*   decl = stat.init.decl;
+    int     vars_len = self.vars.len;
+    int     scope = self.scope;
+
+    if (!String::is(stat.text, "?="))
+    {
+        int try_ok = self.try_ok;
+
+        self.scope = vars_len;
+        self.try_ok = self.in_defer == 0;
+        Eval::var(self, decl);
+        self.try_ok = try_ok;
+        Eval::block(self, stat.body);
+        self.vars.len = vars_len;
+        self.scope = scope;
+
+        return;
+    }
+
+    Maybe<Type> type = Eval::resolve(self, decl.type[0]);
+    Maybe<Type> got = Eval::unalias_maybe(self, Eval::expr(self, decl.body.lhs));
+
+    if (type.kind == MaybeKind::Just)
+    {
+        Eval::type_ok(self, type.value, decl.line);
+    }
+
+    if (got.kind == MaybeKind::Just && Eval::try_kind(got.value) == 0)
+    {
+        Eval::error(self, decl.line, decl.body.span, "?= takes a Maybe or a Result, not", Type::text(got.value));
+    }
+    else if (got.kind == MaybeKind::Just)
+    {
+        Eval::check(self, decl.line, decl.body.span, type, Maybe::just(got.value.args.data[0]));
+    }
+
+    // x has a scope of its own around the body, as the variable of a for
+    self.scope = vars_len;
+    Eval::push_var(self, type, decl.name, decl.line);
+    Eval::block(self, stat.body);
+    self.vars.len = vars_len;
+    self.scope = scope;
 }
 
 // the variable of for (int i = 0; ...) ends with the loop

@@ -30,8 +30,11 @@ static void Parser_end(Parser* self);
 static Stat Parser_directive_stat(Parser* self, Stat stat);
 static void Parser_cond(Parser* self, Stat* stat);
 static Stat Parser_if_stat(Parser* self, Stat stat);
+static int Parser_is_var_cond(Parser self);
 static Stat Parser_for_stat(Parser* self, Stat stat);
 static int Parser_is_var(Parser self);
+static int Parser_is_var_init(Parser self);
+static int Parser_var_name(Parser* self);
 static Stat Parser_var(Parser* self, Stat stat);
 static Expr Parser_array_lit(Parser* self);
 static Field Parser_field(Parser* self);
@@ -129,14 +132,14 @@ static int is_digit(char c)
 static int symbol_len(char* s)
 {
     const char *ops[] = { "::", "->", "==", "!=", "<=", ">=", "&&", "||", "++", "--",
-                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<" };
+                          "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", "?=" };
 
     if ((s[0] == '<' || s[0] == '>') && s[1] == s[0] && s[2] == '=')
     {
         return 3;
     }
 
-    for (int i = 0; i < 19; i++)
+    for (int i = 0; i < 20; i++)
     {
         if (s[0] == ops[i][0] && s[1] == ops[i][1])
         {
@@ -671,6 +674,10 @@ static int Parser_is_try(Parser self)
     {
         return 0;
     }
+    if (self.token.kind == TokenKind_End)
+    {
+        return 1;
+    }
     return self.token.kind == TokenKind_Symbol && !String_is_any(self.token.text, "( - + * & ! ~ ++ -- {");
 }
 
@@ -1019,7 +1026,27 @@ static void Parser_cond(Parser* self, Stat* stat)
 static Stat Parser_if_stat(Parser* self, Stat stat)
 {
     stat.kind = StatKind_If;
-    Parser_cond(self, &stat);
+    if (Parser_is_var_cond(*self))
+    {
+        Parser_expect(self, "(");
+        stat.init = Mem_box_Stat(Parser_var(self, (Stat){ .kind = StatKind_Expr, .line = self->token.line, }));
+        if (Parser_is(self, "?="))
+        {
+            stat.text = self->token.text;
+            Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
+            Parser_advance(self);
+            char* start = self->token.text.data;
+            unwrap.lhs = Mem_box_Expr(Parser_expr(self));
+            unwrap.span = Parser_span(self, start);
+            stat.init->decl->body = Mem_box_Expr(unwrap);
+        }
+        Parser_expect(self, ")");
+        stat.body = Mem_box_Expr(Parser_block(self));
+    }
+    else
+    {
+        Parser_cond(self, &stat);
+    }
     if (!Parser_eat(self, "else"))
     {
         return stat;
@@ -1035,6 +1062,11 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
         stat.other = Mem_box_Stat(other);
     }
     return stat;
+}
+
+static int Parser_is_var_cond(Parser self)
+{
+    return Parser_eat(&self, "(") && Parser_is_var_init(self);
 }
 
 static Stat Parser_for_stat(Parser* self, Stat stat)
@@ -1071,7 +1103,6 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
 
 static int Parser_is_var(Parser self)
 {
-    int depth = 0;
     if (self.token.kind != TokenKind_Ident)
     {
         return 0;
@@ -1080,20 +1111,36 @@ static int Parser_is_var(Parser self)
     {
         return Parser_is(&self, "(");
     }
-    Parser_advance(&self);
-    while (Parser_is(&self, "<") || Parser_is(&self, ">") || Parser_is(&self, ",") || Parser_is(&self, "*") || (depth > 0 && self.token.kind == TokenKind_Ident))
+    return Parser_var_name(&self);
+}
+
+static int Parser_is_var_init(Parser self)
+{
+    if (self.token.kind != TokenKind_Ident || Parser_is(&self, "func") || !Parser_var_name(&self))
     {
-        if (Parser_is(&self, "<"))
+        return 0;
+    }
+    Parser_advance(&self);
+    return Parser_is(&self, "=") || Parser_is(&self, "?=");
+}
+
+static int Parser_var_name(Parser* self)
+{
+    int depth = 0;
+    Parser_advance(self);
+    while (Parser_is(self, "<") || Parser_is(self, ">") || Parser_is(self, ",") || Parser_is(self, "*") || (depth > 0 && self->token.kind == TokenKind_Ident))
+    {
+        if (Parser_is(self, "<"))
         {
             depth++;
         }
-        if (Parser_is(&self, ">"))
+        if (Parser_is(self, ">"))
         {
             depth--;
         }
-        Parser_advance(&self);
+        Parser_advance(self);
     }
-    return depth == 0 && self.token.kind == TokenKind_Ident;
+    return depth == 0 && self->token.kind == TokenKind_Ident;
 }
 
 static Stat Parser_var(Parser* self, Stat stat)
@@ -1435,6 +1482,16 @@ static Decl Parser_define(Parser* self, Decl decl)
 {
     decl.kind = DeclKind_Macro;
     decl.name = Parser_ident(self);
+    while (Parser_is(self, "::") && self->token.text.data == decl.name.data + decl.name.len)
+    {
+        if (decl.path.len == 0)
+        {
+            Dynarr_push_String(&decl.path, decl.name);
+        }
+        Parser_advance(self);
+        decl.name = Parser_ident(self);
+        Dynarr_push_String(&decl.path, decl.name);
+    }
     if (Parser_is(self, "(") && self->token.text.data == decl.name.data + decl.name.len)
     {
         decl.has_params = 1;

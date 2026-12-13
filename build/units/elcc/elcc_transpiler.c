@@ -13,6 +13,9 @@ static void Transpiler_ret(Transpiler* self, Stat* stat);
 static void Transpiler_newline(Transpiler* self);
 static void Transpiler_var(Transpiler* self, Decl* decl);
 static void Transpiler_if_stat(Transpiler* self, Stat* stat);
+static void Transpiler_else_stat(Transpiler* self, Stat* stat);
+static void Transpiler_if_decl(Transpiler* self, Stat* stat);
+static void Transpiler_if_var(Transpiler* self, Stat* stat);
 static int Transpiler_is_jump(Stat* stat);
 static void Transpiler_jump(Transpiler* self, char* word, int from);
 static void Transpiler_ret_defers(Transpiler* self, Stat* stat);
@@ -54,12 +57,14 @@ static int is_digit(char c);
 static void Dynarr_push_Stat(Dynarr_Stat* self, Stat value);
 static void Eval_var(Eval* self, Decl* decl);
 static Expr* Mem_box_Expr(Expr value);
+static Decl* Mem_box_Decl(Decl value);
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value);
 static void Dynarr_push_Maybe_Type(Dynarr_Maybe_Type* self, Maybe_Type value);
 static Maybe_Type Maybe_just_Type(Type value);
 static int Slice_find_String(Slice_String self, String value);
 static Slice_String Slice_of_String(String* data, int len);
 static Expr* Mem_alloc_Expr(int count);
+static Decl* Mem_alloc_Decl(int count);
 
 Transpiler Transpiler_new(Unit* unit)
 {
@@ -708,11 +713,26 @@ static void Transpiler_var(Transpiler* self, Decl* decl)
 
 static void Transpiler_if_stat(Transpiler* self, Stat* stat)
 {
+    if (stat->init != 0 && String_is(stat->text, "?="))
+    {
+        Transpiler_if_var(self, stat);
+        return;
+    }
+    if (stat->init != 0)
+    {
+        Transpiler_if_decl(self, stat);
+        return;
+    }
     Buf_add(self->out, "if (");
     Transpiler_value(self, stat->expr);
     Buf_add(self->out, ")");
     Transpiler_newline(self);
     Transpiler_block(self, stat->body);
+    Transpiler_else_stat(self, stat);
+}
+
+static void Transpiler_else_stat(Transpiler* self, Stat* stat)
+{
     if (stat->other == 0)
     {
         return;
@@ -729,6 +749,70 @@ static void Transpiler_if_stat(Transpiler* self, Stat* stat)
         Transpiler_newline(self);
         Transpiler_block(self, stat->other->expr);
     }
+}
+
+static void Transpiler_if_decl(Transpiler* self, Stat* stat)
+{
+    int vars_len = self->eval.vars.len;
+    Buf_add(self->out, "{");
+    self->indent++;
+    Transpiler_newline(self);
+    Transpiler_tries(self, stat->init->decl->body);
+    Transpiler_var(self, stat->init->decl);
+    Transpiler_newline(self);
+    Buf_add(self->out, "if (");
+    Buf_add_str(self->out, stat->init->decl->name);
+    Buf_add(self->out, ")");
+    Transpiler_newline(self);
+    Transpiler_block(self, stat->body);
+    Transpiler_else_stat(self, stat);
+    self->indent--;
+    Transpiler_newline(self);
+    Buf_add(self->out, "}");
+    self->eval.vars.len = vars_len;
+}
+
+static void Transpiler_if_var(Transpiler* self, Stat* stat)
+{
+    Decl* decl = stat->init->decl;
+    Expr* expr = decl->body;
+    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    int vars_len = self->eval.vars.len;
+    Buf name = (Buf){ 0 };
+    if (type.kind == MaybeKind_Nothing)
+    {
+        return;
+    }
+    Buf_addf(&name, "elc_try%d", self->tries++);
+    expr->text = Buf_text(name);
+    Buf_add(self->out, "{");
+    self->indent++;
+    Transpiler_newline(self);
+    Transpiler_declarator(self, type.value, expr->text, (Dynarr_Expr){ 0 });
+    Buf_add(self->out, " = ");
+    Transpiler_value(self, expr->lhs);
+    Buf_add(self->out, ";");
+    Eval_push_var(&self->eval, type, expr->text, expr->line);
+    Transpiler_newline(self);
+    Buf_add(self->out, "if (");
+    Buf_add_str(self->out, expr->text);
+    Buf_add(self->out, Eval_try_kind(type.value) == 1 ? ".kind == MaybeKind_Just)" : ".kind == ResultKind_Success)");
+    Transpiler_newline(self);
+    Decl var = decl[0];
+    Expr body = stat->body[0];
+    var.body = Mem_box_Expr(Transpiler_try_field(expr, "value"));
+    body.stats = (Dynarr_Stat){ 0 };
+    Dynarr_push_Stat(&body.stats, (Stat){ .kind = StatKind_Decl, .line = decl->line, .decl = Mem_box_Decl(var), });
+    for (int i = 0; i < stat->body->stats.len; i++)
+    {
+        Dynarr_push_Stat(&body.stats, stat->body->stats.data[i]);
+    }
+    Transpiler_block(self, &body);
+    Transpiler_else_stat(self, stat);
+    self->indent--;
+    Transpiler_newline(self);
+    Buf_add(self->out, "}");
+    self->eval.vars.len = vars_len;
 }
 
 void Transpiler_run_defers(Transpiler* self, int from)
@@ -1555,6 +1639,13 @@ static Expr* Mem_box_Expr(Expr value)
     return at;
 }
 
+static Decl* Mem_box_Decl(Decl value)
+{
+    Decl* at = Mem_alloc_Decl(1);
+    at[0] = value;
+    return at;
+}
+
 static void Dynarr_push_Expr(Dynarr_Expr* self, Expr value)
 {
     if (self->len == self->cap)
@@ -1606,5 +1697,10 @@ static Slice_String Slice_of_String(String* data, int len)
 static Expr* Mem_alloc_Expr(int count)
 {
     return malloc(sizeof(Expr) * count);
+}
+
+static Decl* Mem_alloc_Decl(int count)
+{
+    return malloc(sizeof(Decl) * count);
 }
 

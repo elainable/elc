@@ -37,6 +37,30 @@ func Eval::find_func(Eval* self, Dynarr<String> path) -> int
     return -1;
 }
 
+// index of a #macro or #define, MAX or Maybe::early_yield, or -1
+func Eval::find_macro(Eval* self, Dynarr<String> path) -> int
+{
+    Dynarr<int> found = Names::of(&self.names, path.data[path.len - 1]);
+
+    for (int k = 0; k < found.len; k++)
+    {
+        int     i = found.data[k];
+        Decl*   decl = &self.decls.data[i];
+
+        if (decl.kind != DeclKind::Macro)
+        {
+            continue;
+        }
+
+        if (decl.path.len == 0 ? path.len == 1 : Slice::eq(Dynarr::slice(&decl.path), Dynarr::slice(&path)))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
 // Number::Even
 func Eval::is_enum_member(Eval* self, String name, String member) -> int
 {

@@ -3,8 +3,6 @@
 // `Type name` starts a local variable
 static func Parser::is_var(Parser self) -> int
 {
-    int depth = 0;
-
     if (self.token.kind != TokenKind::Ident)
     {
         return 0;
@@ -16,23 +14,45 @@ static func Parser::is_var(Parser self) -> int
         return Parser::is(&self, "(");
     }
 
+    return Parser::var_name(&self);
+}
+
+// `Type name =` or `Type name ?=`, not a func type: the declaration of if (T x = v) or
+// if (T x ?= m), so a * b > 0 is a value
+static func Parser::is_var_init(Parser self) -> int
+{
+    if (self.token.kind != TokenKind::Ident || Parser::is(&self, "func") || !Parser::var_name(&self))
+    {
+        return 0;
+    }
+
     Parser::advance(&self);
 
-    while (Parser::is(&self, "<") || Parser::is(&self, ">")
-        || Parser::is(&self, ",") || Parser::is(&self, "*")
+    return Parser::is(&self, "=") || Parser::is(&self, "?=");
+}
+
+// past the type of `Type name`, to the name; 0 when it is no type and name
+static func Parser::var_name(Parser* self) -> int
+{
+    int depth = 0;
+
+    Parser::advance(self);
+
+    while (Parser::is(self, "<") || Parser::is(self, ">")
+        || Parser::is(self, ",") || Parser::is(self, "*")
         || (depth > 0 && self.token.kind == TokenKind::Ident))
     {
-        if (Parser::is(&self, "<"))
+        if (Parser::is(self, "<"))
         {
             depth++;
         }
 
-        if (Parser::is(&self, ">"))
+        if (Parser::is(self, ">"))
         {
             depth--;
         }
 
-        Parser::advance(&self);
+        Parser::advance(self);
     }
 
     return depth == 0 && self.token.kind == TokenKind::Ident;

@@ -33,9 +33,9 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
     }
 
     // a #macro is expanded; a #define is C's, C works out the type
-    if (expr.path.len == 1 && Eval::find(self, DeclKind::Macro, last) >= 0)
+    if (Eval::find_macro(self, expr.path) >= 0)
     {
-        Decl* macro = &self.decls.data[Eval::find(self, DeclKind::Macro, last)];
+        Decl* macro = &self.decls.data[Eval::find_macro(self, expr.path)];
 
         if (macro.is_elc && macro.has_params)
         {

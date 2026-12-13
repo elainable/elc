@@ -30,13 +30,14 @@ struct Stat
     // Decl / Directive: the macro of a #define
     Decl*       decl;
 
-    // Directive: the whole line, like #ifdef DEBUG
+    // Directive: the whole line, like #ifdef DEBUG / If: ?= of if (T x ?= m)
     String      text;
 
     // If: then / While, For, Switch: body
     Expr*       body;
 
-    // For: the first part and the last part, each may be missing
+    // For: the first part and the last part, each may be missing /
+    // If: init is the T x = v of if (T x = v), or of if (T x ?= m) with a Try of m
     Stat*       init;
     Expr*       step;
 

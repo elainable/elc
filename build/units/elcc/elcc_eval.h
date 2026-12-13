@@ -249,6 +249,7 @@ HashMap_String_Dynarr_int Names_new(Dynarr_Decl decls);
 Dynarr_int Names_of(HashMap_String_Dynarr_int* names, String name);
 int Eval_find(Eval* self, DeclKind kind, String name);
 int Eval_find_func(Eval* self, Dynarr_String path);
+int Eval_find_macro(Eval* self, Dynarr_String path);
 int Eval_is_enum_member(Eval* self, String name, String member);
 int Eval_find_call(Eval* self, Dynarr_String path);
 int Eval_has_impl(Eval* self, String trait, Type type);

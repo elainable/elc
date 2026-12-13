@@ -69,7 +69,7 @@ func main() -> int
 | | |
 |---|---|
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
-| Macros | `#macro CODE(c) Utf8::peek(String::from_c(#c))`: elc text, elc expands it to an expression where it is used (`#x`, `a ## b`, `...` and `__VA_ARGS__`); C never sees it. `#define` text is C: an elc path like `Utf8::peek` in it is an error |
+| Macros | `#macro CODE(c) Utf8::peek(String::from_c(#c))`, `#macro Maybe::early_yield(m) (m)?`: elc text, elc expands it to an expression where it is used (`#x`, `a ## b`, `...` and `__VA_ARGS__`); C never sees it. `#define` text is C: an elc path like `Utf8::peek` in it is an error |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
 | In a block | `#ifdef X` / `#if` / `#elif` / `#else` / `#endif`, `#define`, `#undef`: to C as they are, C picks the branch; `#inline { C }` |
 | Libraries | `#link "m"` (cc `-lm`), `#pkg "alsa"` (`pkg-config --cflags --libs alsa`: its `-I` and `-D` for the C headers after it) |
@@ -79,7 +79,8 @@ func main() -> int
 | Traits | `trait Hash<Self> { func hash(Self self) -> int; }`, `impl Hash for Point::hash(...)`, `<K: Hash + Eq>`, `K::hash(key)` |
 | Index | `d[i]` on a struct that impls `Index` |
 | Control | `if`, `while`, `for`, `switch`, `break`, `continue`, `return`, `defer` |
-| `?` | `int c = Stream::next(&s)?;`: the value of a `Maybe` / `Result`, or return its `Nothing` / `Fail` (defers run) |
+| `?` | `int c = Stream::next(&s)?;`: the value of a `Maybe` / `Result`, or return its `Nothing` / `Fail` (defers run). `Maybe::early_yield(m)` and `Result::early_yield(r)` are `m?` and `r?` with a name |
+| `if` with `?=` | `if (int c ?= Stream::next(&s)) { ... } else { ... }`: the body runs with the value, `else` when there is none; `c` is only in the body. `if (int c = v)` is as C++: the body runs when `c` is not 0, and a `?` in `v` returns as anywhere |
 | Ops | as in C, with `& \| ^ ~ << >>`, `a ? b : c`, `(T)x`, `sizeof`, `p - q` |
 
 - No `->`: `.` reads through pointers.

@@ -1,0 +1,48 @@
+#include elcl::{Maybe}
+
+func m() -> Maybe<int>
+{
+    return Maybe::just(1);
+}
+
+func places() -> Maybe<int>
+{
+    int n = 3;
+
+    if (int a = m())
+    {
+    }
+
+    if (char* d ?= m())
+    {
+    }
+
+    if (int e ?= n)
+    {
+    }
+
+    if (int f ?= m())
+    {
+    }
+    else
+    {
+        f = 1;
+    }
+
+    defer {
+        if (int g = m()?)
+        {
+        }
+    }
+
+    return m();
+}
+
+func no_maybe() -> int
+{
+    if (int h = m()?)
+    {
+    }
+
+    return 0;
+}

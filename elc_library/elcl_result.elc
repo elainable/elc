@@ -144,3 +144,13 @@ func Maybe::or_fail<T, E>(Maybe<T> self, E error) -> Result<T, E>
 
     return Result::success(self.value);
 }
+
+// `r?` with a name: the value of `r`, or a return of its `Fail`. In an `if` it goes to
+// the `else` instead.
+//
+// ```
+// int a = Result::early_yield(parse("3"));  // 3, or the func returns the Fail
+//
+// if (int b = Result::early_yield(parse(""))) // a Fail: the else runs
+// ```
+#macro Result::early_yield(r) (r)?

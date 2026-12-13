@@ -96,3 +96,13 @@ func Maybe::then<T, U>(Maybe<T> self, func(T) -> Maybe<U> f) -> Maybe<U>
 
     return f(self.value);
 }
+
+// `m?` with a name: the value of `m`, or a return of its `Nothing`. In an `if` it goes to
+// the `else` instead.
+//
+// ```
+// int a = Maybe::early_yield(half(4));      // 2, or the func returns Nothing
+//
+// if (int b = Maybe::early_yield(half(3)))  // no value: the else runs
+// ```
+#macro Maybe::early_yield(m) (m)?

@@ -1,0 +1,6 @@
+12:17: error: type mismatch `int` and `Maybe<int>`
+16:20: error: type mismatch `char*` and `int`
+20:18: error: ?= takes a Maybe or a Result, not `int`
+29:9: error: unknown name `f`
+33:21: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+43:17: error: ? returns its Nothing, so the func must return a Maybe, not `int`
