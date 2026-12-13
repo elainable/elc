@@ -23,6 +23,19 @@ func twice<K: Hash + Eq>(HashMap<K, int>* map, K key)
     HashMap::set(map, key, 2 * HashMap::get(map, key).value);
 }
 
+struct Slot
+{
+    Maybe<int> value;
+}
+
+// the type arg of Maybe::nothing() from a field, and from the other side of ?:
+func slot(int n) -> Slot
+{
+    return Slot {
+        .value = n > 0 ? Maybe::just(n) : Maybe::nothing(),
+    };
+}
+
 func main() -> int
 {
     HashMap<String, int>    ages = HashMap<String, int> {};
@@ -41,6 +54,12 @@ func main() -> int
 
     printf("%d %d %d %d %ld %d\n", age.value, HashMap::has(&ages, kim), total(Dynarr::slice(&nums)),
         total(Slice::of(raw, 3)), List::pop(&list).value, show(kim) == String::hash(kim));
+
+    Slot empty = Slot {
+        .value = Maybe::nothing(),
+    };
+
+    printf("%d %d %d\n", Maybe::has(empty.value), Maybe::has(slot(0).value), slot(4).value.value);
 
     return 0;
 }

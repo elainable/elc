@@ -111,6 +111,13 @@ static func Eval::cond(Eval* self, Expr* expr, Type want) -> Maybe<Type>
     self.try_ok = 0;
 
     Maybe<Type> a = Eval::expr_to(self, expr.rhs, want);
+
+    // x ? Maybe::just(1) : Maybe::nothing(): the second takes the type of the first
+    if (want.name.len == 0 && a.kind == MaybeKind::Just)
+    {
+        want = a.value;
+    }
+
     Maybe<Type> b = Eval::expr_to(self, expr.other, want);
 
     self.try_ok = try_ok;

@@ -5081,6 +5081,10 @@ static Maybe_Type Eval_cond(Eval* self, Expr* expr, Type want)
     Eval_expr(self, expr->lhs);
     self->try_ok = 0;
     Maybe_Type a = Eval_expr_to(self, expr->rhs, want);
+    if (want.name.len == 0 && a.kind == MaybeKind_Just)
+    {
+        want = a.value;
+    }
     Maybe_Type b = Eval_expr_to(self, expr->other, want);
     self->try_ok = try_ok;
     Eval_check(self, expr->line, expr->span, a, b);
@@ -5750,12 +5754,13 @@ static Maybe_Type Eval_struct_lit(Eval* self, Expr* expr)
     for (int i = 0; i < expr->fields.len; i++)
     {
         FieldInit init = expr->fields.data[i];
-        Maybe_Type got = Eval_expr(self, init.value);
+        Maybe_Type want = Maybe_nothing_Type();
         if (type.kind == MaybeKind_Just)
         {
-            Maybe_Type want = Eval_field_type(self, type.value, init.name, expr->line);
-            Eval_check(self, expr->line, init.value->span, want, got);
+            want = Eval_field_type(self, type.value, init.name, expr->line);
         }
+        Maybe_Type got = Eval_expr_to(self, init.value, want.kind == MaybeKind_Just ? want.value : (Type){ 0 });
+        Eval_check(self, expr->line, init.value->span, want, got);
     }
     return type;
 }
