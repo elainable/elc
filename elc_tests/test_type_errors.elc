@@ -36,3 +36,8 @@ func first<T>(Dynarr<T>* d) -> T
 
     return d.data;
 }
+
+func none() -> Maybe<int>
+{
+    return 0;
+}

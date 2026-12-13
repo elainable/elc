@@ -5259,6 +5259,11 @@ static char* int_type(String text)
 
 Maybe_Type Eval_expr_to(Eval* self, Expr* expr, Type want)
 {
+    Type type = Eval_unalias(self, want);
+    if (expr->kind == ExprKind_IntLit && String_is(expr->text, "0") && type.is_ptr == 0 && Eval_find(self, DeclKind_Struct, type.name) >= 0)
+    {
+        return Maybe_just_Type(Type_named("int"));
+    }
     self->want = want;
     return Eval_expr(self, expr);
 }

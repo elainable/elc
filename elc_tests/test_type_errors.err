@@ -5,3 +5,4 @@
 24:25: error: expected `Maybe<String>`, got `Maybe<int>`
 34:16: error: expected `T`, got `int`
 37:12: error: expected `T`, got `T*`
+42:12: error: expected `Maybe<int>`, got `int`

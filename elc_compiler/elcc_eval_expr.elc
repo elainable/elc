@@ -26,6 +26,15 @@ static func int_type(String text) -> c_string
 // expr, where a value of type want goes: return Maybe::nothing(); in a func that returns a Maybe
 func Eval::expr_to(Eval* self, Expr* expr, Type want) -> Maybe<Type>
 {
+    Type type = Eval::unalias(self, want);
+
+    // 0 is null for a pointer, as in C, but no struct: return 0; in a func -> Maybe<T>
+    if (expr.kind == ExprKind::IntLit && String::is(expr.text, "0") && type.is_ptr == 0
+        && Eval::find(self, DeclKind::Struct, type.name) >= 0)
+    {
+        return Maybe::just(Type::named("int"));
+    }
+
     self.want = want;
 
     return Eval::expr(self, expr);
