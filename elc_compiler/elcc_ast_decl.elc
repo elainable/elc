@@ -76,6 +76,9 @@ struct Decl
     // Macro: a #macro, its text is elc: elc expands it where it is used, C never sees it
     int             is_elc;
 
+    // Func: made from a lambda, func (int x) { ... }; its path is the func it is in, then lambda_<n>
+    int             is_lambda;
+
     // Var: a #define with a value of a known type, like EOF; C has it as a macro
     int             is_macro;
 

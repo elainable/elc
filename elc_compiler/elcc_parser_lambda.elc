@@ -1,0 +1,56 @@
+#module "./elcc_parser.elc"
+
+// func (int x) -> int { ... } as a value: a static func of its own, named after the func
+// it is in, main::lambda_1 (main_lambda_1 in C); the value is a pointer to it, so it sees
+// no locals of the func around it
+static func Parser::lambda(Parser* self, Token start) -> Expr
+{
+    Parser::expect(self, "func");
+
+    Decl decl = Decl {
+        .kind = DeclKind::Func,
+        .line = start.line,
+        .is_static = 1,
+        .is_lambda = 1,
+    };
+
+    Parser::lambda_path(self, &decl.path);
+    Parser::signature(self, &decl);
+    decl.body = Mem::box(Parser::block(self));
+    Dynarr::push(&self.inner, decl);
+
+    return Expr {
+        .kind = ExprKind::Path,
+        .line = start.line,
+        .path = decl.path,
+        .span = Parser::span(self, start.text.data),
+    };
+}
+
+// func (...) { or func (...) ->: a call func(x) of a var named func has neither after it
+static func Parser::is_lambda(Parser self) -> int
+{
+    if (!Parser::eat(&self, "func") || !Parser::is(&self, "("))
+    {
+        return 0;
+    }
+
+    Token after = Parser::after_parens(self);
+
+    return String::is(after.text, "{") || String::is(after.text, "->");
+}
+
+static func Parser::lambda_path(Parser* self, Dynarr<String>* path)
+{
+    Buf name = Buf {};
+
+    for (int i = 0; i < self.owner.len; i++)
+    {
+        Dynarr::push(path, self.owner.data[i]);
+    }
+
+    self.lambdas++;
+    Buf::add(&name, "lambda_");
+    Buf::add_int(&name, self.lambdas);
+    Dynarr::push(path, Buf::text(name));
+}

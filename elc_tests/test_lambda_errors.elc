@@ -1,0 +1,16 @@
+#include <stdio.h>
+
+func apply(int x, func(int) -> int f) -> int
+{
+    return f(x);
+}
+
+func main() -> int
+{
+    int base = 10;
+
+    printf("%d\n", apply(3, func (int x) -> int { return x + base; }));
+    printf("%d\n", apply(3, func (int x) -> char* { return "no"; }));
+
+    return 0;
+}

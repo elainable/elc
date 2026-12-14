@@ -10,7 +10,7 @@ static func Parser::is_var(Parser self) -> int
         return 0;
     }
 
-    // func(int) -> int f: func cannot start a value
+    // func(int) -> int f: a statement does not start with a lambda
     if (Parser::eat(&self, "func"))
     {
         return Parser::is(&self, "(");

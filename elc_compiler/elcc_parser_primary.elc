@@ -23,6 +23,11 @@ static func Parser::primary(Parser* self) -> Expr
         return Parser::inline_c(self);
     }
 
+    if (Parser::is_lambda(*self))
+    {
+        return Parser::lambda(self, token);
+    }
+
     // sizeof(T) or sizeof(value)
     if (Parser::eat(self, "sizeof"))
     {

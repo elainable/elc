@@ -35,6 +35,7 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr);
 static Maybe_Type Eval_cond(Eval* self, Expr* expr, Type want);
 static Maybe_Type Eval_assign(Eval* self, Expr* expr);
 static Maybe_Type Eval_path(Eval* self, Expr* expr);
+static void Eval_lambda_error(Eval* self, Expr* expr, String name);
 static int Eval_macro_param(Decl* macro, String name);
 static void Eval_macro_arg(Buf* out, Expr* expr, Decl* macro, String name);
 static int Eval_is_macro_param(Decl* macro, Token tok);
@@ -1522,7 +1523,11 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
-    if (func < 0)
+    if (func < 0 && self->current->is_lambda && self->current->path.len > 1)
+    {
+        Eval_lambda_error(self, expr, last);
+    }
+    else if (func < 0)
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
     }
@@ -1549,6 +1554,13 @@ Type Eval_func_type(Decl* decl)
         Dynarr_push_Type(&type.args, decl->fields.data[i].type);
     }
     return type;
+}
+
+static void Eval_lambda_error(Eval* self, Expr* expr, String name)
+{
+    Dynarr_String owner = self->current->path;
+    owner.len--;
+    Dynarr_push_Diag(&self->diags, (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "unknown name", .name = name, .join = ", a lambda sees no locals of", .other = Eval_join(owner, "::"), });
 }
 
 static int Eval_macro_param(Decl* macro, String name)

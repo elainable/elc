@@ -21,6 +21,10 @@ typedef struct Dynarr_Diag Dynarr_Diag;
 #define ELC_TYPEDEF_Dynarr_Decl
 typedef struct Dynarr_Decl Dynarr_Decl;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_String
+#define ELC_TYPEDEF_Dynarr_String
+typedef struct Dynarr_String Dynarr_String;
+#endif
 typedef enum
 {
     TokenKind_End,
@@ -35,10 +39,6 @@ typedef enum
 #ifndef ELC_TYPEDEF_Dynarr_Type
 #define ELC_TYPEDEF_Dynarr_Type
 typedef struct Dynarr_Type Dynarr_Type;
-#endif
-#ifndef ELC_TYPEDEF_Dynarr_String
-#define ELC_TYPEDEF_Dynarr_String
-typedef struct Dynarr_String Dynarr_String;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Expr
 #define ELC_TYPEDEF_Dynarr_Expr
@@ -104,6 +104,17 @@ struct Dynarr_Decl
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_String
+#define ELC_STRUCT_Dynarr_String
+struct Dynarr_String
+{
+    String* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 struct Parser
 {
     Lexer lexer;
@@ -111,6 +122,8 @@ struct Parser
     Token last;
     Dynarr_Diag diags;
     Dynarr_Decl inner;
+    Dynarr_String owner;
+    int lambdas;
 };
 
 #ifndef ELC_STRUCT_Dynarr_Type
@@ -118,17 +131,6 @@ struct Parser
 struct Dynarr_Type
 {
     Type* data;
-    int len;
-    int cap;
-    Alloc alloc;
-};
-#endif
-
-#ifndef ELC_STRUCT_Dynarr_String
-#define ELC_STRUCT_Dynarr_String
-struct Dynarr_String
-{
-    String* data;
     int len;
     int cap;
     Alloc alloc;

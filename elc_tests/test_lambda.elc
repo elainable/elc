@@ -1,0 +1,47 @@
+// func (int x) -> int { ... } is a value: a static func of its own, main_lambda_1 in C
+#include <stdio.h>
+#include elcl::{Maybe}
+
+func apply(int x, func(int) -> int f) -> int
+{
+    return f(x);
+}
+
+func each(int n, func(int) f)
+{
+    for (int i = 0; i < n; i++)
+    {
+        f(i);
+    }
+}
+
+func main() -> int
+{
+    func(int) -> int twice = func (int x) -> int
+    {
+        return x * 2;
+    };
+
+    printf("%d\n", apply(3, twice));
+    printf("%d\n", apply(4, func (int x) -> int { return x + 1; }));
+
+    Maybe<int> half = Maybe::then(Maybe::just(8), func (int x) -> Maybe<int>
+    {
+        if (x % 2)
+        {
+            return Maybe::nothing();
+        }
+
+        return Maybe::just(x / 2);
+    });
+
+    Maybe<int> tens = Maybe::map(half, func (int x) -> int
+    {
+        return apply(x, func (int y) -> int { return y * 10; });
+    });
+
+    printf("%d\n", Maybe::or(tens, -1));
+    each(2, func (int i) { printf("i %d\n", i); });
+
+    return 0;
+}

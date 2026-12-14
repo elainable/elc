@@ -16,6 +16,7 @@
 #include "./elcc_parser_attr.elc"
 #include "./elcc_parser_directive.elc"
 #include "./elcc_parser_func.elc"
+#include "./elcc_parser_lambda.elc"
 #include "./elcc_parser_trait.elc"
 
 struct Parser
@@ -25,8 +26,12 @@ struct Parser
     Token           last;
     Dynarr<Diag>    diags;
 
-    // decls made inside the last one: union { ... } value; in a struct
+    // decls made inside the last one: union { ... } value; in a struct, a lambda
     Dynarr<Decl>    inner;
+
+    // the func being read and how many lambdas are in it so far: main::lambda_1
+    Dynarr<String>  owner;
+    int             lambdas;
 }
 
 func Parser::new(c_string src) -> Parser

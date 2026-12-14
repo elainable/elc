@@ -1,0 +1,2 @@
+13:29: error: expected `func(int) -> int`, got `func(int) -> char*`
+12:62: error: unknown name `base`, a lambda sees no locals of `main`

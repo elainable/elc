@@ -51,6 +51,30 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
         Parser::generics(self, &decl);
     }
 
+    self.owner = decl.path;
+    self.lambdas = 0;
+    Parser::signature(self, &decl);
+
+    if (Parser::eat(self, ";"))
+    {
+        return decl;
+    }
+
+    if (Parser::eat(self, "inline"))
+    {
+        decl.body = Mem::box(Parser::inline_c(self));
+    }
+    else
+    {
+        decl.body = Mem::box(Parser::block(self));
+    }
+
+    return decl;
+}
+
+// (int a, char* format, ...) -> int of a func or a lambda
+static func Parser::signature(Parser* self, Decl* decl)
+{
     Parser::expect(self, "(");
 
     while (Parser::until(self, ")"))
@@ -74,20 +98,4 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
     {
         decl.type = Mem::box(Parser::type(self));
     }
-
-    if (Parser::eat(self, ";"))
-    {
-        return decl;
-    }
-
-    if (Parser::eat(self, "inline"))
-    {
-        decl.body = Mem::box(Parser::inline_c(self));
-    }
-    else
-    {
-        decl.body = Mem::box(Parser::block(self));
-    }
-
-    return decl;
 }

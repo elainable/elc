@@ -623,6 +623,8 @@ struct Parser
     Token last;
     Dynarr_Diag diags;
     Dynarr_Decl inner;
+    Dynarr_String owner;
+    int lambdas;
 };
 
 struct Bound
@@ -705,6 +707,7 @@ struct Decl
     int has_params;
     int is_variadic;
     int is_elc;
+    int is_lambda;
     int is_macro;
     Dynarr_String path;
     Dynarr_String names;
@@ -1377,6 +1380,10 @@ static Decl Parser_define(Parser* self, Decl decl);
 static void Parser_generics(Parser* self, Decl* decl);
 static void Parser_bound(Parser* self, Decl* decl, String name);
 static Decl Parser_func(Parser* self, Decl decl);
+static void Parser_signature(Parser* self, Decl* decl);
+static Expr Parser_lambda(Parser* self, Token start);
+static int Parser_is_lambda(Parser self);
+static void Parser_lambda_path(Parser* self, Dynarr_String* path);
 static Decl Parser_trait_decl(Parser* self, Decl decl);
 static Decl Parser_impl_func(Parser* self, Decl decl);
 static void Eval_global(Eval* self, Decl* decl);
@@ -1414,6 +1421,7 @@ static Maybe_Type Eval_binary(Eval* self, Expr* expr);
 static Maybe_Type Eval_cond(Eval* self, Expr* expr, Type want);
 static Maybe_Type Eval_assign(Eval* self, Expr* expr);
 static Maybe_Type Eval_path(Eval* self, Expr* expr);
+static void Eval_lambda_error(Eval* self, Expr* expr, String name);
 static int Eval_macro_param(Decl* macro, String name);
 static void Eval_macro_arg(Buf* out, Expr* expr, Decl* macro, String name);
 static int Eval_is_macro_param(Decl* macro, Token tok);
@@ -3238,6 +3246,10 @@ static Expr Parser_primary(Parser* self)
     {
         return Parser_inline_c(self);
     }
+    if (Parser_is_lambda(*self))
+    {
+        return Parser_lambda(self, token);
+    }
     if (Parser_eat(self, "sizeof"))
     {
         expr.kind = ExprKind_Sizeof;
@@ -4043,25 +4055,9 @@ static Decl Parser_func(Parser* self, Decl decl)
         Dynarr_push_String(&decl.path, Parser_ident(self));
         Parser_generics(self, &decl);
     }
-    Parser_expect(self, "(");
-    while (Parser_until(self, ")"))
-    {
-        if (Parser_eat(self, "."))
-        {
-            Parser_expect(self, ".");
-            Parser_expect(self, ".");
-            decl.is_variadic = 1;
-        }
-        else
-        {
-            Dynarr_push_Field(&decl.fields, Parser_field(self));
-        }
-        Parser_eat(self, ",");
-    }
-    if (Parser_eat(self, "->"))
-    {
-        decl.type = Mem_box_Type(Parser_type(self));
-    }
+    self->owner = decl.path;
+    self->lambdas = 0;
+    Parser_signature(self, &decl);
     if (Parser_eat(self, ";"))
     {
         return decl;
@@ -4075,6 +4071,63 @@ static Decl Parser_func(Parser* self, Decl decl)
         decl.body = Mem_box_Expr(Parser_block(self));
     }
     return decl;
+}
+
+static void Parser_signature(Parser* self, Decl* decl)
+{
+    Parser_expect(self, "(");
+    while (Parser_until(self, ")"))
+    {
+        if (Parser_eat(self, "."))
+        {
+            Parser_expect(self, ".");
+            Parser_expect(self, ".");
+            decl->is_variadic = 1;
+        }
+        else
+        {
+            Dynarr_push_Field(&decl->fields, Parser_field(self));
+        }
+        Parser_eat(self, ",");
+    }
+    if (Parser_eat(self, "->"))
+    {
+        decl->type = Mem_box_Type(Parser_type(self));
+    }
+}
+
+static Expr Parser_lambda(Parser* self, Token start)
+{
+    Parser_expect(self, "func");
+    Decl decl = (Decl){ .kind = DeclKind_Func, .line = start.line, .is_static = 1, .is_lambda = 1, };
+    Parser_lambda_path(self, &decl.path);
+    Parser_signature(self, &decl);
+    decl.body = Mem_box_Expr(Parser_block(self));
+    Dynarr_push_Decl(&self->inner, decl);
+    return (Expr){ .kind = ExprKind_Path, .line = start.line, .path = decl.path, .span = Parser_span(self, start.text.data), };
+}
+
+static int Parser_is_lambda(Parser self)
+{
+    if (!Parser_eat(&self, "func") || !Parser_is(&self, "("))
+    {
+        return 0;
+    }
+    Token after = Parser_after_parens(self);
+    return String_is(after.text, "{") || String_is(after.text, "->");
+}
+
+static void Parser_lambda_path(Parser* self, Dynarr_String* path)
+{
+    Buf name = (Buf){ 0 };
+    for (int i = 0; i < self->owner.len; i++)
+    {
+        Dynarr_push_String(path, self->owner.data[i]);
+    }
+    self->lambdas++;
+    Buf_add(&name, "lambda_");
+    Buf_add_int(&name, self->lambdas);
+    Dynarr_push_String(path, Buf_text(name));
 }
 
 static Decl Parser_trait_decl(Parser* self, Decl decl)
@@ -5533,7 +5586,11 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
-    if (func < 0)
+    if (func < 0 && self->current->is_lambda && self->current->path.len > 1)
+    {
+        Eval_lambda_error(self, expr, last);
+    }
+    else if (func < 0)
     {
         Eval_error(self, expr->line, expr->span, "unknown name", last);
     }
@@ -5560,6 +5617,13 @@ Type Eval_func_type(Decl* decl)
         Dynarr_push_Type(&type.args, decl->fields.data[i].type);
     }
     return type;
+}
+
+static void Eval_lambda_error(Eval* self, Expr* expr, String name)
+{
+    Dynarr_String owner = self->current->path;
+    owner.len--;
+    Dynarr_push_Diag(&self->diags, (Diag){ .file = self->file, .line = expr->line, .span = expr->span, .msg = "unknown name", .name = name, .join = ", a lambda sees no locals of", .other = Eval_join(owner, "::"), });
 }
 
 static int Eval_macro_param(Decl* macro, String name)

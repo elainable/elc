@@ -52,7 +52,11 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
     int func = Eval::find_call(self, expr.path);
 
     // C's names are known too: elc reads the headers
-    if (func < 0)
+    if (func < 0 && self.current.is_lambda && self.current.path.len > 1)
+    {
+        Eval::lambda_error(self, expr, last);
+    }
+    else if (func < 0)
     {
         Eval::error(self, expr.line, expr.span, "unknown name", last);
     }
@@ -86,4 +90,21 @@ func Eval::func_type(Decl* decl) -> Type
     }
 
     return type;
+}
+
+// a name not found in a lambda may be a local of the func it is in, which it cannot see
+static func Eval::lambda_error(Eval* self, Expr* expr, String name)
+{
+    Dynarr<String> owner = self.current.path;
+
+    owner.len--;
+    Dynarr::push(&self.diags, Diag {
+        .file = self.file,
+        .line = expr.line,
+        .span = expr.span,
+        .msg = "unknown name",
+        .name = name,
+        .join = ", a lambda sees no locals of",
+        .other = Eval::join(owner, "::"),
+    });
 }
