@@ -1,6 +1,7 @@
 #module "./elcc_parser.elc"
 #include "./elcc_parser_binary.elc"
 #include "./elcc_parser_postfix.elc"
+#include "./elcc_parser_apply.elc"
 
 // cond ? a : b
 static func Parser::ternary(Parser* self) -> Expr
@@ -39,7 +40,7 @@ static func Parser::is_assign(Parser* self) -> int
 
 func Parser::expr(Parser* self) -> Expr
 {
-    Expr lhs = Parser::ternary(self);
+    Expr lhs = Parser::apply(self);
 
     if (!Parser::is_assign(self))
     {

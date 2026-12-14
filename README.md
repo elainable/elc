@@ -76,6 +76,7 @@ func main() -> int
 | Types | `struct`, `union`, `enum`, `typedef T Name;`, `typedef char Name[5];`, `const`, `int a[3]`, `func(int) -> int f` |
 | Funcs | `func Point::add(Point a, Point b) -> Point`, `static func`, `func f(char* fmt, ...)` |
 | Lambdas | `Maybe::map(m, func (int x) -> int { return x * 2; })`, `func (int i) { ... }`: a static func of its own (`main_lambda_1` in C), so it sees no locals around it |
+| `$` | `Jamo::fusion $ Translate::jamo $ token.jamo?` is `Jamo::fusion(Translate::jamo(token.jamo?))`: as in Haskell, looser than all but `=`, read from the right |
 | Generics | `func Dynarr::push<T>(...)`, `struct Pair<A, B>`, `Dynarr::push(&d, 1)` (type args found), `return Maybe::nothing();` (from where it goes) |
 | Traits | `trait Hash<Self> { func hash(Self self) -> int; }`, `impl Hash for Point::hash(...)`, `<K: Hash + Eq>`, `K::hash(key)` |
 | Index | `d[i]` on a struct that impls `Index` |

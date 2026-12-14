@@ -1,0 +1,23 @@
+#module "./elcc_parser.elc"
+
+// f $ g $ x is f(g(x)), as in Haskell: looser than all but =, and read from the right
+static func Parser::apply(Parser* self) -> Expr
+{
+    Expr f = Parser::ternary(self);
+
+    if (!Parser::is(self, "$"))
+    {
+        return f;
+    }
+
+    Expr call = Expr {
+        .kind = ExprKind::Call,
+        .line = Parser::advance(self).line,
+        .lhs = Mem::box(f),
+    };
+
+    Dynarr::push(&call.args, Parser::apply(self));
+    call.span = Parser::span(self, f.span.data);
+
+    return call;
+}

@@ -1,0 +1,37 @@
+// f $ g $ x is f(g(x)): looser than all but =, read from the right
+#include <stdio.h>
+#include elcl::{Maybe}
+
+func twice(int x) -> int
+{
+    return x * 2;
+}
+
+func half(int x) -> Maybe<int>
+{
+    if (x % 2)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(x / 2);
+}
+
+func quarter(int x) -> Maybe<int>
+{
+    return half $ half(x)?;
+}
+
+func main() -> int
+{
+    int a = twice $ twice $ 1 + 2;
+    Maybe<int> b = Maybe::just $ twice $ 5;
+
+    printf("%d %d\n", a, Maybe::or(b, 0));
+    printf("%d %d\n", Maybe::or(quarter $ 12, -1), Maybe::or(quarter $ 6, -1));
+    printf("%d\n", Maybe::or(Maybe::map(b, func (int x) -> int { return twice $ x; }), 0));
+    a = twice $ a > 10 ? 1 : 0;
+    printf("%d\n", a);
+
+    return 0;
+}

@@ -1351,6 +1351,7 @@ static Expr Parser_unary(Parser* self);
 static int Parser_is_try(Parser self);
 static Expr Parser_type_arg(Parser* self);
 static Expr Parser_postfix(Parser* self);
+static Expr Parser_apply(Parser* self);
 static Expr Parser_primary(Parser* self);
 static Expr Parser_path(Parser* self);
 static int Parser_is_struct_lit(Parser self);
@@ -2983,7 +2984,7 @@ static int Parser_is_assign(Parser* self)
 
 Expr Parser_expr(Parser* self)
 {
-    Expr lhs = Parser_ternary(self);
+    Expr lhs = Parser_apply(self);
     if (!Parser_is_assign(self))
     {
         return lhs;
@@ -3230,6 +3231,19 @@ static Expr Parser_postfix(Parser* self)
         next.span = Parser_span(self, start);
         expr = next;
     }
+}
+
+static Expr Parser_apply(Parser* self)
+{
+    Expr f = Parser_ternary(self);
+    if (!Parser_is(self, "$"))
+    {
+        return f;
+    }
+    Expr call = (Expr){ .kind = ExprKind_Call, .line = Parser_advance(self).line, .lhs = Mem_box_Expr(f), };
+    Dynarr_push_Expr(&call.args, Parser_apply(self));
+    call.span = Parser_span(self, f.span.data);
+    return call;
 }
 
 static Expr Parser_primary(Parser* self)
