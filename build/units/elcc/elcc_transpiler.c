@@ -1219,8 +1219,11 @@ static void Transpiler_postfix(Transpiler* self, Expr* expr)
 static void Transpiler_cast(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
+    Type type = expr->types.data[0];
+    type.is_ptr -= expr->args.len;
     Buf_add(self->out, "(");
-    Transpiler_type(self, expr->types.data[0]);
+    Transpiler_type(self, type);
+    Transpiler_sizes(self, expr->args);
     Buf_add(self->out, ")");
     Transpiler_expr(self, expr->lhs);
     Transpiler_close(self, parens);

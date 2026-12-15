@@ -44,6 +44,7 @@ static Buf Eval_macro_text(Decl* macro, Expr* expr);
 static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro);
 static int Eval_macro_replace(Eval* self, Expr* expr, Decl* macro);
 static void Eval_define_text(Eval* self, Decl* decl);
+static Maybe_Type Eval_define_type(Eval* self, Decl* decl);
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
 static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
@@ -1520,6 +1521,10 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         {
             return Eval_macro_expand(self, expr, macro);
         }
+        else if (!macro->has_params)
+        {
+            return Eval_define_type(self, macro);
+        }
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
@@ -1745,6 +1750,29 @@ static void Eval_define_text(Eval* self, Decl* decl)
         last = tok;
         tok = next;
     }
+}
+
+static Maybe_Type Eval_define_type(Eval* self, Decl* decl)
+{
+    Buf text = (Buf){ 0 };
+    Buf_add_str(&text, decl->code);
+    Buf_add_char(&text, ' ');
+    Lexer lexer = Lexer_new(text.data);
+    for (Token tok = Lexer_next(&lexer); tok.kind != TokenKind_End; tok = Lexer_next(&lexer))
+    {
+        if (tok.kind == TokenKind_Ident)
+        {
+            return Maybe_nothing_Type();
+        }
+    }
+    Parser parser = (Parser){ .lexer = Lexer_new(text.data), };
+    parser.token = Lexer_next(&parser.lexer);
+    Expr value = Parser_expr(&parser);
+    if (parser.lexer.error != 0 || parser.diags.len > 0 || parser.token.kind != TokenKind_End)
+    {
+        return Maybe_nothing_Type();
+    }
+    return Eval_expr(self, &value);
 }
 
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
@@ -2398,7 +2426,8 @@ static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
         self->cond_depth += String_is_any(word, "if ifdef ifndef") - String_is(word, "endif");
         if (stat->decl != 0)
         {
-            Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+            Maybe_Type type = stat->decl->has_params ? Maybe_nothing_Type() : Eval_define_type(self, stat->decl);
+            Eval_push_var(self, type, stat->decl->name, stat->line);
         }
     }
     return Maybe_just_Type(Type_named("void"));

@@ -3,6 +3,7 @@
 #include "./elcc_lexer_token.elc"
 #include "./elcc_lexer_char.elc"
 #include "./elcc_lexer_skip.elc"
+#include "./elcc_lexer_number.elc"
 #include "./elcc_lexer_raw.elc"
 #include "./elcc_lexer_next.elc"
 

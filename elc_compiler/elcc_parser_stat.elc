@@ -171,6 +171,13 @@ static func Parser::directive_stat(Parser* self, Stat stat) -> Stat
 
     String rest = Lexer::rest(&self.lexer, self.last);
 
+    // NAME(a) takes params, NAME (a) is text
+    if (stat.decl != 0)
+    {
+        stat.decl.code = rest;
+        stat.decl.has_params = rest.len > 0 && rest.data[0] == '(';
+    }
+
     stat.text = String {
         .data = hash.text.data,
         .len = (int)(rest.data + rest.len - hash.text.data),

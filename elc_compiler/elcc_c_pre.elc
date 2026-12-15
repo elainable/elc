@@ -393,7 +393,7 @@ static func Pre::token_kind(PTok tok) -> TokenKind
         case PKind::Ident:
             return TokenKind::Ident;
         case PKind::Number:
-            return String::has(tok.text, '.') ? TokenKind::FloatLit : TokenKind::IntLit;
+            return Lexer::is_float(tok.text) ? TokenKind::FloatLit : TokenKind::IntLit;
         case PKind::Str:
             return TokenKind::StringLit;
         case PKind::Char:

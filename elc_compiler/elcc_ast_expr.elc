@@ -64,7 +64,7 @@ struct Expr
     // Path: ::<T> / StructLit, Cast, Type: type / Sizeof: the type, or lhs is the value
     Dynarr<Type>        types;
 
-    // Call / ArrayLit: the values
+    // Call / ArrayLit: the values / Cast: the sizes of (double[N]) { ... }
     Dynarr<Expr>        args;
 
     // StructLit

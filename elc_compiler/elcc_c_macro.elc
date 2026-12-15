@@ -1,11 +1,12 @@
 #module "./elcc_unit.elc"
 
-// the type of a #define body: int for numbers, char* for strings, void* for ((void *) 0);
-// nothing when it uses names, like #define errno (*__errno_location ())
+// the type of a #define body: int for numbers, double if one is a float, char* for strings,
+// void* for ((void *) 0); nothing when it uses names, like #define errno (*__errno_location ())
 static func C::macro_type(Dynarr<PTok> body) -> Maybe<Type>
 {
     Type    type = Type::named("int");
     int     numbers = 0;
+    int     floats = 0;
     int     strings = 0;
     int     voids = 0;
 
@@ -16,6 +17,7 @@ static func C::macro_type(Dynarr<PTok> body) -> Maybe<Type>
         if (tok.kind == PKind::Number || tok.kind == PKind::Char)
         {
             numbers++;
+            floats += tok.kind == PKind::Number && Lexer::is_float(tok.text);
         }
         else if (tok.kind == PKind::Str)
         {
@@ -42,6 +44,10 @@ static func C::macro_type(Dynarr<PTok> body) -> Maybe<Type>
     else if (numbers == 0)
     {
         return Maybe::nothing::<Type>();
+    }
+    else if (floats > 0)
+    {
+        type = Type::named("double");
     }
 
     if (strings > 0 || voids > 0)

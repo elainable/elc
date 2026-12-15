@@ -265,3 +265,38 @@ static func Eval::define_text(Eval* self, Decl* decl)
         tok = next;
     }
 }
+
+// a #define of only literals, like 0.1 or (1.0 / 60), has the type C gives it; one with names
+// is left to C
+static func Eval::define_type(Eval* self, Decl* decl) -> Maybe<Type>
+{
+    Buf text = Buf {};
+
+    Buf::add_str(&text, decl.code);
+    Buf::add_char(&text, ' ');
+
+    Lexer lexer = Lexer::new(text.data);
+
+    for (Token tok = Lexer::next(&lexer); tok.kind != TokenKind::End; tok = Lexer::next(&lexer))
+    {
+        if (tok.kind == TokenKind::Ident)
+        {
+            return Maybe::nothing::<Type>();
+        }
+    }
+
+    Parser parser = Parser {
+        .lexer = Lexer::new(text.data),
+    };
+
+    parser.token = Lexer::next(&parser.lexer);
+
+    Expr value = Parser::expr(&parser);
+
+    if (parser.lexer.error != 0 || parser.diags.len > 0 || parser.token.kind != TokenKind::End)
+    {
+        return Maybe::nothing::<Type>();
+    }
+
+    return Eval::expr(self, &value);
+}

@@ -1150,7 +1150,7 @@ static TokenKind Pre_token_kind(PTok tok)
         case PKind_Ident:
         return TokenKind_Ident;
         case PKind_Number:
-        return String_has(tok.text, '.') ? TokenKind_FloatLit : TokenKind_IntLit;
+        return Lexer_is_float(tok.text) ? TokenKind_FloatLit : TokenKind_IntLit;
         case PKind_Str:
         return TokenKind_StringLit;
         case PKind_Char:
@@ -2324,6 +2324,7 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
 {
     Type type = Type_named("int");
     int numbers = 0;
+    int floats = 0;
     int strings = 0;
     int voids = 0;
     for (int i = 0; i < body.len; i++)
@@ -2332,6 +2333,7 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
         if (tok.kind == PKind_Number || tok.kind == PKind_Char)
         {
             numbers++;
+            floats += tok.kind == PKind_Number && Lexer_is_float(tok.text);
         }
         else if (tok.kind == PKind_Str)
         {
@@ -2357,6 +2359,10 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
     else if (numbers == 0)
     {
         return Maybe_nothing_Type();
+    }
+    else if (floats > 0)
+    {
+        type = Type_named("double");
     }
     if (strings > 0 || voids > 0)
     {

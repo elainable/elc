@@ -9,3 +9,5 @@
 33:15: error: expected `Buf*`, got `char*`
 33:21: error: expected `char*`, got `int`
 34:27: error: the format expected `char*`, got `int`
+38:23: error: the format expected `int`, got `double`
+38:29: error: the format expected `int`, got `double`

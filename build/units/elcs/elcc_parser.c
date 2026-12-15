@@ -4,6 +4,7 @@ static int is_alpha(char c);
 static int is_digit(char c);
 static int symbol_len(char* s);
 static void Lexer_skip(Lexer* self);
+static int number_len(char* s);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
 static Type Parser_func_type(Parser* self);
@@ -17,6 +18,7 @@ static int Parser_type_ahead(Parser* self);
 static int Parser_is_type_arg(Parser self);
 static Token Parser_after_parens(Parser self);
 static int Parser_is_cast(Parser self);
+static int Parser_is_array_cast(Parser self);
 static Expr Parser_cast(Parser* self);
 static Expr Parser_unary(Parser* self);
 static int Parser_is_try(Parser self);
@@ -182,6 +184,22 @@ static void Lexer_skip(Lexer* self)
     }
 }
 
+static int number_len(char* s)
+{
+    int len = 1;
+    while (is_digit(s[len]) || is_alpha(s[len]) || s[len] == '.' || ((s[len] == '+' || s[len] == '-') && String_has(String_from_c("eEpP"), s[len - 1])))
+    {
+        len++;
+    }
+    return len;
+}
+
+int Lexer_is_float(String text)
+{
+    int hex = text.len > 1 && text.data[0] == '0' && (text.data[1] == 'x' || text.data[1] == 'X');
+    return String_has(text, '.') || String_has(text, 'p') || String_has(text, 'P') || (!hex && (String_has(text, 'e') || String_has(text, 'E')));
+}
+
 String Lexer_raw(Lexer* self)
 {
     int start = self->pos;
@@ -276,17 +294,10 @@ Token Lexer_next(Lexer* self)
             len++;
         }
     }
-    else if (is_digit(s[0]))
+    else if (is_digit(s[0]) || (s[0] == '.' && is_digit(s[1])))
     {
-        kind = TokenKind_IntLit;
-        while (is_digit(s[len]) || is_alpha(s[len]) || s[len] == '.')
-        {
-            if (s[len] == '.')
-            {
-                kind = TokenKind_FloatLit;
-            }
-            len++;
-        }
+        len = number_len(s);
+        kind = Lexer_is_float((String){ .data = s, .len = len, }) ? TokenKind_FloatLit : TokenKind_IntLit;
     }
     else if (s[0] == '"' || s[0] == '\'')
     {
@@ -653,21 +664,28 @@ static int Parser_is_cast(Parser self)
     return next.kind == TokenKind_Ident || next.kind == TokenKind_IntLit || next.kind == TokenKind_FloatLit || next.kind == TokenKind_CharLit || next.kind == TokenKind_StringLit || String_is(next.text, "(");
 }
 
+static int Parser_is_array_cast(Parser self)
+{
+    Token next = Parser_after_parens(self);
+    return Parser_eat(&self, "(") && Parser_type_ahead(&self) > 0 && Parser_is(&self, "[") && String_is(next.text, "{");
+}
+
 static Expr Parser_cast(Parser* self)
 {
     char* start = self->token.text.data;
     Expr expr = (Expr){ .kind = ExprKind_Cast, .line = self->token.line, };
     Parser_expect(self, "(");
     Dynarr_push_Type(&expr.types, Parser_type(self));
+    Parser_sizes(self, &expr.args, &expr.types.data[0]);
     Parser_expect(self, ")");
-    expr.lhs = Mem_box_Expr(Parser_unary(self));
+    expr.lhs = Mem_box_Expr(expr.args.len > 0 ? Parser_array_lit(self) : Parser_unary(self));
     expr.span = Parser_span(self, start);
     return expr;
 }
 
 static Expr Parser_unary(Parser* self)
 {
-    if (Parser_is(self, "(") && Parser_is_cast(*self))
+    if (Parser_is(self, "(") && (Parser_is_cast(*self) || Parser_is_array_cast(*self)))
     {
         return Parser_cast(self);
     }
@@ -1029,6 +1047,11 @@ static Stat Parser_directive_stat(Parser* self, Stat stat)
         }
     }
     String rest = Lexer_rest(&self->lexer, self->last);
+    if (stat.decl != 0)
+    {
+        stat.decl->code = rest;
+        stat.decl->has_params = rest.len > 0 && rest.data[0] == '(';
+    }
     stat.text = (String){ .data = hash.text.data, .len = (int)(rest.data + rest.len - hash.text.data), };
     self->token = Lexer_next(&self->lexer);
     return stat;

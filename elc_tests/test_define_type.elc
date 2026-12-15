@@ -1,0 +1,17 @@
+#include <stdio.h>
+#include <math.h>
+
+#define FRAME_DT 0.1
+#define STEP (1.0 / 4)
+#define NAME "dt"
+
+func main() -> int
+{
+    int n = 3;
+
+    #define HALF 0.5
+
+    printf("%s %.1f %.2f %.1f %.2f\n", NAME, n * FRAME_DT, STEP, n * HALF, M_PI);
+
+    return 0;
+}

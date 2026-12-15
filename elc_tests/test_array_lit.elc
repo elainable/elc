@@ -1,0 +1,26 @@
+#include <stdio.h>
+
+#define CELLS 3
+
+func sum(double* a, int n) -> double
+{
+    double total = 0;
+
+    for (int i = 0; i < n; i++)
+    {
+        total += a[i];
+    }
+
+    return total;
+}
+
+func main() -> int
+{
+    double* zero = (double[CELLS]) { 0 };
+    int*    open = (int[]) { 4, 5, 6 };
+
+    printf("%g %g\n", sum((double[CELLS]) { 1, 2.5, 3 }, CELLS), sum(zero, CELLS));
+    printf("%d %d\n", open[2], ((int[2][2]) { { 1, 2 }, { 3, 4 } })[1][0]);
+
+    return 0;
+}

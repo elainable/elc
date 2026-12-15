@@ -83,10 +83,12 @@ static func Eval::stat_kind(Eval* self, Stat* stat) -> Maybe<Type>
 
         self.cond_depth += String::is_any(word, "if ifdef ifndef") - String::is(word, "endif");
 
-        // a #define in a block: C works out what the name is
+        // a #define in a block: a name from here on, typed as one outside
         if (stat.decl != 0)
         {
-            Eval::push_var(self, Maybe::nothing::<Type>(), stat.decl.name, stat.line);
+            Maybe<Type> type = stat.decl.has_params ? Maybe::nothing::<Type>() : Eval::define_type(self, stat.decl);
+
+            Eval::push_var(self, type, stat.decl.name, stat.line);
         }
     }
 

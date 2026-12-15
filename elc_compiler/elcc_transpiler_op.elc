@@ -150,13 +150,16 @@ static func Transpiler::postfix(Transpiler* self, Expr* expr)
     Transpiler::close(self, parens);
 }
 
-// (int)x
+// (int)x, (double[3]) { 1, 2, 3 }
 static func Transpiler::cast(Transpiler* self, Expr* expr)
 {
-    int parens = Transpiler::open(self);
+    int     parens = Transpiler::open(self);
+    Type    type = expr.types.data[0];
 
+    type.is_ptr -= expr.args.len;
     Buf::add(self.out, "(");
-    Transpiler::type(self, expr.types.data[0]);
+    Transpiler::type(self, type);
+    Transpiler::sizes(self, expr.args);
     Buf::add(self.out, ")");
     Transpiler::expr(self, expr.lhs);
     Transpiler::close(self, parens);

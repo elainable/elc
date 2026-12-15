@@ -1151,6 +1151,7 @@ int Diag_column(Diag self, char* text);
 Lexer Lexer_new(char* src);
 void Lexer_stop(Lexer* self);
 void Lexer_fail(Lexer* self, char* msg);
+int Lexer_is_float(String text);
 String Lexer_raw(Lexer* self);
 String Lexer_rest(Lexer* self, Token after);
 Token Lexer_next(Lexer* self);
@@ -1333,6 +1334,7 @@ static int is_alpha(char c);
 static int is_digit(char c);
 static int symbol_len(char* s);
 static void Lexer_skip(Lexer* self);
+static int number_len(char* s);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
 static Type Parser_func_type(Parser* self);
@@ -1346,6 +1348,7 @@ static int Parser_type_ahead(Parser* self);
 static int Parser_is_type_arg(Parser self);
 static Token Parser_after_parens(Parser self);
 static int Parser_is_cast(Parser self);
+static int Parser_is_array_cast(Parser self);
 static Expr Parser_cast(Parser* self);
 static Expr Parser_unary(Parser* self);
 static int Parser_is_try(Parser self);
@@ -1431,6 +1434,7 @@ static Buf Eval_macro_text(Decl* macro, Expr* expr);
 static Maybe_Type Eval_macro_expand(Eval* self, Expr* expr, Decl* macro);
 static int Eval_macro_replace(Eval* self, Expr* expr, Decl* macro);
 static void Eval_define_text(Eval* self, Decl* decl);
+static Maybe_Type Eval_define_type(Eval* self, Decl* decl);
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func);
 static Maybe_Type Eval_macro_call(Eval* self, Expr* expr, Decl* macro);
 static Maybe_Type Eval_call_value(Eval* self, Expr* expr, Maybe_Type callee);
@@ -2665,6 +2669,22 @@ static void Lexer_skip(Lexer* self)
     }
 }
 
+static int number_len(char* s)
+{
+    int len = 1;
+    while (is_digit(s[len]) || is_alpha(s[len]) || s[len] == '.' || ((s[len] == '+' || s[len] == '-') && String_has(String_from_c("eEpP"), s[len - 1])))
+    {
+        len++;
+    }
+    return len;
+}
+
+int Lexer_is_float(String text)
+{
+    int hex = text.len > 1 && text.data[0] == '0' && (text.data[1] == 'x' || text.data[1] == 'X');
+    return String_has(text, '.') || String_has(text, 'p') || String_has(text, 'P') || (!hex && (String_has(text, 'e') || String_has(text, 'E')));
+}
+
 String Lexer_raw(Lexer* self)
 {
     int start = self->pos;
@@ -2759,17 +2779,10 @@ Token Lexer_next(Lexer* self)
             len++;
         }
     }
-    else if (is_digit(s[0]))
+    else if (is_digit(s[0]) || (s[0] == '.' && is_digit(s[1])))
     {
-        kind = TokenKind_IntLit;
-        while (is_digit(s[len]) || is_alpha(s[len]) || s[len] == '.')
-        {
-            if (s[len] == '.')
-            {
-                kind = TokenKind_FloatLit;
-            }
-            len++;
-        }
+        len = number_len(s);
+        kind = Lexer_is_float((String){ .data = s, .len = len, }) ? TokenKind_FloatLit : TokenKind_IntLit;
     }
     else if (s[0] == '"' || s[0] == '\'')
     {
@@ -3136,21 +3149,28 @@ static int Parser_is_cast(Parser self)
     return next.kind == TokenKind_Ident || next.kind == TokenKind_IntLit || next.kind == TokenKind_FloatLit || next.kind == TokenKind_CharLit || next.kind == TokenKind_StringLit || String_is(next.text, "(");
 }
 
+static int Parser_is_array_cast(Parser self)
+{
+    Token next = Parser_after_parens(self);
+    return Parser_eat(&self, "(") && Parser_type_ahead(&self) > 0 && Parser_is(&self, "[") && String_is(next.text, "{");
+}
+
 static Expr Parser_cast(Parser* self)
 {
     char* start = self->token.text.data;
     Expr expr = (Expr){ .kind = ExprKind_Cast, .line = self->token.line, };
     Parser_expect(self, "(");
     Dynarr_push_Type(&expr.types, Parser_type(self));
+    Parser_sizes(self, &expr.args, &expr.types.data[0]);
     Parser_expect(self, ")");
-    expr.lhs = Mem_box_Expr(Parser_unary(self));
+    expr.lhs = Mem_box_Expr(expr.args.len > 0 ? Parser_array_lit(self) : Parser_unary(self));
     expr.span = Parser_span(self, start);
     return expr;
 }
 
 static Expr Parser_unary(Parser* self)
 {
-    if (Parser_is(self, "(") && Parser_is_cast(*self))
+    if (Parser_is(self, "(") && (Parser_is_cast(*self) || Parser_is_array_cast(*self)))
     {
         return Parser_cast(self);
     }
@@ -3512,6 +3532,11 @@ static Stat Parser_directive_stat(Parser* self, Stat stat)
         }
     }
     String rest = Lexer_rest(&self->lexer, self->last);
+    if (stat.decl != 0)
+    {
+        stat.decl->code = rest;
+        stat.decl->has_params = rest.len > 0 && rest.data[0] == '(';
+    }
     stat.text = (String){ .data = hash.text.data, .len = (int)(rest.data + rest.len - hash.text.data), };
     self->token = Lexer_next(&self->lexer);
     return stat;
@@ -5597,6 +5622,10 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
         {
             return Eval_macro_expand(self, expr, macro);
         }
+        else if (!macro->has_params)
+        {
+            return Eval_define_type(self, macro);
+        }
         return Maybe_nothing_Type();
     }
     int func = Eval_find_call(self, expr->path);
@@ -5822,6 +5851,29 @@ static void Eval_define_text(Eval* self, Decl* decl)
         last = tok;
         tok = next;
     }
+}
+
+static Maybe_Type Eval_define_type(Eval* self, Decl* decl)
+{
+    Buf text = (Buf){ 0 };
+    Buf_add_str(&text, decl->code);
+    Buf_add_char(&text, ' ');
+    Lexer lexer = Lexer_new(text.data);
+    for (Token tok = Lexer_next(&lexer); tok.kind != TokenKind_End; tok = Lexer_next(&lexer))
+    {
+        if (tok.kind == TokenKind_Ident)
+        {
+            return Maybe_nothing_Type();
+        }
+    }
+    Parser parser = (Parser){ .lexer = Lexer_new(text.data), };
+    parser.token = Lexer_next(&parser.lexer);
+    Expr value = Parser_expr(&parser);
+    if (parser.lexer.error != 0 || parser.diags.len > 0 || parser.token.kind != TokenKind_End)
+    {
+        return Maybe_nothing_Type();
+    }
+    return Eval_expr(self, &value);
 }
 
 static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
@@ -6475,7 +6527,8 @@ static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
         self->cond_depth += String_is_any(word, "if ifdef ifndef") - String_is(word, "endif");
         if (stat->decl != 0)
         {
-            Eval_push_var(self, Maybe_nothing_Type(), stat->decl->name, stat->line);
+            Maybe_Type type = stat->decl->has_params ? Maybe_nothing_Type() : Eval_define_type(self, stat->decl);
+            Eval_push_var(self, type, stat->decl->name, stat->line);
         }
     }
     return Maybe_just_Type(Type_named("void"));
@@ -7591,7 +7644,7 @@ static TokenKind Pre_token_kind(PTok tok)
         case PKind_Ident:
         return TokenKind_Ident;
         case PKind_Number:
-        return String_has(tok.text, '.') ? TokenKind_FloatLit : TokenKind_IntLit;
+        return Lexer_is_float(tok.text) ? TokenKind_FloatLit : TokenKind_IntLit;
         case PKind_Str:
         return TokenKind_StringLit;
         case PKind_Char:
@@ -8765,6 +8818,7 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
 {
     Type type = Type_named("int");
     int numbers = 0;
+    int floats = 0;
     int strings = 0;
     int voids = 0;
     for (int i = 0; i < body.len; i++)
@@ -8773,6 +8827,7 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
         if (tok.kind == PKind_Number || tok.kind == PKind_Char)
         {
             numbers++;
+            floats += tok.kind == PKind_Number && Lexer_is_float(tok.text);
         }
         else if (tok.kind == PKind_Str)
         {
@@ -8798,6 +8853,10 @@ static Maybe_Type C_macro_type(Dynarr_PTok body)
     else if (numbers == 0)
     {
         return Maybe_nothing_Type();
+    }
+    else if (floats > 0)
+    {
+        type = Type_named("double");
     }
     if (strings > 0 || voids > 0)
     {
@@ -10061,8 +10120,11 @@ static void Transpiler_postfix(Transpiler* self, Expr* expr)
 static void Transpiler_cast(Transpiler* self, Expr* expr)
 {
     int parens = Transpiler_open(self);
+    Type type = expr->types.data[0];
+    type.is_ptr -= expr->args.len;
     Buf_add(self->out, "(");
-    Transpiler_type(self, expr->types.data[0]);
+    Transpiler_type(self, type);
+    Transpiler_sizes(self, expr->args);
     Buf_add(self->out, ")");
     Transpiler_expr(self, expr->lhs);
     Transpiler_close(self, parens);

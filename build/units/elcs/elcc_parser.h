@@ -208,6 +208,7 @@ void Parser_file(Parser* self, Dynarr_Decl* decls);
 Lexer Lexer_new(char* src);
 void Lexer_stop(Lexer* self);
 void Lexer_fail(Lexer* self, char* msg);
+int Lexer_is_float(String text);
 String Lexer_raw(Lexer* self);
 String Lexer_rest(Lexer* self, Token after);
 Token Lexer_next(Lexer* self);

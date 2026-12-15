@@ -133,6 +133,15 @@ static func Parser::is_cast(Parser self) -> int
         || next.kind == TokenKind::CharLit || next.kind == TokenKind::StringLit || String::is(next.text, "(");
 }
 
+// (double[N]) { ... }: an array of its own, as C's compound literal
+static func Parser::is_array_cast(Parser self) -> int
+{
+    Token next = Parser::after_parens(self);
+
+    return Parser::eat(&self, "(") && Parser::type_ahead(&self) > 0 && Parser::is(&self, "[")
+        && String::is(next.text, "{");
+}
+
 static func Parser::cast(Parser* self) -> Expr
 {
     c_string    start = self.token.text.data;
@@ -143,8 +152,9 @@ static func Parser::cast(Parser* self) -> Expr
 
     Parser::expect(self, "(");
     Dynarr::push(&expr.types, Parser::type(self));
+    Parser::sizes(self, &expr.args, &expr.types.data[0]);
     Parser::expect(self, ")");
-    expr.lhs = Mem::box(Parser::unary(self));
+    expr.lhs = Mem::box(expr.args.len > 0 ? Parser::array_lit(self) : Parser::unary(self));
     expr.span = Parser::span(self, start);
 
     return expr;
@@ -152,7 +162,7 @@ static func Parser::cast(Parser* self) -> Expr
 
 static func Parser::unary(Parser* self) -> Expr
 {
-    if (Parser::is(self, "(") && Parser::is_cast(*self))
+    if (Parser::is(self, "(") && (Parser::is_cast(*self) || Parser::is_array_cast(*self)))
     {
         return Parser::cast(self);
     }
