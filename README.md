@@ -31,7 +31,7 @@ elcc --version
 
 `elcc run` builds with `$CC`, else tcc, else cc, and exits with the program's code. `-I` and `-D` before the file are read by elcc and given to the C compiler; other flags (`-lm`, `-O2`, `-pthread`) go to the C compiler only, and the flags of `#link` and `#pkg` after them.
 
-Prelude: `Maybe` and `Result`, the types `?=` and `?` use. Every file sees them with no
+Prelude: `Maybe` and `Result`, the types `<-` and `?` use. Every file sees them with no
 `#include`; they go with the compiler. `ELCP_PATH`, else `../elc_prelude`, else the installed one.
 Library: `ELCL_PATH`, else `../elc_library`, else the installed one. It changes on its own:
 `make install-lib` puts a new one in place for the installed compiler.
@@ -87,7 +87,7 @@ func main() -> int
 | Index | `d[i]` on a struct that impls `Index` |
 | Control | `if`, `while`, `for`, `switch`, `break`, `continue`, `return`, `defer` |
 | `?` | `int c = Stream::next(&s)?;`: the value of a `Maybe` / `Result`, or return its `Nothing` / `Fail` (defers run). `Maybe::early_yield(m)` and `Result::early_yield(r)` are `m?` and `r?` with a name |
-| `if` with `?=` | `if (int c ?= Stream::next(&s)) { ... } else { ... }`: the body runs with the value, `else` when there is none; `c` is only in the body. `if (int c = v)` is as C++: the body runs when `c` is not 0, and a `?` in `v` returns as anywhere |
+| `if` with `<-` | `if (int c <- Stream::next(&s)) { ... } else { ... }` (`?=` is the older spelling): the body runs with the value, `else` when there is none; `c` is only in the body. `if (int c = v)` is as C++: the body runs when `c` is not 0, and a `?` in `v` returns as anywhere |
 | Ops | as in C, with `& \| ^ ~ << >>`, `a ? b : c`, `(T)x`, `sizeof`, `p - q` |
 
 - No `->`: `.` reads through pointers.

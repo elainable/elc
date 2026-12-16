@@ -2,7 +2,7 @@
 
 static func Transpiler::if_stat(Transpiler* self, Stat* stat)
 {
-    if (stat.init != 0 && String::is(stat.text, "?="))
+    if (stat.init != 0 && String::is(stat.text, "<-"))
     {
         Transpiler::if_var(self, stat);
 
@@ -70,7 +70,7 @@ static func Transpiler::if_decl(Transpiler* self, Stat* stat)
     self.eval.vars.len = vars_len;
 }
 
-// if (T x ?= m) { body } else { other }:
+// if (T x <- m) { body } else { other }:
 // { Maybe_T elc_try0 = m; if (elc_try0.kind == MaybeKind_Just) { T x = elc_try0.value; body } else { other } }
 static func Transpiler::if_var(Transpiler* self, Stat* stat)
 {

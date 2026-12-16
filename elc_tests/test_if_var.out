@@ -15,5 +15,5 @@ plain zero, then 1
 0
 0
 z is 0
-?= half 5
-?= none
+<- half 5
+<- none

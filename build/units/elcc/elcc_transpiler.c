@@ -743,7 +743,7 @@ static void Transpiler_var(Transpiler* self, Decl* decl)
 
 static void Transpiler_if_stat(Transpiler* self, Stat* stat)
 {
-    if (stat->init != 0 && String_is(stat->text, "?="))
+    if (stat->init != 0 && String_is(stat->text, "<-"))
     {
         Transpiler_if_var(self, stat);
         return;

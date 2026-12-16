@@ -95,7 +95,7 @@ static func Eval::stat_kind(Eval* self, Stat* stat) -> Maybe<Type>
     return Maybe::just(Type::named("void"));
 }
 
-// if (T x ?= m): x is the T of a Maybe<T> or Result<T, E>, in the body only.
+// if (T x <- m): x is the T of a Maybe<T> or Result<T, E>, in the body only.
 // if (T x = v): as C++, the body runs when x is not 0; a ? in v returns as anywhere
 static func Eval::if_var(Eval* self, Stat* stat)
 {
@@ -103,7 +103,7 @@ static func Eval::if_var(Eval* self, Stat* stat)
     int     vars_len = self.vars.len;
     int     scope = self.scope;
 
-    if (!String::is(stat.text, "?="))
+    if (!String::is(stat.text, "<-"))
     {
         int try_ok = self.try_ok;
 
@@ -129,7 +129,7 @@ static func Eval::if_var(Eval* self, Stat* stat)
 
     if (got.kind == MaybeKind::Just && Eval::try_kind(got.value) == 0)
     {
-        Eval::expected(self, decl.line, decl.body.span, "?= expected a Maybe or a Result", String {}, Type::text(got.value));
+        Eval::expected(self, decl.line, decl.body.span, "<- expected a Maybe or a Result", String {}, Type::text(got.value));
     }
     else if (got.kind == MaybeKind::Just)
     {

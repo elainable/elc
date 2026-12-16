@@ -1,0 +1,53 @@
+// if (T x <- m): the body runs with the value of m. ?= is the older spelling.
+// < and - apart, or not after `Type name`, are a compare and a minus as in C.
+#include <stdio.h>
+#include elcl::{Dynarr}
+
+func half(int n) -> Maybe<int>
+{
+    if (n % 2 != 0)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(n / 2);
+}
+
+func main() -> int
+{
+    Dynarr<int> d = Dynarr<int> {};
+    int         a = -3;
+
+    Dynarr::push(&d, 4);
+
+    if (int h <- half(d.data[0]))
+    {
+        printf("<- %d\n", h);
+    }
+
+    if (int h <- half(3))
+    {
+        printf("never %d\n", h);
+    }
+    else
+    {
+        printf("<- none\n");
+    }
+
+    if (int h ?= half(6))
+    {
+        printf("?= %d\n", h);
+    }
+
+    if (a<-1)
+    {
+        printf("a<-1 is a compare\n");
+    }
+
+    if (a < -1 && a <- 2)
+    {
+        printf("a < -1 too\n");
+    }
+
+    return 0;
+}

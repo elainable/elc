@@ -26,7 +26,7 @@ func first(String text) -> Maybe<char>
 
 func main() -> int
 {
-    if (int h ?= half(10))
+    if (int h <- half(10))
     {
         printf("half %d\n", h);
     }
@@ -35,7 +35,7 @@ func main() -> int
 
     printf("odd fails: %d\n", Result::is_fail(odd));
 
-    if (char c ?= first(String::from_c("elcp")))
+    if (char c <- first(String::from_c("elcp")))
     {
         printf("first %c\n", c);
     }

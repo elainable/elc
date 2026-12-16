@@ -11,8 +11,8 @@ inline {
     return isdigit((unsigned char)c);
 }
 
-// the length of the symbol at s: <<= and >>=, a two-char one like :: or the ?= of
-// if (T x ?= m), else 1.
+// the length of the symbol at s: <<= and >>=, a two-char one like :: or ?= (the older
+// spelling of <-, which is < and - as a < -1 is a compare), else 1.
 // >> is two > tokens, as it closes Ptr<Ptr<int>>; the parser reads them as a shift
 static func symbol_len(c_string s) -> int
 inline {

@@ -11,15 +11,15 @@ func places() -> Maybe<int>
     {
     }
 
-    if (char* d ?= m())
+    if (char* d <- m())
     {
     }
 
-    if (int e ?= n)
+    if (int e <- n)
     {
     }
 
-    if (int f ?= m())
+    if (int f <- m())
     {
     }
     else

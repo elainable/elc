@@ -9,7 +9,7 @@ static func Parser::cond(Parser* self, Stat* stat)
     stat.body = Mem::box(Parser::block(self));
 }
 
-// if (T x ?= m) { body }: the body runs with the value of m, when it has one.
+// if (T x <- m) { body }: the body runs with the value of m, when it has one.
 // if (T x = v) { body }: as C++, when x is not 0
 static func Parser::if_stat(Parser* self, Stat stat) -> Stat
 {
@@ -23,16 +23,16 @@ static func Parser::if_stat(Parser* self, Stat stat) -> Stat
             .line = self.token.line,
         }));
 
-        // T x ?= m: a Try that goes to the else, not out of the func
-        if (Parser::is(self, "?="))
+        // T x <- m: a Try that goes to the else, not out of the func
+        if (Parser::is_bind(*self))
         {
-            stat.text = self.token.text;
+            stat.text = String::from_c("<-");
             Expr unwrap = Expr {
                 .kind = ExprKind::Try,
                 .line = self.token.line,
             };
 
-            Parser::advance(self);
+            Parser::eat_bind(self);
 
             c_string start = self.token.text.data;
 

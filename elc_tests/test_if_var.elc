@@ -22,7 +22,7 @@ func parse(char* text) -> Result<int, char*>
 
 func show(int n)
 {
-    if (int h ?= half(n))
+    if (int h <- half(n))
     {
         printf("half %d\n", h);
     }
@@ -35,11 +35,11 @@ func show(int n)
 // the first that has a value: else if takes one too
 func pick(char* a, char* b) -> int
 {
-    if (int x ?= parse(a))
+    if (int x <- parse(a))
     {
         return x;
     }
-    else if (int y ?= parse(b))
+    else if (int y <- parse(b))
     {
         return 10 + y;
     }
@@ -50,7 +50,7 @@ func pick(char* a, char* b) -> int
 // ? in the body still returns from the func
 func quarter(int n) -> Maybe<int>
 {
-    if (int h ?= half(n))
+    if (int h <- half(n))
     {
         defer printf("(quarter %d) ", n);
 
@@ -86,20 +86,20 @@ func plain(int n) -> Maybe<int>
     return Maybe::just(n);
 }
 
-// else if takes ?= too, with a Result
+// else if takes <- too, with a Result
 func assign(int n)
 {
-    if (int h ?= half(n))
+    if (int h <- half(n))
     {
-        printf("?= half %d\n", h);
+        printf("<- half %d\n", h);
     }
-    else if (int d ?= parse("x"))
+    else if (int d <- parse("x"))
     {
-        printf("?= digit %d\n", d);
+        printf("<- digit %d\n", d);
     }
     else
     {
-        printf("?= none\n");
+        printf("<- none\n");
     }
 }
 
@@ -113,7 +113,7 @@ func main() -> int
     show(0);
     show(3);
 
-    if (int x ?= half(8))
+    if (int x <- half(8))
     {
         printf("inner x %d\n", x);
     }

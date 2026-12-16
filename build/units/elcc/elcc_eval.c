@@ -2584,7 +2584,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     Decl* decl = stat->init->decl;
     int vars_len = self->vars.len;
     int scope = self->scope;
-    if (!String_is(stat->text, "?="))
+    if (!String_is(stat->text, "<-"))
     {
         int try_ok = self->try_ok;
         self->scope = vars_len;
@@ -2605,7 +2605,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     }
     if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
     {
-        Eval_expected(self, decl->line, decl->body->span, "?= expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
+        Eval_expected(self, decl->line, decl->body->span, "<- expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
     }
     else if (got.kind == MaybeKind_Just)
     {

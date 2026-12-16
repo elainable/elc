@@ -38,11 +38,11 @@ func Transpiler::made(Transpiler* self, String c_name, String name)
 {
     String other = name;
 
-    if (String decl ?= HashMap::get(&self.decl_names, c_name))
+    if (String decl <- HashMap::get(&self.decl_names, c_name))
     {
         other = decl;
     }
-    else if (String made ?= HashMap::get(&self.made, c_name))
+    else if (String made <- HashMap::get(&self.made, c_name))
     {
         other = made;
     }

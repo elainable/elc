@@ -1466,6 +1466,8 @@ static int Parser_is_var_cond(Parser self);
 static Stat Parser_for_stat(Parser* self, Stat stat);
 static int Parser_is_var(Parser self);
 static int Parser_is_var_init(Parser self);
+static int Parser_is_bind(Parser self);
+static void Parser_eat_bind(Parser* self);
 static int Parser_var_name(Parser* self);
 static Stat Parser_var(Parser* self, Stat stat);
 static Expr Parser_array_lit(Parser* self);
@@ -3765,11 +3767,11 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
     {
         Parser_expect(self, "(");
         stat.init = Mem_box_Stat(Parser_var(self, (Stat){ .kind = StatKind_Expr, .line = self->token.line, }));
-        if (Parser_is(self, "?="))
+        if (Parser_is_bind(*self))
         {
-            stat.text = self->token.text;
+            stat.text = String_from_c("<-");
             Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
-            Parser_advance(self);
+            Parser_eat_bind(self);
             char* start = self->token.text.data;
             unwrap.lhs = Mem_box_Expr(Parser_expr(self));
             unwrap.span = Parser_span(self, start);
@@ -3857,7 +3859,31 @@ static int Parser_is_var_init(Parser self)
         return 0;
     }
     Parser_advance(&self);
-    return Parser_is(&self, "=") || Parser_is(&self, "?=");
+    return Parser_is(&self, "=") || Parser_is_bind(self);
+}
+
+static int Parser_is_bind(Parser self)
+{
+    if (Parser_is(&self, "?="))
+    {
+        return 1;
+    }
+    if (!Parser_is(&self, "<"))
+    {
+        return 0;
+    }
+    char* at = self.token.text.data;
+    Parser_advance(&self);
+    return Parser_is(&self, "-") && self.token.text.data == at + 1;
+}
+
+static void Parser_eat_bind(Parser* self)
+{
+    if (!Parser_eat(self, "?="))
+    {
+        Parser_advance(self);
+        Parser_advance(self);
+    }
 }
 
 static int Parser_var_name(Parser* self)
@@ -6901,7 +6927,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     Decl* decl = stat->init->decl;
     int vars_len = self->vars.len;
     int scope = self->scope;
-    if (!String_is(stat->text, "?="))
+    if (!String_is(stat->text, "<-"))
     {
         int try_ok = self->try_ok;
         self->scope = vars_len;
@@ -6922,7 +6948,7 @@ static void Eval_if_var(Eval* self, Stat* stat)
     }
     if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
     {
-        Eval_expected(self, decl->line, decl->body->span, "?= expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
+        Eval_expected(self, decl->line, decl->body->span, "<- expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
     }
     else if (got.kind == MaybeKind_Just)
     {
@@ -10398,7 +10424,7 @@ static void Transpiler_var(Transpiler* self, Decl* decl)
 
 static void Transpiler_if_stat(Transpiler* self, Stat* stat)
 {
-    if (stat->init != 0 && String_is(stat->text, "?="))
+    if (stat->init != 0 && String_is(stat->text, "<-"))
     {
         Transpiler_if_var(self, stat);
         return;

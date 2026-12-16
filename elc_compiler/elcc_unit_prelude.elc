@@ -1,6 +1,6 @@
 #module "./elcc_unit.elc"
 
-// The prelude: what the compiler itself knows by name (`?=` and `?` use Maybe and Result).
+// The prelude: what the compiler itself knows by name (`<-` and `?` use Maybe and Result).
 // It goes with the compiler, so every file sees it without an #include.
 // the i-th name in loading order, 0 after the last
 static func Unit::prelude_name(int i) -> c_string
