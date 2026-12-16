@@ -1,5 +1,4 @@
-#header "elcl_result.h"
-#include elcl::{Maybe}
+#header "elcp_result.h"
 
 // Which side a `Result` is: `Success` holds `value`, `Fail` holds `error`.
 enum ResultKind

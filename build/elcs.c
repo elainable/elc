@@ -26,13 +26,19 @@ typedef void* (*func_voidp_voidp_voidp_long_long)(void*, void*, long, long);
 #define ELC_TYPEDEF_Dynarr_charp
 typedef struct Dynarr_charp Dynarr_charp;
 #endif
-typedef struct String String;
 typedef enum
 {
     MaybeKind_Just,
     MaybeKind_Nothing,
 } MaybeKind;
 
+typedef enum
+{
+    ResultKind_Success,
+    ResultKind_Fail,
+} ResultKind;
+
+typedef struct String String;
 #ifndef ELC_TYPEDEF_Maybe_long
 #define ELC_TYPEDEF_Maybe_long
 typedef struct Maybe_long Maybe_long;
@@ -495,6 +501,7 @@ struct Unit
     char* unit;
     Dynarr_Use uses;
     char* lib;
+    char* prelude;
     int parsed;
 };
 
@@ -1450,6 +1457,8 @@ void Server_handle(Server* self, char* body);
 static int String_is_space(char c);
 static void Buf_grow(Buf* self, int n);
 static char* Unit_lib(char* path);
+static char* Unit_prelude_dir(char* path);
+static char* Unit_installed_prelude(void);
 static char* Unit_installed(void);
 static int Unit_is_dir(char* path);
 static int is_alpha(char c);
@@ -1582,6 +1591,9 @@ static void Unit_header(Unit* self, char* from, Decl* decl);
 static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
 static void Unit_include(Unit* self, char* from, Decl* decl);
 static char* Unit_module(Unit* self, char* from, Decl* decl);
+static char* Unit_prelude_name(int i);
+static int Unit_is_prelude(String name);
+static void Unit_use_prelude(Unit* self, char* path);
 static int Unit_has(Dynarr_charp list, char* name);
 static void Unit_link(Unit* self, char* from, Decl* decl);
 static void Unit_add_pkg_flags(String output);
@@ -2430,6 +2442,32 @@ static char* Unit_lib(char* path)
     return lib.data;
 }
 
+static char* Unit_prelude_dir(char* path)
+{
+    char* env = (getenv("ELCP_PATH"));
+    Buf dir = (Buf){ 0 };
+    if (env != 0)
+    {
+        return env;
+    }
+    Buf_add(&dir, Path_dir(path));
+    Buf_add(&dir, "/../elc_prelude");
+    if (!Unit_is_dir(dir.data) && Unit_installed_prelude() != 0)
+    {
+        return Unit_installed_prelude();
+    }
+    return dir.data;
+}
+
+static char* Unit_installed_prelude(void)
+{
+#ifdef ELCP_DEFAULT
+    return ELCP_DEFAULT;
+#else
+    return 0;
+#endif
+}
+
 static char* Unit_installed(void)
 {
 #ifdef ELCL_DEFAULT
@@ -2461,7 +2499,7 @@ char* Unit_text(Unit* self, char* path)
 
 Unit Unit_check(char* path, char* text)
 {
-    Unit unit = (Unit){ .lib = Unit_lib(path), };
+    Unit unit = (Unit){ .lib = Unit_lib(path), .prelude = Unit_prelude_dir(path), };
     Unit_load(&unit, path, text, 1);
     unit.names = Names_new(unit.decls);
     if (unit.diags.len > 0)
@@ -6736,6 +6774,7 @@ void Unit_load(Unit* self, char* path, char* text, int is_main)
         }
         i++;
     }
+    Unit_use_prelude(self, path);
     i = 0;
     while (i < decls.len)
     {
@@ -6836,8 +6875,16 @@ static void Unit_include(Unit* self, char* from, Decl* decl)
         Unit_open_or_tell(self, from, decl, Path_join(Path_dir(from), name));
         return;
     }
+    if (String_is(decl->path.data[0], "elcp"))
+    {
+        return;
+    }
     for (int i = 0; i < decl->names.len; i++)
     {
+        if (Unit_is_prelude(decl->names.data[i]))
+        {
+            continue;
+        }
         Buf path = (Buf){ 0 };
         Buf_add(&path, self->lib);
         Buf_add(&path, "/");
@@ -6864,6 +6911,54 @@ static char* Unit_module(Unit* self, char* from, Decl* decl)
         Dynarr_push_Diag(&self->diags, diag);
     }
     return unit;
+}
+
+static char* Unit_prelude_name(int i)
+{
+    if (i == 0)
+    {
+        return "Maybe";
+    }
+    if (i == 1)
+    {
+        return "Result";
+    }
+    return 0;
+}
+
+static int Unit_is_prelude(String name)
+{
+    for (int i = 0; Unit_prelude_name(i) != 0; i++)
+    {
+        if (String_is(name, Unit_prelude_name(i)))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void Unit_use_prelude(Unit* self, char* path)
+{
+    char* real = Path_real(path);
+    for (int i = 0; Unit_prelude_name(i) != 0; i++)
+    {
+        Buf part = (Buf){ 0 };
+        Buf_add(&part, self->prelude);
+        Buf_add(&part, "/elcp_");
+        Buf_add(&part, Unit_lower(String_from_c(Unit_prelude_name(i))));
+        Buf_add(&part, ".elc");
+        if (Path_same(Path_real(part.data), real))
+        {
+            return;
+        }
+        if (Unit_open(self, part.data) < 0)
+        {
+            Diag diag = (Diag){ .file = path, .line = 1, .msg = "no prelude file", .name = String_from_c(part.data), };
+            Dynarr_push_Diag(&self->diags, diag);
+            return;
+        }
+    }
 }
 
 static int Unit_has(Dynarr_charp list, char* name)
@@ -11725,12 +11820,20 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
         return 1;
     }
     String name = Define_name(doc, line, column);
-    if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl"))
+    if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl") || String_is(name, "elcp"))
     {
         return 0;
     }
-    Buf_add(&path, Unit_lib(doc->path));
-    Buf_add(&path, "/elcl_");
+    if (Unit_is_prelude(name))
+    {
+        Buf_add(&path, Unit_prelude_dir(doc->path));
+        Buf_add(&path, "/elcp_");
+    }
+    else
+    {
+        Buf_add(&path, Unit_lib(doc->path));
+        Buf_add(&path, "/elcl_");
+    }
     Buf_add(&path, Unit_lower(name));
     Buf_add(&path, ".elc");
     Define_location(out, path.data, 1, 0, 0);

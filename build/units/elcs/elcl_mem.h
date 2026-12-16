@@ -3,6 +3,8 @@
 
 #include <stdlib.h>
 #include <stddef.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 
 typedef struct Alloc Alloc;
 #ifndef ELC_TYPEDEF_func_voidp_voidp_voidp_long_long

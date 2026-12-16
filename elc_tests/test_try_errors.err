@@ -1,10 +1,10 @@
-15:13: error: ? returns its Nothing, so the func must return a Maybe, got `int`
-22:13: error: ? returns its Fail, so the func must return a Result with the same error, got `Result<int, int>`
-30:13: error: ? expected a Maybe or a Result, got `int`
-32:9: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
-36:12: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
-40:22: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
-41:21: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
-43:11: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
-55:36: error: expected `func(int) -> int`, got `func(char*) -> int`
-56:13: error: cannot find the type arg, write ::<...> for `T`
+13:13: error: ? returns its Nothing, so the func must return a Maybe, got `int`
+20:13: error: ? returns its Fail, so the func must return a Result with the same error, got `Result<int, int>`
+28:13: error: ? expected a Maybe or a Result, got `int`
+30:9: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+34:12: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+38:22: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+39:21: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+41:11: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`
+53:36: error: expected `func(int) -> int`, got `func(char*) -> int`
+54:13: error: cannot find the type arg, write ::<...> for `T`

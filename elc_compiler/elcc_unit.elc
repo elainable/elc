@@ -1,12 +1,13 @@
 #header "elcc_unit.h"
 #include <stdlib.h>
 #include <sys/stat.h>
-#include elcl::{C, String, Mem, Maybe, Buf, File, Path, Dynarr, HashMap}
+#include elcl::{C, String, Mem, Buf, File, Path, Dynarr, HashMap}
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit_text.elc"
 #include "./elcc_unit_load.elc"
 #include "./elcc_unit_include.elc"
+#include "./elcc_unit_prelude.elc"
 #include "./elcc_unit_deps.elc"
 #include "./elcc_unit_link.elc"
 #include "./elcc_c.elc"
@@ -35,6 +36,7 @@ struct Unit
     // which #header includes which
     Dynarr<Use>         uses;
     c_string            lib;
+    c_string            prelude;
     int                 parsed;
 }
 
@@ -61,6 +63,41 @@ static func Unit::lib(c_string path) -> c_string
     }
 
     return lib.data;
+}
+
+// $ELCP_PATH, else elc_prelude next to the file's folder, else the installed one:
+// the prelude goes with the compiler, the library may be another version
+static func Unit::prelude_dir(c_string path) -> c_string
+{
+    c_string    env = inline {
+        getenv("ELCP_PATH");
+    };
+    Buf         dir = Buf {};
+
+    if (env != 0)
+    {
+        return env;
+    }
+
+    Buf::add(&dir, Path::dir(path));
+    Buf::add(&dir, "/../elc_prelude");
+
+    if (!Unit::is_dir(dir.data) && Unit::installed_prelude() != 0)
+    {
+        return Unit::installed_prelude();
+    }
+
+    return dir.data;
+}
+
+// the prelude of make install, built in with -DELCP_DEFAULT="..."; 0 when not installed
+static func Unit::installed_prelude() -> c_string
+inline {
+#ifdef ELCP_DEFAULT
+    return ELCP_DEFAULT;
+#else
+    return 0;
+#endif
 }
 
 // the library of make install, built in with -DELCL_DEFAULT="..."; 0 when not installed
@@ -101,6 +138,7 @@ func Unit::check(c_string path, c_string text) -> Unit
 {
     Unit unit = Unit {
         .lib = Unit::lib(path),
+        .prelude = Unit::prelude_dir(path),
     };
 
     Unit::load(&unit, path, text, 1);

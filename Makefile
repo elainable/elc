@@ -7,7 +7,7 @@ BOOT = build/boot
 PREFIX = /usr/local
 SHARE = $(PREFIX)/share/elc
 
-.PHONY: all elcc lsp units test install uninstall clean
+.PHONY: all elcc lsp units test install install-lib uninstall clean
 
 all: elcc lsp
 
@@ -52,12 +52,21 @@ test: elcc
 # the library in SHARE when a file has no elc_library next to its folder
 # from the committed build/elcc.c and build/elcs.c: only a C compiler is needed, and
 # sudo make install writes nothing into build/
-install:
-	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_library $(DESTDIR)$(SHARE)/vim
-	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcc.c -o $(DESTDIR)$(PREFIX)/bin/elcc
-	$(CC) $(CFLAGS) -DELCL_DEFAULT='"$(SHARE)/elc_library"' build/elcs.c -o $(DESTDIR)$(PREFIX)/bin/elcs
-	cp elc_library/*.elc $(DESTDIR)$(SHARE)/elc_library/
+DEFAULTS = -DELCL_DEFAULT='"$(SHARE)/elc_library"' -DELCP_DEFAULT='"$(SHARE)/elc_prelude"'
+
+# the compiler with its prelude, the library, the vim files
+install: install-lib
+	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_prelude $(DESTDIR)$(SHARE)/vim
+	$(CC) $(CFLAGS) $(DEFAULTS) build/elcc.c -o $(DESTDIR)$(PREFIX)/bin/elcc
+	$(CC) $(CFLAGS) $(DEFAULTS) build/elcs.c -o $(DESTDIR)$(PREFIX)/bin/elcs
+	cp elc_prelude/*.elc $(DESTDIR)$(SHARE)/elc_prelude/
 	cp -R elc_vim/. $(DESTDIR)$(SHARE)/vim/
+
+# only the library: it changes without the compiler, so no compiler is built
+install-lib:
+	mkdir -p $(DESTDIR)$(SHARE)/elc_library
+	rm -f $(DESTDIR)$(SHARE)/elc_library/*.elc
+	cp elc_library/*.elc $(DESTDIR)$(SHARE)/elc_library/
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/elcc $(DESTDIR)$(PREFIX)/bin/elcs

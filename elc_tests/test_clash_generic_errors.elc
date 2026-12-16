@@ -1,5 +1,3 @@
-#include elcl::{Maybe}
-
 struct Maybe_int
 {
     int x;

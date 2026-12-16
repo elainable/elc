@@ -1,5 +1,5 @@
 #header "elcl_hashmap.h"
-#include elcl::{Dynarr, Slice, Maybe, Hash, Eq}
+#include elcl::{Dynarr, Slice, Hash, Eq}
 #include "./elcl_hashmap_remove.elc"
 
 // Keys to values; `K` impls `Hash` and `Eq`.

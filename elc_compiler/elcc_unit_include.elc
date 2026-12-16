@@ -81,9 +81,20 @@ static func Unit::include(Unit* self, c_string from, Decl* decl)
         return;
     }
 
+    // elcp::{...} and the prelude names in elcl::{...} are loaded already
+    if (String::is(decl.path.data[0], "elcp"))
+    {
+        return;
+    }
+
     // elcl::{Ptr} -> <lib>/elcl_ptr.elc
     for (int i = 0; i < decl.names.len; i++)
     {
+        if (Unit::is_prelude(decl.names.data[i]))
+        {
+            continue;
+        }
+
         Buf path = Buf {};
 
         Buf::add(&path, self.lib);

@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include elcl::{Dynarr, Slice, Maybe, Show}
+#include elcl::{Dynarr, Slice, Show}
 
 func show_ints(Slice<int> s)
 {

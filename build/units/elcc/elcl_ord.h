@@ -1,6 +1,8 @@
 #ifndef ELC_ELCL_ORD_H
 #define ELC_ELCL_ORD_H
 
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 
 
 int int_cmp(int self, int other);

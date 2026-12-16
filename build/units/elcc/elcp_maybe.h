@@ -1,5 +1,5 @@
-#ifndef ELC_ELCL_MAYBE_H
-#define ELC_ELCL_MAYBE_H
+#ifndef ELC_ELCP_MAYBE_H
+#define ELC_ELCP_MAYBE_H
 
 
 typedef enum

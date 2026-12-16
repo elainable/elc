@@ -90,6 +90,8 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
         i++;
     }
 
+    // the prelude first, so every unit that uses Maybe includes its header
+    Unit::use_prelude(self, path);
     i = 0;
 
     while (i < decls.len)

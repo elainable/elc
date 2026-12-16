@@ -1,7 +1,7 @@
 #header "elcl_dynarr.h"
 #include <stdlib.h>
 #include <string.h>
-#include elcl::{Index, Slice, Maybe, Mem}
+#include elcl::{Index, Slice, Mem}
 #include "./elcl_dynarr_edit.elc"
 
 // A list that grows: `data[0]` to `data[len - 1]`, with room for `cap`.

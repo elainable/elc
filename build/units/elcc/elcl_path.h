@@ -5,6 +5,8 @@
 #include <string.h>
 #include <dirent.h>
 #include <stdio.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_string.h"
 #include "elcl_buf.h"
 

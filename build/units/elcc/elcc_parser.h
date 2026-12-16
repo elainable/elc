@@ -3,6 +3,8 @@
 
 #include <string.h>
 #include <ctype.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"

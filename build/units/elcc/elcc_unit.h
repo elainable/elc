@@ -8,10 +8,11 @@
 #include <stdio.h>
 #include <glob.h>
 #include <unistd.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"
-#include "elcl_maybe.h"
 #include "elcl_buf.h"
 #include "elcl_file.h"
 #include "elcl_path.h"
@@ -262,6 +263,7 @@ struct Unit
     char* unit;
     Dynarr_Use uses;
     char* lib;
+    char* prelude;
     int parsed;
 };
 

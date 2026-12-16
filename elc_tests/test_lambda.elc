@@ -1,6 +1,5 @@
 // func (int x) -> int { ... } is a value: a static func of its own, main_lambda_1 in C
 #include <stdio.h>
-#include elcl::{Maybe}
 
 func apply(int x, func(int) -> int f) -> int
 {

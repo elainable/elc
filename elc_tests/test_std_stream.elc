@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include elcl::{String, Maybe, Stream, Utf8}
+#include elcl::{String, Stream, Utf8}
 
 // the values up to stop, taken off; for any Stream
 func skip_until<S: Stream>(S* in, int stop) -> int

@@ -1,5 +1,3 @@
-#include elcl::{Maybe, Result}
-
 func m() -> Maybe<int>
 {
     return Maybe::just(1);

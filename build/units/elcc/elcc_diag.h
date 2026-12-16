@@ -2,6 +2,8 @@
 #define ELC_ELCC_DIAG_H
 
 #include <string.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_buf.h"

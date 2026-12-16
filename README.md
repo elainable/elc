@@ -8,7 +8,8 @@ A C-like language that compiles to plain C99. The compiler is written in elc.
 make                          # build/elcc (compiler), build/elcs (language server)
 make test                     # elc_tests/
 make units                    # build again as a .c and .h per #header, check it
-sudo make install             # elcc, elcs, the library in /usr/local
+sudo make install             # elcc, elcs, the prelude and the library in /usr/local
+sudo make install-lib         # only the library: no compiler is built
 make install PREFIX=~/.local  # no sudo; ~/.local/bin in PATH
 make uninstall                # same PREFIX
 ```
@@ -30,7 +31,10 @@ elcc --version
 
 `elcc run` builds with `$CC`, else tcc, else cc, and exits with the program's code. `-I` and `-D` before the file are read by elcc and given to the C compiler; other flags (`-lm`, `-O2`, `-pthread`) go to the C compiler only, and the flags of `#link` and `#pkg` after them.
 
-Library: `ELCL_PATH`, else `../elc_library`, else the installed one.
+Prelude: `Maybe` and `Result`, the types `?=` and `?` use. Every file sees them with no
+`#include`; they go with the compiler. `ELCP_PATH`, else `../elc_prelude`, else the installed one.
+Library: `ELCL_PATH`, else `../elc_library`, else the installed one. It changes on its own:
+`make install-lib` puts a new one in place for the installed compiler.
 Language server: `-I` lines of the nearest `compile_flags.txt`, as clangd reads them.
 Docs: the `//` (or C `/* */`) comment right above a declaration, as markdown in hover, completion and signature help.
 

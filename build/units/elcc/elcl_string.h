@@ -5,11 +5,12 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <stdarg.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_c.h"
 #include "elcl_hash.h"
 #include "elcl_eq.h"
 #include "elcl_ord.h"
-#include "elcl_maybe.h"
 
 typedef struct String String;
 #ifndef ELC_TYPEDEF_Maybe_long

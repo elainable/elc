@@ -72,6 +72,8 @@ static int Slice_has_String(Slice_String self, String value);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static char* Unit_lib(char* path);
+static int Unit_is_prelude(String name);
+static char* Unit_prelude_dir(char* path);
 static void Dynarr_push_Place(Dynarr_Place* self, Place value);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static Maybe_Unit Maybe_just_Unit(Unit value);
@@ -82,6 +84,8 @@ static int Slice_find_String(Slice_String self, String value);
 static Slice_String Slice_of_String(String* data, int len);
 static int Unit_is_dir(char* path);
 static char* Unit_installed(void);
+static char* Unit_prelude_name(int i);
+static char* Unit_installed_prelude(void);
 static void Dynarr_reserve_Var(Dynarr_Var* self, int cap);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static Slice_Var Slice_of_Var(Var* data, int len);
@@ -1306,12 +1310,20 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
         return 1;
     }
     String name = Define_name(doc, line, column);
-    if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl"))
+    if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl") || String_is(name, "elcp"))
     {
         return 0;
     }
-    Buf_add(&path, Unit_lib(doc->path));
-    Buf_add(&path, "/elcl_");
+    if (Unit_is_prelude(name))
+    {
+        Buf_add(&path, Unit_prelude_dir(doc->path));
+        Buf_add(&path, "/elcp_");
+    }
+    else
+    {
+        Buf_add(&path, Unit_lib(doc->path));
+        Buf_add(&path, "/elcl_");
+    }
     Buf_add(&path, Unit_lower(name));
     Buf_add(&path, ".elc");
     Define_location(out, path.data, 1, 0, 0);
@@ -2668,6 +2680,35 @@ static char* Unit_lib(char* path)
     return lib.data;
 }
 
+static int Unit_is_prelude(String name)
+{
+    for (int i = 0; Unit_prelude_name(i) != 0; i++)
+    {
+        if (String_is(name, Unit_prelude_name(i)))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static char* Unit_prelude_dir(char* path)
+{
+    char* env = (getenv("ELCP_PATH"));
+    Buf dir = (Buf){ 0 };
+    if (env != 0)
+    {
+        return env;
+    }
+    Buf_add(&dir, Path_dir(path));
+    Buf_add(&dir, "/../elc_prelude");
+    if (!Unit_is_dir(dir.data) && Unit_installed_prelude() != 0)
+    {
+        return Unit_installed_prelude();
+    }
+    return dir.data;
+}
+
 static void Dynarr_push_Place(Dynarr_Place* self, Place value)
 {
     if (self->len == self->cap)
@@ -2759,6 +2800,28 @@ static char* Unit_installed(void)
 {
 #ifdef ELCL_DEFAULT
     return ELCL_DEFAULT;
+#else
+    return 0;
+#endif
+}
+
+static char* Unit_prelude_name(int i)
+{
+    if (i == 0)
+    {
+        return "Maybe";
+    }
+    if (i == 1)
+    {
+        return "Result";
+    }
+    return 0;
+}
+
+static char* Unit_installed_prelude(void)
+{
+#ifdef ELCP_DEFAULT
+    return ELCP_DEFAULT;
 #else
     return 0;
 #endif

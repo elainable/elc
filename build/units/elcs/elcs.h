@@ -8,9 +8,10 @@
 #include <strings.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"
-#include "elcl_maybe.h"
 #include "elcl_buf.h"
 #include "elcl_file.h"
 #include "elcl_path.h"

@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include elcl::{String, Maybe, Result, Stream, Utf8}
+#include elcl::{String, Stream, Utf8}
 
 func half(int n) -> Maybe<int>
 {

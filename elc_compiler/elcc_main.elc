@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#include elcl::{C, String, Mem, Maybe, Buf, File, Dynarr}
+#include elcl::{C, String, Mem, Buf, File, Dynarr}
 #include <locale.h>
 #include <wchar.h>
 #include <unistd.h>

@@ -1,6 +1,8 @@
 #ifndef ELC_ELCC_AST_H
 #define ELC_ELCC_AST_H
 
+#include "elcp_maybe.h"
+#include "elcp_result.h"
 #include "elcl_mem.h"
 #include "elcl_c.h"
 #include "elcl_string.h"

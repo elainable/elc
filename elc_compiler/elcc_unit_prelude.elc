@@ -1,0 +1,67 @@
+#module "./elcc_unit.elc"
+
+// The prelude: what the compiler itself knows by name (`?=` and `?` use Maybe and Result).
+// It goes with the compiler, so every file sees it without an #include.
+// the i-th name in loading order, 0 after the last
+static func Unit::prelude_name(int i) -> c_string
+{
+    if (i == 0)
+    {
+        return "Maybe";
+    }
+
+    if (i == 1)
+    {
+        return "Result";
+    }
+
+    return 0;
+}
+
+static func Unit::is_prelude(String name) -> int
+{
+    for (int i = 0; Unit::prelude_name(i) != 0; i++)
+    {
+        if (String::is(name, Unit::prelude_name(i)))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// load the prelude for the file at path, in order, up to the file itself when it is part of it
+static func Unit::use_prelude(Unit* self, c_string path)
+{
+    c_string real = Path::real(path);
+
+    for (int i = 0; Unit::prelude_name(i) != 0; i++)
+    {
+        Buf part = Buf {};
+
+        Buf::add(&part, self.prelude);
+        Buf::add(&part, "/elcp_");
+        Buf::add(&part, Unit::lower(String::from_c(Unit::prelude_name(i))));
+        Buf::add(&part, ".elc");
+
+        if (Path::same(Path::real(part.data), real))
+        {
+            return;
+        }
+
+        if (Unit::open(self, part.data) < 0)
+        {
+            Diag diag = Diag {
+                .file = path,
+                .line = 1,
+                .msg = "no prelude file",
+                .name = String::from_c(part.data),
+            };
+
+            Dynarr::push(&self.diags, diag);
+
+            return;
+        }
+    }
+}

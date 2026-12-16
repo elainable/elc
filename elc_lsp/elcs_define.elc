@@ -171,13 +171,23 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
 
     String name = Define::name(doc, line, column);
 
-    if (!String::has(text, '{') || name.len == 0 || String::is(name, "elcl"))
+    if (!String::has(text, '{') || name.len == 0 || String::is(name, "elcl") || String::is(name, "elcp"))
     {
         return 0;
     }
 
-    Buf::add(&path, Unit::lib(doc.path));
-    Buf::add(&path, "/elcl_");
+    // Maybe in elcl::{Maybe} is the prelude's
+    if (Unit::is_prelude(name))
+    {
+        Buf::add(&path, Unit::prelude_dir(doc.path));
+        Buf::add(&path, "/elcp_");
+    }
+    else
+    {
+        Buf::add(&path, Unit::lib(doc.path));
+        Buf::add(&path, "/elcl_");
+    }
+
     Buf::add(&path, Unit::lower(name));
     Buf::add(&path, ".elc");
     Define::location(out, path.data, 1, 0, 0);
