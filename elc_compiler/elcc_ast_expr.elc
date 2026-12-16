@@ -29,6 +29,9 @@ enum ExprKind
 
     // x?: the value of a Maybe or Result in lhs, or a return of its Nothing or Fail
     Try,
+
+    // do { ... }: its stats, the value of a T x =, an x = or a return
+    Do,
 }
 
 struct FieldInit
@@ -70,6 +73,6 @@ struct Expr
     // StructLit
     Dynarr<FieldInit>   fields;
 
-    // Block
+    // Block, Do
     Dynarr<Stat>        stats;
 }

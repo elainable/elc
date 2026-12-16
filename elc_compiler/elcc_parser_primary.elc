@@ -23,6 +23,12 @@ static func Parser::primary(Parser* self) -> Expr
         return Parser::inline_c(self);
     }
 
+    // before a struct literal: do { is not a struct named do
+    if (Parser::eat(self, "do"))
+    {
+        return Parser::do_block(self, token);
+    }
+
     if (Parser::is_lambda(*self))
     {
         return Parser::lambda(self, token);

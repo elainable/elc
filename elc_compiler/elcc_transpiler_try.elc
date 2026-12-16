@@ -33,12 +33,49 @@ func Transpiler::tries(Transpiler* self, Expr* expr)
 // Maybe_int elc_try0 = f(); if (elc_try0.kind == MaybeKind_Nothing) { return ...; }
 static func Transpiler::try_check(Transpiler* self, Expr* expr)
 {
+    int kind = Transpiler::try_keep(self, expr);
+
+    if (kind == 0)
+    {
+        return;
+    }
+
+    Type ret = Eval::unalias(&self.eval, Eval::resolve(&self.eval, self.eval.current.type[0]).value);
+    Stat stat = Stat {
+        .kind = StatKind::Return,
+        .line = expr.line,
+        .expr = Mem::box(Transpiler::try_return(expr, kind, ret)),
+    };
+
+    // with defers the return is a block already
+    if (self.defers.len > 0)
+    {
+        Transpiler::ret(self, &stat);
+        Transpiler::newline(self);
+
+        return;
+    }
+
+    Buf::add(self.out, "{");
+    self.indent++;
+    Transpiler::newline(self);
+    Transpiler::ret(self, &stat);
+    self.indent--;
+    Transpiler::newline(self);
+    Buf::add(self.out, "}");
+    Transpiler::newline(self);
+}
+
+// Maybe_int elc_try0 = f(); if (elc_try0.kind == MaybeKind_Nothing), for what leaves to
+// follow; 1 for a Maybe, 2 for a Result, 0 when its type is not known and nothing is written
+static func Transpiler::try_keep(Transpiler* self, Expr* expr) -> int
+{
     Maybe<Type> type = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs));
     Buf         name = Buf {};
 
     if (type.kind == MaybeKind::Nothing)
     {
-        return;
+        return 0;
     }
 
     Buf::addf(&name, "elc_try%d", self.tries++);
@@ -49,43 +86,18 @@ static func Transpiler::try_check(Transpiler* self, Expr* expr)
     Transpiler::value(self, expr.lhs);
     Buf::add(self.out, ";");
     Eval::push_var(&self.eval, type, expr.text, expr.line);
-
-    Stat ret = Stat {
-        .kind = StatKind::Return,
-        .line = expr.line,
-        .expr = Mem::box(Transpiler::try_return(self, expr, Eval::try_kind(type.value))),
-    };
-
     Transpiler::newline(self);
     Buf::add(self.out, "if (");
     Buf::add_str(self.out, expr.text);
     Buf::add(self.out, Eval::try_kind(type.value) == 1 ? ".kind == MaybeKind_Nothing)" : ".kind == ResultKind_Fail)");
     Transpiler::newline(self);
 
-    // with defers the return is a block already
-    if (self.defers.len > 0)
-    {
-        Transpiler::ret(self, &ret);
-        Transpiler::newline(self);
-
-        return;
-    }
-
-    Buf::add(self.out, "{");
-    self.indent++;
-    Transpiler::newline(self);
-    Transpiler::ret(self, &ret);
-    self.indent--;
-    Transpiler::newline(self);
-    Buf::add(self.out, "}");
-    Transpiler::newline(self);
+    return Eval::try_kind(type.value);
 }
 
-// what x? returns: Maybe::nothing::<U>(), or Result::fail::<U, E>(elc_try0.error)
-static func Transpiler::try_return(Transpiler* self, Expr* expr, int kind) -> Expr
+// what x? leaves with, as a ret: Maybe::nothing::<U>(), or Result::fail::<U, E>(elc_try0.error)
+static func Transpiler::try_return(Expr* expr, int kind, Type ret) -> Expr
 {
-    Type ret = Eval::unalias(&self.eval, Eval::resolve(&self.eval, self.eval.current.type[0]).value);
-
     Expr callee = Expr {
         .kind = ExprKind::Path,
         .line = expr.line,

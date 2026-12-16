@@ -1,0 +1,226 @@
+// do { ... } gives a Maybe or a Result: T x <- m binds the value of m or leaves the block
+// with its Nothing or Fail, yield v gives v. Locals around it are seen
+#include <stdio.h>
+#include elcl::{C}
+
+struct User
+{
+    int id;
+    int row;
+}
+
+func User::from(int id, int row) -> User
+{
+    return User { .id = id, .row = row };
+}
+
+func find(c_string name) -> Maybe<int>
+{
+    if (name[0] == 'x')
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just((int)name[0]);
+}
+
+func query(int db, int id) -> Maybe<int>
+{
+    if (id == db)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(id * 10 + db);
+}
+
+func lookup(int k) -> Maybe<int>
+{
+    if (k > 5)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(k * 100);
+}
+
+func parse(c_string text) -> Result<int, c_string>
+{
+    if (text[0] < '0' || text[0] > '9')
+    {
+        return Result::fail("not a digit");
+    }
+
+    return Result::success(text[0] - '0');
+}
+
+func show(c_string what, Maybe<int> m)
+{
+    if (int v <- m)
+    {
+        printf("%s: %d\n", what, v);
+    }
+    else
+    {
+        printf("%s: Nothing\n", what);
+    }
+}
+
+func show_user(Maybe<User> u)
+{
+    if (User user <- u)
+    {
+        printf("user %d %d\n", user.id, user.row);
+    }
+    else
+    {
+        printf("user Nothing\n");
+    }
+}
+
+func show_result(Result<int, c_string> r)
+{
+    if (r.kind == ResultKind::Success)
+    {
+        printf("success %d\n", r.value);
+    }
+    else
+    {
+        printf("fail %s\n", r.error);
+    }
+}
+
+func user(c_string name, int db) -> Maybe<User>
+{
+    return do {
+        int id <- find(name);
+        int row <- query(db, id);
+        yield User::from(id, row);
+    };
+}
+
+func sum(c_string a, int k) -> Result<int, c_string>
+{
+    return do {
+        int x <- parse(a);
+        int y <- Maybe::or_fail(lookup(k), "missing");
+        yield x + y;
+    };
+}
+
+// ? and return in a do block leave the func, not the block
+func early(int n) -> Maybe<int>
+{
+    Maybe<int> m = do {
+        int a <- lookup(n);
+        int b = lookup(n + 1)?;
+
+        if (a > 300)
+        {
+            return Maybe::just(-1);
+        }
+
+        yield a + b;
+    };
+
+    printf("early %d got to the end\n", n);
+
+    return m;
+}
+
+func with_defer(int n) -> Maybe<int>
+{
+    defer printf("(defer) ");
+
+    return do {
+        int a <- lookup(n);
+        yield a + 1;
+    };
+}
+
+func main() -> int
+{
+    int db = 3;
+
+    Maybe<User> u = do {
+        int id <- find("a");
+        int row <- query(db, id);
+        yield User::from(id, row);
+    };
+
+    show_user(u);
+    show_user(user("xyz", 3));
+    show_user(user("c", 99));
+
+    show_result(sum("4", 1));
+    show_result(sum("x", 1));
+    show_result(sum("7", 7));
+
+    // the assignment form; a yield in an if, a <- in an else if
+    Maybe<int> m = Maybe::nothing();
+
+    for (int i = 0; i < 4; i++)
+    {
+        m = do {
+            int a <- lookup(i);
+
+            if (i == 1)
+            {
+                yield -a;
+            }
+            else if (i == 2)
+            {
+                int b <- lookup(i * 3);
+            }
+
+            int c <- lookup(i + 1);
+            yield a + c;
+        };
+        show("assign", m);
+    }
+
+    // nested; x of the block is not the x it goes to
+    Maybe<int> x = do {
+        int x <- lookup(1);
+        Maybe<int> inner = do {
+            int b <- lookup(9);
+            yield b;
+        };
+        int c <- Maybe::just(Maybe::or(inner, 7));
+        yield x + c;
+    };
+
+    show("nested", x);
+
+    // break and continue of a loop in a do block stay in it
+    Maybe<int> loop = do {
+        int total = 0;
+
+        for (int i = 0; i < 10; i++)
+        {
+            if (i == 7)
+            {
+                break;
+            }
+
+            if (i % 2 != 0)
+            {
+                continue;
+            }
+
+            total += i;
+        }
+
+        int y <- lookup(2);
+        yield total + y;
+    };
+
+    show("loop", loop);
+    show("early 1", early(1));
+    show("early 5", early(5));
+    show("early 4", early(4));
+    show("defer 2", with_defer(2));
+    show("defer 9", with_defer(9));
+
+    return 0;
+}

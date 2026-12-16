@@ -1,0 +1,78 @@
+func m() -> Maybe<int>
+{
+    return Maybe::just(1);
+}
+
+func r() -> Result<int, char*>
+{
+    return Result::success::<int, char*>(1);
+}
+
+func other() -> Result<int, int>
+{
+    return Result::success::<int, int>(1);
+}
+
+func take(Maybe<int> v) -> int
+{
+    return 0;
+}
+
+func places() -> Maybe<int>
+{
+    take(do { yield 1; });
+
+    int n = do {
+        yield 1;
+    };
+
+    static Maybe<int> s = do {
+        yield 1;
+    };
+
+    Maybe<int> a = do {
+        int x <- m();
+    };
+
+    Result<int, char*> b = do {
+        int x <- m();
+        int y <- other();
+        yield x + y;
+    };
+
+    Maybe<int> c = do {
+        int x <- r();
+        yield x;
+    };
+
+    Maybe<int> d = do {
+        for (int i = 0; i < 3; i++)
+        {
+            int x <- m();
+            yield x;
+        }
+
+        while (n > 0)
+        {
+            break;
+        }
+
+        switch (n)
+        {
+            case 1:
+                break;
+            default:
+                continue;
+        }
+
+        break;
+        continue;
+        defer take(m());
+        yield "no";
+    };
+
+    int e <- m();
+    yield 2;
+
+    return m();
+}

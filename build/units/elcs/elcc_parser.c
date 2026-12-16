@@ -36,6 +36,8 @@ static void Parser_cond(Parser* self, Stat* stat);
 static Stat Parser_if_stat(Parser* self, Stat stat);
 static int Parser_is_var_cond(Parser self);
 static Stat Parser_for_stat(Parser* self, Stat stat);
+static Expr Parser_do_block(Parser* self, Token token);
+static void Parser_bind(Parser* self, Stat* stat);
 static int Parser_is_var(Parser self);
 static int Parser_is_var_init(Parser self);
 static int Parser_is_bind(Parser self);
@@ -831,6 +833,10 @@ static Expr Parser_primary(Parser* self)
     {
         return Parser_inline_c(self);
     }
+    if (Parser_eat(self, "do"))
+    {
+        return Parser_do_block(self, token);
+    }
     if (Parser_is_lambda(*self))
     {
         return Parser_lambda(self, token);
@@ -1037,9 +1043,18 @@ Stat Parser_stat(Parser* self)
     {
         stat.kind = StatKind_Continue;
     }
+    else if (Parser_eat(self, "yield"))
+    {
+        stat.kind = StatKind_Yield;
+        stat.expr = Mem_box_Expr(Parser_expr(self));
+    }
     else if (Parser_is_var(*self))
     {
         stat = Parser_var(self, stat);
+        if (Parser_is_bind(*self))
+        {
+            Parser_bind(self, &stat);
+        }
     }
     else
     {
@@ -1126,13 +1141,8 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
         stat.init = Mem_box_Stat(Parser_var(self, (Stat){ .kind = StatKind_Expr, .line = self->token.line, }));
         if (Parser_is_bind(*self))
         {
-            stat.text = String_from_c("<-");
-            Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
-            Parser_eat_bind(self);
-            char* start = self->token.text.data;
-            unwrap.lhs = Mem_box_Expr(Parser_expr(self));
-            unwrap.span = Parser_span(self, start);
-            stat.init->decl->body = Mem_box_Expr(unwrap);
+            Parser_bind(self, stat.init);
+            stat.text = stat.init->text;
         }
         Parser_expect(self, ")");
         stat.body = Mem_box_Expr(Parser_block(self));
@@ -1193,6 +1203,26 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
     Parser_expect(self, ")");
     stat.body = Mem_box_Expr(Parser_block(self));
     return stat;
+}
+
+static Expr Parser_do_block(Parser* self, Token token)
+{
+    Expr expr = Parser_block(self);
+    expr.kind = ExprKind_Do;
+    expr.line = token.line;
+    expr.span = token.text;
+    return expr;
+}
+
+static void Parser_bind(Parser* self, Stat* stat)
+{
+    Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
+    Parser_eat_bind(self);
+    char* start = self->token.text.data;
+    unwrap.lhs = Mem_box_Expr(Parser_expr(self));
+    unwrap.span = Parser_span(self, start);
+    stat->text = String_from_c("<-");
+    stat->decl->body = Mem_box_Expr(unwrap);
 }
 
 static int Parser_is_var(Parser self)

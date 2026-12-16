@@ -23,7 +23,7 @@ static func Complete::words(Eval* eval, Buf* out)
 {
     Dynarr<String> spaces = Dynarr<String> {};
 
-    Complete::list(out, "func struct union enum typedef trait impl static const return defer if else while for switch case default break continue inline sizeof ", 14);
+    Complete::list(out, "func struct union enum typedef trait impl static const return defer do yield if else while for switch case default break continue inline sizeof ", 14);
     Complete::list(out, "int char long float double void ", 22);
 
     for (int i = 0; i < eval.decls.len; i++)

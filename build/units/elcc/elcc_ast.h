@@ -80,6 +80,7 @@ typedef enum
     ExprKind_ArrayLit,
     ExprKind_Type,
     ExprKind_Try,
+    ExprKind_Do,
 } ExprKind;
 
 typedef struct FieldInit FieldInit;
@@ -106,6 +107,7 @@ typedef enum
     StatKind_Case,
     StatKind_Default,
     StatKind_Defer,
+    StatKind_Yield,
     StatKind_Directive,
 } StatKind;
 

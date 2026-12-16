@@ -3,14 +3,19 @@
 // the type of an expression statement, else void
 func Eval::stat(Eval* self, Stat* stat) -> Maybe<Type>
 {
-    int try_ok = self.try_ok;
+    int     try_ok = self.try_ok;
+    int     do_jump = self.do_jump;
+    Expr*   do_here = self.do_here;
 
-    self.try_ok = (stat.kind == StatKind::Expr || stat.kind == StatKind::Decl || stat.kind == StatKind::Return)
-        && !self.in_for_init && self.in_defer == 0;
+    self.try_ok = (stat.kind == StatKind::Expr || stat.kind == StatKind::Decl || stat.kind == StatKind::Return
+        || stat.kind == StatKind::Yield) && !self.in_for_init && self.in_defer == 0;
+    Eval::do_stat(self, stat);
 
     Maybe<Type> type = Eval::stat_kind(self, stat);
 
     self.try_ok = try_ok;
+    self.do_jump = do_jump;
+    self.do_here = do_here;
 
     return type;
 }
@@ -22,9 +27,17 @@ static func Eval::stat_kind(Eval* self, Stat* stat) -> Maybe<Type>
         return Eval::expr(self, stat.expr);
     }
 
-    if (stat.kind == StatKind::Decl)
+    if (stat.kind == StatKind::Decl && String::is(stat.text, "<-"))
+    {
+        Eval::bind(self, stat);
+    }
+    else if (stat.kind == StatKind::Decl)
     {
         Eval::var(self, stat.decl);
+    }
+    else if (stat.kind == StatKind::Yield)
+    {
+        Eval::yield(self, stat);
     }
     else if (stat.kind == StatKind::For)
     {

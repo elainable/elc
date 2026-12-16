@@ -15,6 +15,9 @@ enum StatKind
     Default,
     Defer,
 
+    // yield v; in a do block: v is what it gives
+    Yield,
+
     // a # line in a block: #ifdef X, #else, #endif, #define, #undef; C reads it
     Directive,
 }
@@ -24,13 +27,14 @@ struct Stat
     StatKind    kind;
     int         line;
 
-    // Expr, Return value / If, While, For: cond / Switch: value / Case: label
+    // Expr, Return, Yield value / If, While, For: cond / Switch: value / Case: label
     Expr*       expr;
 
     // Decl / Directive: the macro of a #define
     Decl*       decl;
 
-    // Directive: the whole line, like #ifdef DEBUG / If: <- of if (T x <- m)
+    // Directive: the whole line, like #ifdef DEBUG / If: <- of if (T x <- m) /
+    // Decl: <- of T x <- m; in a do block, body is a Try of m
     String      text;
 
     // If: then / While, For, Switch: body

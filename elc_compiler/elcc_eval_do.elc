@@ -1,0 +1,177 @@
+#module "./elcc_eval.elc"
+
+// the do block of T x = do { ... };, x = do { ... }; or return do { ... };, else 0.
+// Not a static one: C gives it its value once, before the func runs
+func Eval::do_place(Eval* self, Stat* stat) -> Expr*
+{
+    Expr* value = 0;
+
+    if (stat.kind == StatKind::Decl && !stat.decl.is_static && !self.in_for_init)
+    {
+        value = stat.decl.body;
+    }
+    else if (stat.kind == StatKind::Expr && stat.expr.kind == ExprKind::Assign && String::is(stat.expr.text, "="))
+    {
+        value = stat.expr.rhs;
+    }
+    else if (stat.kind == StatKind::Return)
+    {
+        value = stat.expr;
+    }
+
+    return value != 0 && value.kind == ExprKind::Do ? value : 0;
+}
+
+// a do block is a do { } while (0) in C: a break or continue that is not in a loop or
+// switch of it would leave it, and a defer would not run at its <- and yield
+static func Eval::do_stat(Eval* self, Stat* stat)
+{
+    self.do_here = Eval::do_place(self, stat);
+
+    if (stat.kind == StatKind::For || stat.kind == StatKind::While)
+    {
+        self.do_jump = 2;
+    }
+    else if (stat.kind == StatKind::Switch && self.do_jump == 0)
+    {
+        self.do_jump = 1;
+    }
+
+    if (!self.in_do)
+    {
+        return;
+    }
+
+    if (stat.kind == StatKind::Defer)
+    {
+        Eval::error(self, stat.line, String {}, "a do block cannot have a", String::from_c("defer"));
+    }
+    else if ((stat.kind == StatKind::Break && self.do_jump == 0) || (stat.kind == StatKind::Continue && self.do_jump < 2))
+    {
+        Eval::error(self, stat.line, String {}, "cannot leave a do block with", String::from_c(stat.kind == StatKind::Break ? "break" : "continue"));
+    }
+}
+
+// do { ... }: it gives what it goes to, want, a Maybe or a Result
+func Eval::do_expr(Eval* self, Expr* expr, Type want) -> Maybe<Type>
+{
+    int         in_do = self.in_do;
+    Maybe<Type> do_type = self.do_type;
+    int         do_jump = self.do_jump;
+    Maybe<Type> type = Maybe::nothing::<Type>();
+
+    if (expr != self.do_here)
+    {
+        Eval::error(self, expr.line, expr.span, "a do block goes in a declaration, an assignment or a return", String {});
+    }
+    else
+    {
+        type = Eval::unalias_maybe(self, Eval::resolve(self, want.name.len > 0 ? want : Type::named("void")));
+    }
+
+    if (type.kind == MaybeKind::Just && Eval::try_kind(type.value) == 0)
+    {
+        Eval::error(self, expr.line, expr.span, "a do block gives a Maybe or a Result, not", Type::text(type.value));
+        type = Maybe::nothing::<Type>();
+    }
+
+    // so C never runs past its end with nothing given
+    if (expr.stats.len == 0 || expr.stats.data[expr.stats.len - 1].kind != StatKind::Yield)
+    {
+        Eval::error(self, expr.line, expr.span, "a do block ends with a", String::from_c("yield"));
+    }
+
+    self.in_do = 1;
+    self.do_type = type;
+    self.do_jump = 0;
+    self.do_here = 0;
+    Eval::block(self, expr);
+    self.in_do = in_do;
+    self.do_type = do_type;
+    self.do_jump = do_jump;
+
+    return type;
+}
+
+// T x <- m; in a do block: x is the value of m, else the block gives its Nothing or Fail
+static func Eval::bind(Eval* self, Stat* stat)
+{
+    Decl*       decl = stat.decl;
+    Maybe<Type> type = Eval::resolve(self, decl.type[0]);
+    Maybe<Type> got = Eval::unalias_maybe(self, Eval::expr(self, decl.body.lhs));
+
+    Eval::declare_ok(self, decl.name, decl.line);
+
+    if (type.kind == MaybeKind::Just)
+    {
+        Eval::type_ok(self, type.value, decl.line);
+    }
+
+    if (!self.in_do)
+    {
+        Eval::error(self, stat.line, String {}, "only in a do block or an if:", String::from_c("<-"));
+    }
+    else if (self.do_jump > 0)
+    {
+        Eval::error(self, stat.line, String {}, "cannot leave a do block from a loop or switch with", String::from_c("<-"));
+    }
+
+    if (got.kind == MaybeKind::Just && Eval::try_kind(got.value) == 0)
+    {
+        Eval::expected(self, decl.line, decl.body.span, "<- expected a Maybe or a Result", String {}, Type::text(got.value));
+    }
+    else if (got.kind == MaybeKind::Just)
+    {
+        Eval::bind_fits(self, decl, got.value);
+        Eval::check(self, decl.line, decl.body.span, type, Maybe::just(got.value.args.data[0]));
+    }
+
+    Eval::push_var(self, type, decl.name, decl.line);
+}
+
+// the Nothing or Fail of m is what the do block gives: a Maybe in a Maybe one, a Result
+// with the same error in a Result one
+static func Eval::bind_fits(Eval* self, Decl* decl, Type got)
+{
+    if (!self.in_do || self.do_type.kind == MaybeKind::Nothing)
+    {
+        return;
+    }
+
+    Type    block = self.do_type.value;
+    int     kind = Eval::try_kind(got);
+
+    if (kind == 1 && Eval::try_kind(block) == 2)
+    {
+        Eval::error(self, decl.line, decl.body.span, "a Maybe has no error for a Result do block: use", String::from_c("Maybe::or_fail(m, error)"));
+    }
+    else if (kind == 2 && Eval::try_kind(block) == 1)
+    {
+        Eval::expected(self, decl.line, decl.body.span, "<- in a Maybe do block expected a Maybe", String {}, Type::text(got));
+    }
+    else if (kind == 2 && !Type::same(block.args.data[1], got.args.data[1]))
+    {
+        Eval::expected(self, decl.line, decl.body.span, "<- expected the error of the do block", Type::text(block.args.data[1]), Type::text(got.args.data[1]));
+    }
+}
+
+// yield v; gives Maybe::just(v) or Result::success(v) and leaves the do block
+static func Eval::yield(Eval* self, Stat* stat)
+{
+    Maybe<Type> want = Maybe::nothing::<Type>();
+
+    if (!self.in_do)
+    {
+        Eval::error(self, stat.line, String {}, "only in a do block:", String::from_c("yield"));
+    }
+    else if (self.do_jump > 0)
+    {
+        Eval::error(self, stat.line, String {}, "cannot leave a do block from a loop or switch with", String::from_c("yield"));
+    }
+    else if (self.do_type.kind == MaybeKind::Just)
+    {
+        want = Maybe::just(self.do_type.value.args.data[0]);
+    }
+
+    Eval::check(self, stat.line, stat.expr.span, want, Eval::expr_to(self, stat.expr, want.kind == MaybeKind::Just ? want.value : Type {}));
+}

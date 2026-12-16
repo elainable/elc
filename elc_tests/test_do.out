@@ -1,0 +1,18 @@
+user 97 973
+user Nothing
+user Nothing
+success 104
+fail not a digit
+fail missing
+assign: 100
+assign: -100
+assign: Nothing
+assign: 700
+nested: 107
+loop: 212
+early 1 got to the end
+early 1: 300
+early 5: Nothing
+early 4: -1
+(defer) defer 2: 201
+(defer) defer 9: Nothing

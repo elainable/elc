@@ -28,6 +28,7 @@
 #include "./elcc_eval_directive.elc"
 #include "./elcc_eval_try.elc"
 #include "./elcc_eval_stat.elc"
+#include "./elcc_eval_do.elc"
 #include "./elcc_eval_struct.elc"
 #include "./elcc_eval_func.elc"
 
@@ -62,6 +63,14 @@ struct Eval
     // of it runs, like after && or in a loop condition; C gets it before the statement
     int             try_ok;
     int             in_for_init;
+
+    // in a do block: the Maybe or Result it gives, none when not known. do_jump is 1 in a
+    // switch of it, 2 in a loop: a break there does not leave the block. do_here is the
+    // do block the statement being checked may have
+    int             in_do;
+    Maybe<Type>     do_type;
+    int             do_jump;
+    Expr*           do_here;
 
     // #macro uses being expanded inside each other: a macro that uses itself stops
     int             macro_depth;

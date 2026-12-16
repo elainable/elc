@@ -68,6 +68,10 @@ struct Transpiler
     // how many x? were written: each is kept in its own elc_try<n>
     int                 tries;
 
+    // the do block being written: the C variable that gets what it gives, and its type
+    String              do_name;
+    Type                do_type;
+
     // C names of the decls, and of the generic structs and funcs written so far, to their elc
     // names: Maybe<int> is Maybe_int. Two elc names with one C name are in diags
     HashMap<String, String> decl_names;

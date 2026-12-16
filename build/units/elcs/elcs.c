@@ -1029,7 +1029,7 @@ static void Complete_list(Buf* out, char* words, int kind)
 static void Complete_words(Eval* eval, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
-    Complete_list(out, "func struct union enum typedef trait impl static const return defer if else while for switch case default break continue inline sizeof ", 14);
+    Complete_list(out, "func struct union enum typedef trait impl static const return defer do yield if else while for switch case default break continue inline sizeof ", 14);
     Complete_list(out, "int char long float double void ", 22);
     for (int i = 0; i < eval->decls.len; i++)
     {
@@ -2229,7 +2229,7 @@ Buf Rename_run(Server* server, Doc* doc, int line, int column, String name)
 
 static int Semantic_is_keyword(String name)
 {
-    return String_is(name, "if") || String_is(name, "while") || String_is(name, "for") || String_is(name, "switch") || String_is(name, "return") || String_is(name, "func") || String_is(name, "struct") || String_is(name, "union") || String_is(name, "enum") || String_is(name, "typedef") || String_is(name, "static") || String_is(name, "inline") || String_is(name, "case") || String_is(name, "default") || String_is(name, "else") || String_is(name, "break") || String_is(name, "continue") || String_is(name, "true") || String_is(name, "false") || String_is(name, "sizeof") || String_is(name, "const") || String_is(name, "trait") || String_is(name, "impl") || String_is(name, "defer");
+    return String_is(name, "if") || String_is(name, "while") || String_is(name, "for") || String_is(name, "switch") || String_is(name, "return") || String_is(name, "func") || String_is(name, "struct") || String_is(name, "union") || String_is(name, "enum") || String_is(name, "typedef") || String_is(name, "static") || String_is(name, "inline") || String_is(name, "case") || String_is(name, "default") || String_is(name, "else") || String_is(name, "break") || String_is(name, "continue") || String_is(name, "true") || String_is(name, "false") || String_is(name, "sizeof") || String_is(name, "const") || String_is(name, "trait") || String_is(name, "impl") || String_is(name, "defer") || String_is(name, "do") || String_is(name, "yield");
 }
 
 static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next)

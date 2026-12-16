@@ -1,0 +1,16 @@
+23:10: error: a do block goes in a declaration, an assignment or a return
+25:13: error: a do block gives a Maybe or a Result, not `int`
+29:27: error: a do block goes in a declaration, an assignment or a return
+33:20: error: a do block ends with a `yield`
+38:18: error: a Maybe has no error for a Result do block: use `Maybe::or_fail(m, error)`
+39:18: error: <- expected the error of the do block `char*`, got `int`
+44:18: error: <- in a Maybe do block expected a Maybe, got `Result<int, char*>`
+51: error: cannot leave a do block from a loop or switch with `<-`
+52: error: cannot leave a do block from a loop or switch with `yield`
+65: error: cannot leave a do block with `continue`
+68: error: cannot leave a do block with `break`
+69: error: cannot leave a do block with `continue`
+70: error: a do block cannot have a `defer`
+71:15: error: expected `int`, got `char*`
+74: error: only in a do block or an if: `<-`
+75: error: only in a do block: `yield`

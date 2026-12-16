@@ -1,0 +1,178 @@
+#module "./elcc_transpiler.elc"
+
+// 1 when stat was a do block, a <- or a yield in one, written here
+func Transpiler::do_stat(Transpiler* self, Stat* stat) -> int
+{
+    if (stat.kind == StatKind::Yield)
+    {
+        Transpiler::do_yield(self, stat);
+
+        return 1;
+    }
+
+    if (stat.kind == StatKind::Decl && String::is(stat.text, "<-"))
+    {
+        Transpiler::do_bind(self, stat.decl);
+
+        return 1;
+    }
+
+    Expr* block = Eval::do_place(&self.eval, stat);
+
+    if (block == 0)
+    {
+        return 0;
+    }
+
+    Transpiler::do_block(self, stat, block);
+
+    return 1;
+}
+
+// T x = do { ... };: T elc_do0; do { ... } while (0); T x = elc_do0;. The same for x = and
+// return; x is not seen in the block, so a name in it cannot hide it
+static func Transpiler::do_block(Transpiler* self, Stat* stat, Expr* block)
+{
+    Maybe<Type> type = Transpiler::do_target(self, stat);
+    String      name = self.do_name;
+    Type        do_type = self.do_type;
+    Buf         text = Buf {};
+
+    if (type.kind == MaybeKind::Nothing)
+    {
+        return;
+    }
+
+    Transpiler::tries(self, stat.expr);
+    Buf::addf(&text, "elc_do%d", self.tries++);
+    self.do_name = Buf::text(text);
+    self.do_type = type.value;
+    Transpiler::declarator(self, type.value, self.do_name, Dynarr<Expr> {});
+    Buf::add(self.out, ";");
+    Eval::push_var(&self.eval, type, self.do_name, stat.line);
+    Transpiler::newline(self);
+    Buf::add(self.out, "do");
+    Transpiler::newline(self);
+    Transpiler::block(self, block);
+    Buf::add(self.out, " while (0);");
+    Transpiler::newline(self);
+
+    Expr value = Expr {
+        .kind = ExprKind::Path,
+        .line = stat.line,
+    };
+
+    Dynarr::push(&value.path, self.do_name);
+    self.do_name = name;
+    self.do_type = do_type;
+
+    if (stat.kind == StatKind::Decl)
+    {
+        Decl var = stat.decl[0];
+
+        var.body = Mem::box(value);
+        Transpiler::var(self, &var);
+    }
+    else if (stat.kind == StatKind::Expr)
+    {
+        Expr assign = stat.expr[0];
+
+        assign.rhs = Mem::box(value);
+        Transpiler::expr_stat(self, &assign);
+    }
+    else
+    {
+        Stat ret = stat[0];
+
+        ret.expr = Mem::box(value);
+        Transpiler::ret(self, &ret);
+    }
+}
+
+// the type of the variable, the assigned or what the func returns, as C writes it
+static func Transpiler::do_target(Transpiler* self, Stat* stat) -> Maybe<Type>
+{
+    Maybe<Type> type = Maybe::nothing::<Type>();
+
+    if (stat.kind == StatKind::Decl)
+    {
+        type = Eval::resolve(&self.eval, stat.decl.type[0]);
+    }
+    else if (stat.kind == StatKind::Expr)
+    {
+        type = Eval::expr(&self.eval, stat.expr.lhs);
+    }
+    else
+    {
+        type = Eval::resolve(&self.eval, self.eval.current.type[0]);
+    }
+
+    if (type.kind == MaybeKind::Just)
+    {
+        type.value = Eval::expand(&self.eval, type.value);
+    }
+
+    return type;
+}
+
+// T x <- m;: Maybe_T elc_try0 = m; if (elc_try0.kind == MaybeKind_Nothing) { elc_do0 =
+// Maybe_nothing_U(); break; } T x = elc_try0.value;
+static func Transpiler::do_bind(Transpiler* self, Decl* decl)
+{
+    Expr*   expr = decl.body;
+
+    Transpiler::tries(self, expr.lhs);
+
+    int     kind = Transpiler::try_keep(self, expr);
+    Expr    gives = Transpiler::try_return(expr, kind, self.do_type);
+    Decl    var = decl[0];
+
+    if (kind == 0)
+    {
+        return;
+    }
+
+    Buf::add(self.out, "{");
+    self.indent++;
+    Transpiler::newline(self);
+    Transpiler::do_give(self, &gives);
+    self.indent--;
+    Transpiler::newline(self);
+    Buf::add(self.out, "}");
+    Transpiler::newline(self);
+    var.body = Mem::box(Transpiler::try_field(expr, "value"));
+    Transpiler::var(self, &var);
+}
+
+// yield v;: elc_do0 = Maybe_just_T(v); break;
+static func Transpiler::do_yield(Transpiler* self, Stat* stat)
+{
+    Expr callee = Expr {
+        .kind = ExprKind::Path,
+        .line = stat.line,
+        .types = self.do_type.args,
+    };
+
+    Expr call = Expr {
+        .kind = ExprKind::Call,
+        .line = stat.line,
+    };
+
+    Transpiler::tries(self, stat.expr);
+    Dynarr::push(&callee.path, String::from_c(Eval::try_kind(self.do_type) == 1 ? "Maybe" : "Result"));
+    Dynarr::push(&callee.path, String::from_c(Eval::try_kind(self.do_type) == 1 ? "just" : "success"));
+    Dynarr::push(&call.args, stat.expr[0]);
+    call.lhs = Mem::box(callee);
+    Transpiler::do_give(self, &call);
+}
+
+// elc_do0 = value; break;: what the do block gives, and out of it
+static func Transpiler::do_give(Transpiler* self, Expr* value)
+{
+    Buf::add_str(self.out, self.do_name);
+    Buf::add(self.out, " = ");
+    Transpiler::value(self, value);
+    Buf::add(self.out, ";");
+    Transpiler::newline(self);
+    Buf::add(self.out, "break;");
+}

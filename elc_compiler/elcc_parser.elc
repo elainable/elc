@@ -11,6 +11,7 @@
 #include "./elcc_parser_stat.elc"
 #include "./elcc_parser_block.elc"
 #include "./elcc_parser_if.elc"
+#include "./elcc_parser_do.elc"
 #include "./elcc_parser_var.elc"
 #include "./elcc_parser_decl.elc"
 #include "./elcc_parser_attr.elc"

@@ -4,6 +4,7 @@
 #include "./elcc_transpiler_if.elc"
 #include "./elcc_transpiler_defer.elc"
 #include "./elcc_transpiler_try.elc"
+#include "./elcc_transpiler_do.elc"
 
 func Transpiler::stat(Transpiler* self, Stat* stat)
 {
@@ -18,6 +19,12 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
     Transpiler::line(self, stat.line);
     Transpiler::at(self, self.at_file, stat.line);
     Transpiler::newline(self);
+
+    // do blocks, their <- and yield: each writes the x? in it itself
+    if (Transpiler::do_stat(self, stat))
+    {
+        return;
+    }
 
     // the x? in it come first
     if (stat.kind == StatKind::Expr || stat.kind == StatKind::Return)

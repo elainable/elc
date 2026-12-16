@@ -85,9 +85,10 @@ func main() -> int
 | Generics | `func Dynarr::push<T>(...)`, `struct Pair<A, B>`, `Dynarr::push(&d, 1)` (type args found), `return Maybe::nothing();` (from where it goes) |
 | Traits | `trait Hash<Self> { func hash(Self self) -> int; }`, `impl Hash for Point::hash(...)`, `<K: Hash + Eq>`, `K::hash(key)` |
 | Index | `d[i]` on a struct that impls `Index` |
-| Control | `if`, `while`, `for`, `switch`, `break`, `continue`, `return`, `defer` |
+| Control | `if`, `while`, `for`, `switch`, `break`, `continue`, `return`, `defer`, `do` |
 | `?` | `int c = Stream::next(&s)?;`: the value of a `Maybe` / `Result`, or return its `Nothing` / `Fail` (defers run). `Maybe::early_yield(m)` and `Result::early_yield(r)` are `m?` and `r?` with a name |
 | `if` with `<-` | `if (int c <- Stream::next(&s)) { ... } else { ... }` (`?=` is the older spelling): the body runs with the value, `else` when there is none; `c` is only in the body. `if (int c = v)` is as C++: the body runs when `c` is not 0, and a `?` in `v` returns as anywhere |
+| `do` | `Maybe<User> u = do { int id <- find(name); Row row <- query(db, id); yield User::from(row); };`: a `Nothing` / `Fail` of a `<-` is what `u` gets and the block is left, `yield v` gives `Maybe::just(v)` / `Result::success(v)`. In `T x = do`, `x = do` and `return do`; it ends with a `yield`. Locals around it are seen; `?` and `return` leave the func. A `Maybe` in a `Result` one: `Maybe::or_fail(m, error)`. No `<-` or `yield` in a loop or `switch` in it, no `defer`; `break` and `continue` only in its loops |
 | Ops | as in C, with `& \| ^ ~ << >>`, `a ? b : c`, `(T)x`, `sizeof`, `p - q` |
 
 - No `->`: `.` reads through pointers.

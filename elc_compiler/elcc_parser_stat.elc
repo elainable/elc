@@ -90,9 +90,20 @@ func Parser::stat(Parser* self) -> Stat
     {
         stat.kind = StatKind::Continue;
     }
+    else if (Parser::eat(self, "yield"))
+    {
+        stat.kind = StatKind::Yield;
+        stat.expr = Mem::box(Parser::expr(self));
+    }
     else if (Parser::is_var(*self))
     {
         stat = Parser::var(self, stat);
+
+        // T x <- m; in a do block
+        if (Parser::is_bind(*self))
+        {
+            Parser::bind(self, &stat);
+        }
     }
     else
     {

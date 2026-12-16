@@ -171,6 +171,15 @@ struct Dynarr_Diag
 };
 #endif
 
+#ifndef ELC_STRUCT_Maybe_Type
+#define ELC_STRUCT_Maybe_Type
+struct Maybe_Type
+{
+    MaybeKind kind;
+    Type value;
+};
+#endif
+
 struct Eval
 {
     Dynarr_Decl decls;
@@ -191,18 +200,13 @@ struct Eval
     int cond_depth;
     int try_ok;
     int in_for_init;
+    int in_do;
+    Maybe_Type do_type;
+    int do_jump;
+    Expr* do_here;
     int macro_depth;
     Type want;
 };
-
-#ifndef ELC_STRUCT_Maybe_Type
-#define ELC_STRUCT_Maybe_Type
-struct Maybe_Type
-{
-    MaybeKind kind;
-    Type value;
-};
-#endif
 
 struct CName
 {
@@ -372,6 +376,8 @@ void Eval_directives_ok(Eval* self, Expr* block);
 int Eval_try_kind(Type type);
 Maybe_Type Eval_try_expr(Eval* self, Expr* expr);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
+Expr* Eval_do_place(Eval* self, Stat* stat);
+Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want);
 void Eval_struct_decl(Eval* self, Decl* decl);
 void Eval_func(Eval* self, Decl* decl);
 

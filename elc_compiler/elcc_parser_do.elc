@@ -1,0 +1,32 @@
+#module "./elcc_parser.elc"
+
+// do { ... }: a block that gives a Maybe or a Result, left at its <- and yield
+static func Parser::do_block(Parser* self, Token token) -> Expr
+{
+    Expr expr = Parser::block(self);
+
+    expr.kind = ExprKind::Do;
+    expr.line = token.line;
+    expr.span = token.text;
+
+    return expr;
+}
+
+// `<- m` after the T x of stat: x is the value of m. In an if it goes to the else, in a do
+// block out of it; a Try keeps the C variable m is in
+static func Parser::bind(Parser* self, Stat* stat)
+{
+    Expr unwrap = Expr {
+        .kind = ExprKind::Try,
+        .line = self.token.line,
+    };
+
+    Parser::eat_bind(self);
+
+    c_string start = self.token.text.data;
+
+    unwrap.lhs = Mem::box(Parser::expr(self));
+    unwrap.span = Parser::span(self, start);
+    stat.text = String::from_c("<-");
+    stat.decl.body = Mem::box(unwrap);
+}

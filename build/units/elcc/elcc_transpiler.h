@@ -192,6 +192,8 @@ struct Transpiler
     Expr* call;
     int bare;
     int tries;
+    String do_name;
+    Type do_type;
     HashMap_String_String decl_names;
     HashMap_String_String made;
     Dynarr_String clashes;
@@ -272,6 +274,7 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_run_defers(Transpiler* self, int from);
 void Transpiler_tries(Transpiler* self, Expr* expr);
 void Transpiler_try_value(Transpiler* self, Expr* expr);
+int Transpiler_do_stat(Transpiler* self, Stat* stat);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_value(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);

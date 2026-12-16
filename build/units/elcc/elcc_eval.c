@@ -69,6 +69,10 @@ static void Eval_if_var(Eval* self, Stat* stat);
 static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
+static void Eval_do_stat(Eval* self, Stat* stat);
+static void Eval_bind(Eval* self, Stat* stat);
+static void Eval_bind_fits(Eval* self, Decl* decl, Type got);
+static void Eval_yield(Eval* self, Stat* stat);
 static Maybe_Type Maybe_just_Type(Type value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static Maybe_Type Maybe_nothing_Type(void);
@@ -1456,6 +1460,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_type_arg(self, expr);
         case ExprKind_Try:
         return Eval_try_expr(self, expr);
+        case ExprKind_Do:
+        return Eval_do_expr(self, expr, want);
         case ExprKind_ArrayLit:
         for (int i = 0; i < expr->args.len; i++)
         {
@@ -2505,9 +2511,14 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
 Maybe_Type Eval_stat(Eval* self, Stat* stat)
 {
     int try_ok = self->try_ok;
-    self->try_ok = (stat->kind == StatKind_Expr || stat->kind == StatKind_Decl || stat->kind == StatKind_Return) && !self->in_for_init && self->in_defer == 0;
+    int do_jump = self->do_jump;
+    Expr* do_here = self->do_here;
+    self->try_ok = (stat->kind == StatKind_Expr || stat->kind == StatKind_Decl || stat->kind == StatKind_Return || stat->kind == StatKind_Yield) && !self->in_for_init && self->in_defer == 0;
+    Eval_do_stat(self, stat);
     Maybe_Type type = Eval_stat_kind(self, stat);
     self->try_ok = try_ok;
+    self->do_jump = do_jump;
+    self->do_here = do_here;
     return type;
 }
 
@@ -2517,9 +2528,17 @@ static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
     {
         return Eval_expr(self, stat->expr);
     }
-    if (stat->kind == StatKind_Decl)
+    if (stat->kind == StatKind_Decl && String_is(stat->text, "<-"))
+    {
+        Eval_bind(self, stat);
+    }
+    else if (stat->kind == StatKind_Decl)
     {
         Eval_var(self, stat->decl);
+    }
+    else if (stat->kind == StatKind_Yield)
+    {
+        Eval_yield(self, stat);
     }
     else if (stat->kind == StatKind_For)
     {
@@ -2673,6 +2692,153 @@ static void Eval_ret(Eval* self, Stat* stat)
         span = stat->expr->span;
     }
     Eval_check(self, stat->line, span, want, got);
+}
+
+Expr* Eval_do_place(Eval* self, Stat* stat)
+{
+    Expr* value = 0;
+    if (stat->kind == StatKind_Decl && !stat->decl->is_static && !self->in_for_init)
+    {
+        value = stat->decl->body;
+    }
+    else if (stat->kind == StatKind_Expr && stat->expr->kind == ExprKind_Assign && String_is(stat->expr->text, "="))
+    {
+        value = stat->expr->rhs;
+    }
+    else if (stat->kind == StatKind_Return)
+    {
+        value = stat->expr;
+    }
+    return (value != 0 && value->kind == ExprKind_Do) ? value : 0;
+}
+
+static void Eval_do_stat(Eval* self, Stat* stat)
+{
+    self->do_here = Eval_do_place(self, stat);
+    if (stat->kind == StatKind_For || stat->kind == StatKind_While)
+    {
+        self->do_jump = 2;
+    }
+    else if (stat->kind == StatKind_Switch && self->do_jump == 0)
+    {
+        self->do_jump = 1;
+    }
+    if (!self->in_do)
+    {
+        return;
+    }
+    if (stat->kind == StatKind_Defer)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "a do block cannot have a", String_from_c("defer"));
+    }
+    else if ((stat->kind == StatKind_Break && self->do_jump == 0) || (stat->kind == StatKind_Continue && self->do_jump < 2))
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block with", String_from_c(stat->kind == StatKind_Break ? "break" : "continue"));
+    }
+}
+
+Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want)
+{
+    int in_do = self->in_do;
+    Maybe_Type do_type = self->do_type;
+    int do_jump = self->do_jump;
+    Maybe_Type type = Maybe_nothing_Type();
+    if (expr != self->do_here)
+    {
+        Eval_error(self, expr->line, expr->span, "a do block goes in a declaration, an assignment or a return", (String){ 0 });
+    }
+    else
+    {
+        type = Eval_unalias_maybe(self, Eval_resolve(self, want.name.len > 0 ? want : Type_named("void")));
+    }
+    if (type.kind == MaybeKind_Just && Eval_try_kind(type.value) == 0)
+    {
+        Eval_error(self, expr->line, expr->span, "a do block gives a Maybe or a Result, not", Type_text(type.value));
+        type = Maybe_nothing_Type();
+    }
+    if (expr->stats.len == 0 || expr->stats.data[expr->stats.len - 1].kind != StatKind_Yield)
+    {
+        Eval_error(self, expr->line, expr->span, "a do block ends with a", String_from_c("yield"));
+    }
+    self->in_do = 1;
+    self->do_type = type;
+    self->do_jump = 0;
+    self->do_here = 0;
+    Eval_block(self, expr);
+    self->in_do = in_do;
+    self->do_type = do_type;
+    self->do_jump = do_jump;
+    return type;
+}
+
+static void Eval_bind(Eval* self, Stat* stat)
+{
+    Decl* decl = stat->decl;
+    Maybe_Type type = Eval_resolve(self, decl->type[0]);
+    Maybe_Type got = Eval_unalias_maybe(self, Eval_expr(self, decl->body->lhs));
+    Eval_declare_ok(self, decl->name, decl->line);
+    if (type.kind == MaybeKind_Just)
+    {
+        Eval_type_ok(self, type.value, decl->line);
+    }
+    if (!self->in_do)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "only in a do block or an if:", String_from_c("<-"));
+    }
+    else if (self->do_jump > 0)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block from a loop or switch with", String_from_c("<-"));
+    }
+    if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
+    {
+        Eval_expected(self, decl->line, decl->body->span, "<- expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
+    }
+    else if (got.kind == MaybeKind_Just)
+    {
+        Eval_bind_fits(self, decl, got.value);
+        Eval_check(self, decl->line, decl->body->span, type, Maybe_just_Type(got.value.args.data[0]));
+    }
+    Eval_push_var(self, type, decl->name, decl->line);
+}
+
+static void Eval_bind_fits(Eval* self, Decl* decl, Type got)
+{
+    if (!self->in_do || self->do_type.kind == MaybeKind_Nothing)
+    {
+        return;
+    }
+    Type block = self->do_type.value;
+    int kind = Eval_try_kind(got);
+    if (kind == 1 && Eval_try_kind(block) == 2)
+    {
+        Eval_error(self, decl->line, decl->body->span, "a Maybe has no error for a Result do block: use", String_from_c("Maybe::or_fail(m, error)"));
+    }
+    else if (kind == 2 && Eval_try_kind(block) == 1)
+    {
+        Eval_expected(self, decl->line, decl->body->span, "<- in a Maybe do block expected a Maybe", (String){ 0 }, Type_text(got));
+    }
+    else if (kind == 2 && !Type_same(block.args.data[1], got.args.data[1]))
+    {
+        Eval_expected(self, decl->line, decl->body->span, "<- expected the error of the do block", Type_text(block.args.data[1]), Type_text(got.args.data[1]));
+    }
+}
+
+static void Eval_yield(Eval* self, Stat* stat)
+{
+    Maybe_Type want = Maybe_nothing_Type();
+    if (!self->in_do)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "only in a do block:", String_from_c("yield"));
+    }
+    else if (self->do_jump > 0)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block from a loop or switch with", String_from_c("yield"));
+    }
+    else if (self->do_type.kind == MaybeKind_Just)
+    {
+        want = Maybe_just_Type(self->do_type.value.args.data[0]);
+    }
+    Eval_check(self, stat->line, stat->expr->span, want, Eval_expr_to(self, stat->expr, want.kind == MaybeKind_Just ? want.value : (Type){ 0 }));
 }
 
 void Eval_struct_decl(Eval* self, Decl* decl)

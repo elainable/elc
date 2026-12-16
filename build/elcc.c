@@ -70,6 +70,11 @@ typedef struct Var Var;
 typedef struct Dynarr_Type Dynarr_Type;
 #endif
 typedef struct Type Type;
+#ifndef ELC_TYPEDEF_Maybe_Type
+#define ELC_TYPEDEF_Maybe_Type
+typedef struct Maybe_Type Maybe_Type;
+#endif
+typedef struct Expr Expr;
 typedef struct Buf Buf;
 #ifndef ELC_TYPEDEF_Dynarr_Inst
 #define ELC_TYPEDEF_Dynarr_Inst
@@ -81,7 +86,6 @@ typedef struct Inst Inst;
 typedef struct Dynarr_Stat Dynarr_Stat;
 #endif
 typedef struct Stat Stat;
-typedef struct Expr Expr;
 #ifndef ELC_TYPEDEF_HashMap_String_String
 #define ELC_TYPEDEF_HashMap_String_String
 typedef struct HashMap_String_String HashMap_String_String;
@@ -170,6 +174,7 @@ typedef enum
     ExprKind_ArrayLit,
     ExprKind_Type,
     ExprKind_Try,
+    ExprKind_Do,
 } ExprKind;
 
 typedef struct FieldInit FieldInit;
@@ -191,6 +196,7 @@ typedef enum
     StatKind_Case,
     StatKind_Default,
     StatKind_Defer,
+    StatKind_Yield,
     StatKind_Directive,
 } StatKind;
 
@@ -205,10 +211,6 @@ typedef enum
     TokenKind_Symbol,
 } TokenKind;
 
-#ifndef ELC_TYPEDEF_Maybe_Type
-#define ELC_TYPEDEF_Maybe_Type
-typedef struct Maybe_Type Maybe_Type;
-#endif
 typedef struct CName CName;
 #ifndef ELC_TYPEDEF_Dynarr_CName
 #define ELC_TYPEDEF_Dynarr_CName
@@ -503,6 +505,15 @@ struct Type
     int is_const;
 };
 
+#ifndef ELC_STRUCT_Maybe_Type
+#define ELC_STRUCT_Maybe_Type
+struct Maybe_Type
+{
+    MaybeKind kind;
+    Type value;
+};
+#endif
+
 struct Eval
 {
     Dynarr_Decl decls;
@@ -523,6 +534,10 @@ struct Eval
     int cond_depth;
     int try_ok;
     int in_for_init;
+    int in_do;
+    Maybe_Type do_type;
+    int do_jump;
+    Expr* do_here;
     int macro_depth;
     Type want;
 };
@@ -594,6 +609,8 @@ struct Transpiler
     Expr* call;
     int bare;
     int tries;
+    String do_name;
+    Type do_type;
     HashMap_String_String decl_names;
     HashMap_String_String made;
     Dynarr_String clashes;
@@ -794,15 +811,6 @@ struct Stat
     Expr* step;
     Stat* other;
 };
-
-#ifndef ELC_STRUCT_Maybe_Type
-#define ELC_STRUCT_Maybe_Type
-struct Maybe_Type
-{
-    MaybeKind kind;
-    Type value;
-};
-#endif
 
 struct CName
 {
@@ -1331,6 +1339,8 @@ void Eval_directives_ok(Eval* self, Expr* block);
 int Eval_try_kind(Type type);
 Maybe_Type Eval_try_expr(Eval* self, Expr* expr);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
+Expr* Eval_do_place(Eval* self, Stat* stat);
+Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want);
 void Eval_struct_decl(Eval* self, Decl* decl);
 void Eval_func(Eval* self, Decl* decl);
 char* Unit_lower(String name);
@@ -1403,6 +1413,7 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_run_defers(Transpiler* self, int from);
 void Transpiler_tries(Transpiler* self, Expr* expr);
 void Transpiler_try_value(Transpiler* self, Expr* expr);
+int Transpiler_do_stat(Transpiler* self, Stat* stat);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_value(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);
@@ -1464,6 +1475,8 @@ static void Parser_cond(Parser* self, Stat* stat);
 static Stat Parser_if_stat(Parser* self, Stat stat);
 static int Parser_is_var_cond(Parser self);
 static Stat Parser_for_stat(Parser* self, Stat stat);
+static Expr Parser_do_block(Parser* self, Token token);
+static void Parser_bind(Parser* self, Stat* stat);
 static int Parser_is_var(Parser self);
 static int Parser_is_var_init(Parser self);
 static int Parser_is_bind(Parser self);
@@ -1561,6 +1574,10 @@ static void Eval_if_var(Eval* self, Stat* stat);
 static void Eval_for_stat(Eval* self, Stat* stat);
 static void Eval_defer(Eval* self, Stat* stat);
 static void Eval_ret(Eval* self, Stat* stat);
+static void Eval_do_stat(Eval* self, Stat* stat);
+static void Eval_bind(Eval* self, Stat* stat);
+static void Eval_bind_fits(Eval* self, Decl* decl, Type got);
+static void Eval_yield(Eval* self, Stat* stat);
 static char* Unit_header_name(Unit* self, String name);
 static void Unit_header(Unit* self, char* from, Decl* decl);
 static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
@@ -1672,8 +1689,14 @@ static void Transpiler_jump(Transpiler* self, char* word, int from);
 static void Transpiler_ret_defers(Transpiler* self, Stat* stat);
 static void Transpiler_loop_body(Transpiler* self, Expr* body, int is_loop);
 static void Transpiler_try_check(Transpiler* self, Expr* expr);
-static Expr Transpiler_try_return(Transpiler* self, Expr* expr, int kind);
+static int Transpiler_try_keep(Transpiler* self, Expr* expr);
+static Expr Transpiler_try_return(Expr* expr, int kind, Type ret);
 static Expr Transpiler_try_field(Expr* expr, char* field);
+static void Transpiler_do_block(Transpiler* self, Stat* stat, Expr* block);
+static Maybe_Type Transpiler_do_target(Transpiler* self, Stat* stat);
+static void Transpiler_do_bind(Transpiler* self, Decl* decl);
+static void Transpiler_do_yield(Transpiler* self, Stat* stat);
+static void Transpiler_do_give(Transpiler* self, Expr* value);
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr);
 static void Transpiler_bool_lit(Transpiler* self, Expr* expr);
 static int Transpiler_open(Transpiler* self);
@@ -3474,6 +3497,10 @@ static Expr Parser_primary(Parser* self)
     {
         return Parser_inline_c(self);
     }
+    if (Parser_eat(self, "do"))
+    {
+        return Parser_do_block(self, token);
+    }
     if (Parser_is_lambda(*self))
     {
         return Parser_lambda(self, token);
@@ -3680,9 +3707,18 @@ Stat Parser_stat(Parser* self)
     {
         stat.kind = StatKind_Continue;
     }
+    else if (Parser_eat(self, "yield"))
+    {
+        stat.kind = StatKind_Yield;
+        stat.expr = Mem_box_Expr(Parser_expr(self));
+    }
     else if (Parser_is_var(*self))
     {
         stat = Parser_var(self, stat);
+        if (Parser_is_bind(*self))
+        {
+            Parser_bind(self, &stat);
+        }
     }
     else
     {
@@ -3769,13 +3805,8 @@ static Stat Parser_if_stat(Parser* self, Stat stat)
         stat.init = Mem_box_Stat(Parser_var(self, (Stat){ .kind = StatKind_Expr, .line = self->token.line, }));
         if (Parser_is_bind(*self))
         {
-            stat.text = String_from_c("<-");
-            Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
-            Parser_eat_bind(self);
-            char* start = self->token.text.data;
-            unwrap.lhs = Mem_box_Expr(Parser_expr(self));
-            unwrap.span = Parser_span(self, start);
-            stat.init->decl->body = Mem_box_Expr(unwrap);
+            Parser_bind(self, stat.init);
+            stat.text = stat.init->text;
         }
         Parser_expect(self, ")");
         stat.body = Mem_box_Expr(Parser_block(self));
@@ -3836,6 +3867,26 @@ static Stat Parser_for_stat(Parser* self, Stat stat)
     Parser_expect(self, ")");
     stat.body = Mem_box_Expr(Parser_block(self));
     return stat;
+}
+
+static Expr Parser_do_block(Parser* self, Token token)
+{
+    Expr expr = Parser_block(self);
+    expr.kind = ExprKind_Do;
+    expr.line = token.line;
+    expr.span = token.text;
+    return expr;
+}
+
+static void Parser_bind(Parser* self, Stat* stat)
+{
+    Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
+    Parser_eat_bind(self);
+    char* start = self->token.text.data;
+    unwrap.lhs = Mem_box_Expr(Parser_expr(self));
+    unwrap.span = Parser_span(self, start);
+    stat->text = String_from_c("<-");
+    stat->decl->body = Mem_box_Expr(unwrap);
 }
 
 static int Parser_is_var(Parser self)
@@ -5799,6 +5850,8 @@ Maybe_Type Eval_expr(Eval* self, Expr* expr)
         return Eval_type_arg(self, expr);
         case ExprKind_Try:
         return Eval_try_expr(self, expr);
+        case ExprKind_Do:
+        return Eval_do_expr(self, expr, want);
         case ExprKind_ArrayLit:
         for (int i = 0; i < expr->args.len; i++)
         {
@@ -6848,9 +6901,14 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr)
 Maybe_Type Eval_stat(Eval* self, Stat* stat)
 {
     int try_ok = self->try_ok;
-    self->try_ok = (stat->kind == StatKind_Expr || stat->kind == StatKind_Decl || stat->kind == StatKind_Return) && !self->in_for_init && self->in_defer == 0;
+    int do_jump = self->do_jump;
+    Expr* do_here = self->do_here;
+    self->try_ok = (stat->kind == StatKind_Expr || stat->kind == StatKind_Decl || stat->kind == StatKind_Return || stat->kind == StatKind_Yield) && !self->in_for_init && self->in_defer == 0;
+    Eval_do_stat(self, stat);
     Maybe_Type type = Eval_stat_kind(self, stat);
     self->try_ok = try_ok;
+    self->do_jump = do_jump;
+    self->do_here = do_here;
     return type;
 }
 
@@ -6860,9 +6918,17 @@ static Maybe_Type Eval_stat_kind(Eval* self, Stat* stat)
     {
         return Eval_expr(self, stat->expr);
     }
-    if (stat->kind == StatKind_Decl)
+    if (stat->kind == StatKind_Decl && String_is(stat->text, "<-"))
+    {
+        Eval_bind(self, stat);
+    }
+    else if (stat->kind == StatKind_Decl)
     {
         Eval_var(self, stat->decl);
+    }
+    else if (stat->kind == StatKind_Yield)
+    {
+        Eval_yield(self, stat);
     }
     else if (stat->kind == StatKind_For)
     {
@@ -7016,6 +7082,153 @@ static void Eval_ret(Eval* self, Stat* stat)
         span = stat->expr->span;
     }
     Eval_check(self, stat->line, span, want, got);
+}
+
+Expr* Eval_do_place(Eval* self, Stat* stat)
+{
+    Expr* value = 0;
+    if (stat->kind == StatKind_Decl && !stat->decl->is_static && !self->in_for_init)
+    {
+        value = stat->decl->body;
+    }
+    else if (stat->kind == StatKind_Expr && stat->expr->kind == ExprKind_Assign && String_is(stat->expr->text, "="))
+    {
+        value = stat->expr->rhs;
+    }
+    else if (stat->kind == StatKind_Return)
+    {
+        value = stat->expr;
+    }
+    return (value != 0 && value->kind == ExprKind_Do) ? value : 0;
+}
+
+static void Eval_do_stat(Eval* self, Stat* stat)
+{
+    self->do_here = Eval_do_place(self, stat);
+    if (stat->kind == StatKind_For || stat->kind == StatKind_While)
+    {
+        self->do_jump = 2;
+    }
+    else if (stat->kind == StatKind_Switch && self->do_jump == 0)
+    {
+        self->do_jump = 1;
+    }
+    if (!self->in_do)
+    {
+        return;
+    }
+    if (stat->kind == StatKind_Defer)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "a do block cannot have a", String_from_c("defer"));
+    }
+    else if ((stat->kind == StatKind_Break && self->do_jump == 0) || (stat->kind == StatKind_Continue && self->do_jump < 2))
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block with", String_from_c(stat->kind == StatKind_Break ? "break" : "continue"));
+    }
+}
+
+Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want)
+{
+    int in_do = self->in_do;
+    Maybe_Type do_type = self->do_type;
+    int do_jump = self->do_jump;
+    Maybe_Type type = Maybe_nothing_Type();
+    if (expr != self->do_here)
+    {
+        Eval_error(self, expr->line, expr->span, "a do block goes in a declaration, an assignment or a return", (String){ 0 });
+    }
+    else
+    {
+        type = Eval_unalias_maybe(self, Eval_resolve(self, want.name.len > 0 ? want : Type_named("void")));
+    }
+    if (type.kind == MaybeKind_Just && Eval_try_kind(type.value) == 0)
+    {
+        Eval_error(self, expr->line, expr->span, "a do block gives a Maybe or a Result, not", Type_text(type.value));
+        type = Maybe_nothing_Type();
+    }
+    if (expr->stats.len == 0 || expr->stats.data[expr->stats.len - 1].kind != StatKind_Yield)
+    {
+        Eval_error(self, expr->line, expr->span, "a do block ends with a", String_from_c("yield"));
+    }
+    self->in_do = 1;
+    self->do_type = type;
+    self->do_jump = 0;
+    self->do_here = 0;
+    Eval_block(self, expr);
+    self->in_do = in_do;
+    self->do_type = do_type;
+    self->do_jump = do_jump;
+    return type;
+}
+
+static void Eval_bind(Eval* self, Stat* stat)
+{
+    Decl* decl = stat->decl;
+    Maybe_Type type = Eval_resolve(self, decl->type[0]);
+    Maybe_Type got = Eval_unalias_maybe(self, Eval_expr(self, decl->body->lhs));
+    Eval_declare_ok(self, decl->name, decl->line);
+    if (type.kind == MaybeKind_Just)
+    {
+        Eval_type_ok(self, type.value, decl->line);
+    }
+    if (!self->in_do)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "only in a do block or an if:", String_from_c("<-"));
+    }
+    else if (self->do_jump > 0)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block from a loop or switch with", String_from_c("<-"));
+    }
+    if (got.kind == MaybeKind_Just && Eval_try_kind(got.value) == 0)
+    {
+        Eval_expected(self, decl->line, decl->body->span, "<- expected a Maybe or a Result", (String){ 0 }, Type_text(got.value));
+    }
+    else if (got.kind == MaybeKind_Just)
+    {
+        Eval_bind_fits(self, decl, got.value);
+        Eval_check(self, decl->line, decl->body->span, type, Maybe_just_Type(got.value.args.data[0]));
+    }
+    Eval_push_var(self, type, decl->name, decl->line);
+}
+
+static void Eval_bind_fits(Eval* self, Decl* decl, Type got)
+{
+    if (!self->in_do || self->do_type.kind == MaybeKind_Nothing)
+    {
+        return;
+    }
+    Type block = self->do_type.value;
+    int kind = Eval_try_kind(got);
+    if (kind == 1 && Eval_try_kind(block) == 2)
+    {
+        Eval_error(self, decl->line, decl->body->span, "a Maybe has no error for a Result do block: use", String_from_c("Maybe::or_fail(m, error)"));
+    }
+    else if (kind == 2 && Eval_try_kind(block) == 1)
+    {
+        Eval_expected(self, decl->line, decl->body->span, "<- in a Maybe do block expected a Maybe", (String){ 0 }, Type_text(got));
+    }
+    else if (kind == 2 && !Type_same(block.args.data[1], got.args.data[1]))
+    {
+        Eval_expected(self, decl->line, decl->body->span, "<- expected the error of the do block", Type_text(block.args.data[1]), Type_text(got.args.data[1]));
+    }
+}
+
+static void Eval_yield(Eval* self, Stat* stat)
+{
+    Maybe_Type want = Maybe_nothing_Type();
+    if (!self->in_do)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "only in a do block:", String_from_c("yield"));
+    }
+    else if (self->do_jump > 0)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block from a loop or switch with", String_from_c("yield"));
+    }
+    else if (self->do_type.kind == MaybeKind_Just)
+    {
+        want = Maybe_just_Type(self->do_type.value.args.data[0]);
+    }
+    Eval_check(self, stat->line, stat->expr->span, want, Eval_expr_to(self, stat->expr, want.kind == MaybeKind_Just ? want.value : (Type){ 0 }));
 }
 
 void Eval_struct_decl(Eval* self, Decl* decl)
@@ -10205,6 +10418,10 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
     Transpiler_line(self, stat->line);
     Transpiler_at(self, self->at_file, stat->line);
     Transpiler_newline(self);
+    if (Transpiler_do_stat(self, stat))
+    {
+        return;
+    }
     if (stat->kind == StatKind_Expr || stat->kind == StatKind_Return)
     {
         Transpiler_tries(self, stat->expr);
@@ -10617,11 +10834,36 @@ void Transpiler_tries(Transpiler* self, Expr* expr)
 
 static void Transpiler_try_check(Transpiler* self, Expr* expr)
 {
+    int kind = Transpiler_try_keep(self, expr);
+    if (kind == 0)
+    {
+        return;
+    }
+    Type ret = Eval_unalias(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
+    Stat stat = (Stat){ .kind = StatKind_Return, .line = expr->line, .expr = Mem_box_Expr(Transpiler_try_return(expr, kind, ret)), };
+    if (self->defers.len > 0)
+    {
+        Transpiler_ret(self, &stat);
+        Transpiler_newline(self);
+        return;
+    }
+    Buf_add(self->out, "{");
+    self->indent++;
+    Transpiler_newline(self);
+    Transpiler_ret(self, &stat);
+    self->indent--;
+    Transpiler_newline(self);
+    Buf_add(self->out, "}");
+    Transpiler_newline(self);
+}
+
+static int Transpiler_try_keep(Transpiler* self, Expr* expr)
+{
     Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
     Buf name = (Buf){ 0 };
     if (type.kind == MaybeKind_Nothing)
     {
-        return;
+        return 0;
     }
     Buf_addf(&name, "elc_try%d", self->tries++);
     expr->text = Buf_text(name);
@@ -10630,31 +10872,16 @@ static void Transpiler_try_check(Transpiler* self, Expr* expr)
     Transpiler_value(self, expr->lhs);
     Buf_add(self->out, ";");
     Eval_push_var(&self->eval, type, expr->text, expr->line);
-    Stat ret = (Stat){ .kind = StatKind_Return, .line = expr->line, .expr = Mem_box_Expr(Transpiler_try_return(self, expr, Eval_try_kind(type.value))), };
     Transpiler_newline(self);
     Buf_add(self->out, "if (");
     Buf_add_str(self->out, expr->text);
     Buf_add(self->out, Eval_try_kind(type.value) == 1 ? ".kind == MaybeKind_Nothing)" : ".kind == ResultKind_Fail)");
     Transpiler_newline(self);
-    if (self->defers.len > 0)
-    {
-        Transpiler_ret(self, &ret);
-        Transpiler_newline(self);
-        return;
-    }
-    Buf_add(self->out, "{");
-    self->indent++;
-    Transpiler_newline(self);
-    Transpiler_ret(self, &ret);
-    self->indent--;
-    Transpiler_newline(self);
-    Buf_add(self->out, "}");
-    Transpiler_newline(self);
+    return Eval_try_kind(type.value);
 }
 
-static Expr Transpiler_try_return(Transpiler* self, Expr* expr, int kind)
+static Expr Transpiler_try_return(Expr* expr, int kind, Type ret)
 {
-    Type ret = Eval_unalias(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
     Expr callee = (Expr){ .kind = ExprKind_Path, .line = expr->line, .types = ret.args, };
     Expr call = (Expr){ .kind = ExprKind_Call, .line = expr->line, };
     Dynarr_push_String(&callee.path, String_from_c(kind == 1 ? "Maybe" : "Result"));
@@ -10678,6 +10905,141 @@ void Transpiler_try_value(Transpiler* self, Expr* expr)
 {
     Expr value = Transpiler_try_field(expr, "value");
     Transpiler_member(self, &value);
+}
+
+int Transpiler_do_stat(Transpiler* self, Stat* stat)
+{
+    if (stat->kind == StatKind_Yield)
+    {
+        Transpiler_do_yield(self, stat);
+        return 1;
+    }
+    if (stat->kind == StatKind_Decl && String_is(stat->text, "<-"))
+    {
+        Transpiler_do_bind(self, stat->decl);
+        return 1;
+    }
+    Expr* block = Eval_do_place(&self->eval, stat);
+    if (block == 0)
+    {
+        return 0;
+    }
+    Transpiler_do_block(self, stat, block);
+    return 1;
+}
+
+static void Transpiler_do_block(Transpiler* self, Stat* stat, Expr* block)
+{
+    Maybe_Type type = Transpiler_do_target(self, stat);
+    String name = self->do_name;
+    Type do_type = self->do_type;
+    Buf text = (Buf){ 0 };
+    if (type.kind == MaybeKind_Nothing)
+    {
+        return;
+    }
+    Transpiler_tries(self, stat->expr);
+    Buf_addf(&text, "elc_do%d", self->tries++);
+    self->do_name = Buf_text(text);
+    self->do_type = type.value;
+    Transpiler_declarator(self, type.value, self->do_name, (Dynarr_Expr){ 0 });
+    Buf_add(self->out, ";");
+    Eval_push_var(&self->eval, type, self->do_name, stat->line);
+    Transpiler_newline(self);
+    Buf_add(self->out, "do");
+    Transpiler_newline(self);
+    Transpiler_block(self, block);
+    Buf_add(self->out, " while (0);");
+    Transpiler_newline(self);
+    Expr value = (Expr){ .kind = ExprKind_Path, .line = stat->line, };
+    Dynarr_push_String(&value.path, self->do_name);
+    self->do_name = name;
+    self->do_type = do_type;
+    if (stat->kind == StatKind_Decl)
+    {
+        Decl var = stat->decl[0];
+        var.body = Mem_box_Expr(value);
+        Transpiler_var(self, &var);
+    }
+    else if (stat->kind == StatKind_Expr)
+    {
+        Expr assign = stat->expr[0];
+        assign.rhs = Mem_box_Expr(value);
+        Transpiler_expr_stat(self, &assign);
+    }
+    else
+    {
+        Stat ret = stat[0];
+        ret.expr = Mem_box_Expr(value);
+        Transpiler_ret(self, &ret);
+    }
+}
+
+static Maybe_Type Transpiler_do_target(Transpiler* self, Stat* stat)
+{
+    Maybe_Type type = Maybe_nothing_Type();
+    if (stat->kind == StatKind_Decl)
+    {
+        type = Eval_resolve(&self->eval, stat->decl->type[0]);
+    }
+    else if (stat->kind == StatKind_Expr)
+    {
+        type = Eval_expr(&self->eval, stat->expr->lhs);
+    }
+    else
+    {
+        type = Eval_resolve(&self->eval, self->eval.current->type[0]);
+    }
+    if (type.kind == MaybeKind_Just)
+    {
+        type.value = Eval_expand(&self->eval, type.value);
+    }
+    return type;
+}
+
+static void Transpiler_do_bind(Transpiler* self, Decl* decl)
+{
+    Expr* expr = decl->body;
+    Transpiler_tries(self, expr->lhs);
+    int kind = Transpiler_try_keep(self, expr);
+    Expr gives = Transpiler_try_return(expr, kind, self->do_type);
+    Decl var = decl[0];
+    if (kind == 0)
+    {
+        return;
+    }
+    Buf_add(self->out, "{");
+    self->indent++;
+    Transpiler_newline(self);
+    Transpiler_do_give(self, &gives);
+    self->indent--;
+    Transpiler_newline(self);
+    Buf_add(self->out, "}");
+    Transpiler_newline(self);
+    var.body = Mem_box_Expr(Transpiler_try_field(expr, "value"));
+    Transpiler_var(self, &var);
+}
+
+static void Transpiler_do_yield(Transpiler* self, Stat* stat)
+{
+    Expr callee = (Expr){ .kind = ExprKind_Path, .line = stat->line, .types = self->do_type.args, };
+    Expr call = (Expr){ .kind = ExprKind_Call, .line = stat->line, };
+    Transpiler_tries(self, stat->expr);
+    Dynarr_push_String(&callee.path, String_from_c(Eval_try_kind(self->do_type) == 1 ? "Maybe" : "Result"));
+    Dynarr_push_String(&callee.path, String_from_c(Eval_try_kind(self->do_type) == 1 ? "just" : "success"));
+    Dynarr_push_Expr(&call.args, stat->expr[0]);
+    call.lhs = Mem_box_Expr(callee);
+    Transpiler_do_give(self, &call);
+}
+
+static void Transpiler_do_give(Transpiler* self, Expr* value)
+{
+    Buf_add_str(self->out, self->do_name);
+    Buf_add(self->out, " = ");
+    Transpiler_value(self, value);
+    Buf_add(self->out, ";");
+    Transpiler_newline(self);
+    Buf_add(self->out, "break;");
 }
 
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr)

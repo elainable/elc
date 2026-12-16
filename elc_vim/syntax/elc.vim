@@ -8,7 +8,7 @@ endif
 syntax include @elcC syntax/c.vim
 unlet! b:current_syntax
 
-syntax keyword elcKeyword     func struct union enum typedef trait impl defer static const return if else while for switch case default break continue sizeof
+syntax keyword elcKeyword     func struct union enum typedef trait impl defer static const return do yield if else while for switch case default break continue sizeof
 syntax keyword elcType        int char long float double void
 syntax keyword elcBool        true false
 syntax match   elcDirective   "#\s*\(header\|module\|include\|import\|inline\|define\|macro\|undef\|link\|pkg\|ifdef\|ifndef\|if\|elif\|else\|endif\)\>"
