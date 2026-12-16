@@ -1,0 +1,8 @@
+mine 3
+2 4 9
+decision 1
+helper 1 2 KO 2
+helper gives 2
+moves 2, size 8
+box 2, shadow 20
+(2, 4)

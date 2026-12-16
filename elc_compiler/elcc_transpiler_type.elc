@@ -52,7 +52,7 @@ func Transpiler::ctype(Transpiler* self, Type type)
     }
     else
     {
-        Buf::add_str(self.out, base.name);
+        Buf::add_str(self.out, Eval::c_name(&self.eval, base.name));
     }
 
     for (int i = 0; i < type.is_ptr; i++)
@@ -113,7 +113,7 @@ func Transpiler::type(Transpiler* self, Type type)
 
     if (resolved.kind == MaybeKind::Nothing)
     {
-        Buf::add_str(self.out, type.name);
+        Buf::add_str(self.out, Eval::c_name(&self.eval, type.name));
 
         return;
     }

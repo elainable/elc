@@ -1,12 +1,14 @@
 #header "elcc_unit.h"
 #include <stdlib.h>
 #include <sys/stat.h>
-#include elcl::{C, String, Mem, Buf, File, Path, Dynarr, HashMap}
+#include elcl::{C, String, Mem, Buf, File, Path, Dynarr, HashMap, HashSet, Slice}
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit_text.elc"
 #include "./elcc_unit_load.elc"
 #include "./elcc_unit_include.elc"
+#include "./elcc_unit_import.elc"
+#include "./elcc_unit_ns.elc"
 #include "./elcc_unit_prelude.elc"
 #include "./elcc_unit_deps.elc"
 #include "./elcc_unit_link.elc"
@@ -32,6 +34,11 @@ struct Unit
     // the #header each seen file is part of, and the one being loaded
     Dynarr<c_string>    units;
     c_string            unit;
+
+    // the NAME of the #import NAME each seen file came in by, empty when global;
+    // and the one of the file about to be loaded
+    Dynarr<String>      spaces;
+    String              ns;
 
     // which #header includes which
     Dynarr<Use>         uses;
@@ -142,6 +149,7 @@ func Unit::check(c_string path, c_string text) -> Unit
     };
 
     Unit::load(&unit, path, text, 1);
+    Unit::name_spaces(&unit);
     unit.names = Names::new(unit.decls);
 
     // a parse error in any file: the type errors after it would only be its result

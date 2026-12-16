@@ -47,7 +47,7 @@ static func Eval::c_names(Decl* decl, int index, Dynarr<CName>* out)
         Dynarr::push(out, CName {
             .index = index,
             .name = Eval::join(decl.path, "::"),
-            .c_name = Eval::join(decl.path, "_"),
+            .c_name = Eval::decl_c_name(decl, Eval::join(decl.path, "_")),
         });
     }
     else if (decl.kind == DeclKind::Struct || decl.kind == DeclKind::Enum || decl.kind == DeclKind::Alias
@@ -56,7 +56,7 @@ static func Eval::c_names(Decl* decl, int index, Dynarr<CName>* out)
         Dynarr::push(out, CName {
             .index = index,
             .name = decl.name,
-            .c_name = decl.name,
+            .c_name = Eval::decl_c_name(decl, decl.name),
         });
     }
 
@@ -70,7 +70,7 @@ static func Eval::c_names(Decl* decl, int index, Dynarr<CName>* out)
         Dynarr::push(out, CName {
             .index = index,
             .name = Eval::member_name(decl.name, decl.names.data[i], "::"),
-            .c_name = Eval::member_name(decl.name, decl.names.data[i], "_"),
+            .c_name = Eval::decl_c_name(decl, Eval::member_name(decl.name, decl.names.data[i], "_")),
         });
     }
 }

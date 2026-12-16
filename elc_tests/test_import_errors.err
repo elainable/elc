@@ -1,0 +1,7 @@
+6:5: error: unknown type `Point`, imported as `search::Point`
+6:21: error: unknown type `Point`, imported as `search::Point`
+7:5: error: unknown namespace `nope`
+8:22: error: unknown name `M_PI`, imported as `m::M_PI`
+9:21: error: unknown func `helper`, imported as `search::helper`
+11:5: error: unknown namespace or type `nope`
+12:5: error: unknown func `search::nope`

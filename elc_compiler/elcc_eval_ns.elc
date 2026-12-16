@@ -1,0 +1,191 @@
+#module "./elcc_eval.elc"
+
+// search::Point is search_Point in C, as a path is; with keep, a C decl or a #define, whose
+// text is C, keeps its own: raylib::Color is Color
+func Ns::c_name(String name, int keep) -> String
+{
+    if (!String::has(name, ':'))
+    {
+        return name;
+    }
+
+    Buf out = Buf {};
+    int i = 0;
+
+    while (i < name.len)
+    {
+        if (i + 1 < name.len && name.data[i] == ':' && name.data[i + 1] == ':')
+        {
+            if (keep)
+            {
+                out.len = 0;
+            }
+            else
+            {
+                Buf::add_char(&out, '_');
+            }
+
+            i += 2;
+            continue;
+        }
+
+        Buf::add_char(&out, name.data[i]);
+        i++;
+    }
+
+    return Buf::text(out);
+}
+
+static func Ns::keeps(Decl* decl) -> int
+{
+    return decl.is_c || (decl.kind == DeclKind::Macro && !decl.is_elc);
+}
+
+// the C name of a type, global or #define name
+func Eval::c_name(Eval* self, String name) -> String
+{
+    if (!String::has(name, ':'))
+    {
+        return name;
+    }
+
+    Dynarr<int> found = Names::of(&self.names, name);
+
+    return Ns::c_name(name, found.len > 0 && Ns::keeps(&self.decls.data[found.data[0]]));
+}
+
+// a C name for each decl, from its elc name
+func Eval::decl_c_name(Decl* decl, String name) -> String
+{
+    return Ns::c_name(name, Ns::keeps(decl));
+}
+
+// an #import NAME
+static func Eval::is_ns(Eval* self, String name) -> int
+{
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        if (self.decls.data[i].kind == DeclKind::Include && String::eq(self.decls.data[i].import, name))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// a::b may name a: a type, a trait, a func owner like Mem, a generic, a namespace
+static func Eval::is_head(Eval* self, String name) -> int
+{
+    if (Eval::generic(self, name) >= 0 || Eval::is_ns(self, name))
+    {
+        return 1;
+    }
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        Decl* decl = &self.decls.data[i];
+
+        if (String::eq(decl.name, name) || (decl.path.len > 1 && String::eq(decl.path.data[0], name)))
+        {
+            return 1;
+        }
+    }
+
+    for (int i = 0; self.current != 0 && i < self.current.bounds.len; i++)
+    {
+        if (String::eq(self.current.bounds.data[i].name, name))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// m::sqrt for sqrt, when an #import has it; else no name
+static func Eval::imported_as(Eval* self, String name) -> String
+{
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        Decl*   decl = &self.decls.data[i];
+        String  full = decl.name;
+
+        if (decl.kind == DeclKind::Func && decl.path.len == 1)
+        {
+            full = decl.path.data[0];
+        }
+
+        if (decl.ns.len > 0 && full.len == decl.ns.len + 2 + name.len
+            && String::eq(String::sub(full, decl.ns.len + 2, full.len), name))
+        {
+            return full;
+        }
+    }
+
+    return String {};
+}
+
+// unknown func `sqrt`, imported as `m::sqrt`; a::f with no a at all is a namespace not there
+func Eval::unknown(Eval* self, int line, String span, c_string msg, Dynarr<String> path)
+{
+    if (path.len >= 2 && !Eval::is_head(self, path.data[0]))
+    {
+        Eval::error(self, line, path.data[0], "unknown namespace or type", path.data[0]);
+
+        return;
+    }
+
+    Diag diag = Diag {
+        .file = self.file,
+        .line = line,
+        .span = span,
+        .msg = msg,
+        .name = path.data[path.len - 1],
+    };
+
+    if (path.len == 1)
+    {
+        diag.other = Eval::imported_as(self, diag.name);
+    }
+
+    if (diag.other.len > 0)
+    {
+        diag.join = ", imported as";
+    }
+
+    Dynarr::push(&self.diags, diag);
+}
+
+// unknown type `Point`, imported as `search::Point`; nope::Point when there is no #import nope
+func Eval::unknown_type(Eval* self, int line, String name)
+{
+    int at = String::find(name, String::from_c("::"));
+
+    if (at >= 0 && !Eval::is_ns(self, String::head(name, at)))
+    {
+        Eval::error(self, line, name, "unknown namespace", String::head(name, at));
+
+        return;
+    }
+
+    Diag diag = Diag {
+        .file = self.file,
+        .line = line,
+        .span = name,
+        .msg = "unknown type",
+        .name = name,
+    };
+
+    if (at < 0)
+    {
+        diag.other = Eval::imported_as(self, name);
+    }
+
+    if (diag.other.len > 0)
+    {
+        diag.join = ", imported as";
+    }
+
+    Dynarr::push(&self.diags, diag);
+}

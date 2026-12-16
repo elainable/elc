@@ -211,6 +211,8 @@ struct Decl
     int line;
     char* file;
     char* unit;
+    String ns;
+    String import;
     int is_c;
     int is_static;
     Dynarr_Attr attrs;

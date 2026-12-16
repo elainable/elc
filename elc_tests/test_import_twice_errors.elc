@@ -1,0 +1,10 @@
+#import search "./import/octagon.elc"
+#import octagon "./import/octagon.elc"
+#include "./import/octagon.elc"
+#include "./import/global.elc"
+#import global "./import/global.elc"
+
+func main() -> int
+{
+    return 0;
+}

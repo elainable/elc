@@ -9,16 +9,18 @@ func Type::mangle(Type self, Buf* out)
         Buf::add(out, "const_");
     }
 
+    String name = Ns::c_name(self.name, 0);
+
     // unsigned long -> unsigned_long
-    for (int i = 0; i < self.name.len; i++)
+    for (int i = 0; i < name.len; i++)
     {
-        if (self.name.data[i] == ' ' || self.name.data[i] == '\n' || self.name.data[i] == '\t')
+        if (name.data[i] == ' ' || name.data[i] == '\n' || name.data[i] == '\t')
         {
             Buf::add_char(out, '_');
         }
         else
         {
-            Buf::add_char(out, self.name.data[i]);
+            Buf::add_char(out, name.data[i]);
         }
     }
 
@@ -44,7 +46,7 @@ func Transpiler::func_name(Buf* out, Decl* decl, Dynarr<Type> args)
             Buf::add(out, "_");
         }
 
-        Buf::add_str(out, decl.path.data[i]);
+        Buf::add_str(out, Eval::decl_c_name(decl, decl.path.data[i]));
     }
 
     for (int i = 0; i < args.len; i++)

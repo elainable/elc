@@ -8,6 +8,7 @@
 #include "elcl_c.h"
 #include "elcl_string.h"
 #include "elcl_mem.h"
+#include "elcl_buf.h"
 #include "elcl_dynarr.h"
 #include "elcc_ast.h"
 #include "elcc_diag.h"
@@ -223,6 +224,7 @@ int Parser_eat(Parser* self, char* text);
 void Parser_expect(Parser* self, char* text);
 String Parser_ident(Parser* self);
 Type Parser_type(Parser* self);
+String Ns_name(String ns, String name);
 void Parser_names(Parser* self, Dynarr_String* list);
 Expr Parser_expr(Parser* self);
 Expr Parser_inline_c(Parser* self);

@@ -10,6 +10,7 @@
 #include "./elcc_eval_alias.elc"
 #include "./elcc_eval_names.elc"
 #include "./elcc_eval_find.elc"
+#include "./elcc_eval_ns.elc"
 #include "./elcc_eval_unique.elc"
 #include "./elcc_eval_trait.elc"
 #include "./elcc_eval_infer.elc"

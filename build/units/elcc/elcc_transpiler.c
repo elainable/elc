@@ -123,15 +123,16 @@ void Type_mangle(Type self, Buf* out)
     {
         Buf_add(out, "const_");
     }
-    for (int i = 0; i < self.name.len; i++)
+    String name = Ns_c_name(self.name, 0);
+    for (int i = 0; i < name.len; i++)
     {
-        if (self.name.data[i] == ' ' || self.name.data[i] == '\n' || self.name.data[i] == '\t')
+        if (name.data[i] == ' ' || name.data[i] == '\n' || name.data[i] == '\t')
         {
             Buf_add_char(out, '_');
         }
         else
         {
-            Buf_add_char(out, self.name.data[i]);
+            Buf_add_char(out, name.data[i]);
         }
     }
     for (int i = 0; i < self.args.len; i++)
@@ -153,7 +154,7 @@ void Transpiler_func_name(Buf* out, Decl* decl, Dynarr_Type args)
         {
             Buf_add(out, "_");
         }
-        Buf_add_str(out, decl->path.data[i]);
+        Buf_add_str(out, Eval_decl_c_name(decl, decl->path.data[i]));
     }
     for (int i = 0; i < args.len; i++)
     {
@@ -203,7 +204,7 @@ void Transpiler_ctype(Transpiler* self, Type type)
     }
     else
     {
-        Buf_add_str(self->out, base.name);
+        Buf_add_str(self->out, Eval_c_name(&self->eval, base.name));
     }
     for (int i = 0; i < type.is_ptr; i++)
     {
@@ -253,7 +254,7 @@ void Transpiler_type(Transpiler* self, Type type)
     Maybe_Type resolved = Eval_resolve(&self->eval, type);
     if (resolved.kind == MaybeKind_Nothing)
     {
-        Buf_add_str(self->out, type.name);
+        Buf_add_str(self->out, Eval_c_name(&self->eval, type.name));
         return;
     }
     Transpiler_ctype(self, resolved.value);
@@ -373,17 +374,18 @@ void Transpiler_ensure(Transpiler* self, Type type)
 void Transpiler_enum_decl(Transpiler* self, Decl* decl)
 {
     Buf* out = &self->types;
+    String name = Eval_decl_c_name(decl, decl->name);
     Buf_add(out, "typedef enum\n{\n");
     for (int i = 0; i < decl->names.len; i++)
     {
         Buf_add(out, "    ");
-        Buf_add_str(out, decl->name);
+        Buf_add_str(out, name);
         Buf_add(out, "_");
         Buf_add_str(out, decl->names.data[i]);
         Buf_add(out, ",\n");
     }
     Buf_add(out, "} ");
-    Buf_add_str(out, decl->name);
+    Buf_add_str(out, name);
     Buf_add(out, ";\n\n");
 }
 
@@ -1292,7 +1294,7 @@ void Transpiler_path(Transpiler* self, Expr* expr)
     }
     else if (expr->path.len == 2 && Eval_is_enum_member(&self->eval, expr->path.data[0], last))
     {
-        Buf_add_str(self->out, expr->path.data[0]);
+        Buf_add_str(self->out, Eval_c_name(&self->eval, expr->path.data[0]));
         Buf_add(self->out, "_");
         Buf_add_str(self->out, last);
     }
@@ -1306,7 +1308,7 @@ void Transpiler_path(Transpiler* self, Expr* expr)
     }
     else
     {
-        Buf_add_str(self->out, last);
+        Buf_add_str(self->out, Eval_c_name(&self->eval, last));
     }
 }
 
@@ -1414,7 +1416,7 @@ static void Transpiler_macro(Transpiler* self, Decl* decl)
 {
     int i = 0;
     Buf_add(&self->includes, "#define ");
-    Buf_add_str(&self->includes, decl->name);
+    Buf_add_str(&self->includes, Eval_decl_c_name(decl, decl->name));
     if (decl->has_params)
     {
         Buf_add(&self->includes, "(");
@@ -1449,7 +1451,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         Buf_add(self->out, "static ");
     }
-    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    Transpiler_declarator(self, decl->type[0], Eval_decl_c_name(decl, decl->name), decl->sizes);
     if (decl->body != 0)
     {
         Buf_add(self->out, " = ");
@@ -1460,7 +1462,7 @@ static void Transpiler_global(Transpiler* self, Decl* decl)
     {
         self->out = &self->protos;
         Buf_add(self->out, "extern ");
-        Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+        Transpiler_declarator(self, decl->type[0], Eval_decl_c_name(decl, decl->name), decl->sizes);
         Buf_add(self->out, ";\n");
     }
 }
@@ -1472,7 +1474,7 @@ static void Transpiler_array_typedef(Transpiler* self, Decl* decl)
     self->eval.current = decl;
     self->out = &line;
     Buf_add(self->out, "typedef ");
-    Transpiler_declarator(self, decl->type[0], decl->name, decl->sizes);
+    Transpiler_declarator(self, decl->type[0], Eval_decl_c_name(decl, decl->name), decl->sizes);
     Buf_add(self->out, ";\n");
     self->out = out;
     Buf_add_str(&self->structs, Buf_text(line));

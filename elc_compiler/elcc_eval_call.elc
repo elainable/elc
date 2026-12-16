@@ -142,7 +142,7 @@ static func Eval::call(Eval* self, Expr* expr, Type want) -> Maybe<Type>
     if (index < 0)
     {
         // C's funcs are known too: elc reads the headers
-        Eval::error(self, expr.line, callee.span, "unknown func", name);
+        Eval::unknown(self, expr.line, callee.span, "unknown func", callee.path);
 
         Eval::args(self, expr, 0);
 

@@ -10,9 +10,14 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
     c_string    outer = self.unit;
     int         at = self.seen.len;
 
+    // the #import this file came in by; the files it includes are global
+    String      ns = self.ns;
+
+    self.ns = String {};
     Dynarr::push(&self.seen, Path::real(path));
     Dynarr::push(&self.texts, text);
     Dynarr::push(&self.units, outer);
+    Dynarr::push(&self.spaces, ns);
     Parser::file(&parser, &decls);
 
     // a #header starts its own unit; #module "./x.elc" is part of the unit of x.elc
@@ -29,6 +34,8 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
         {
             self.unit = Unit::module(self, path, decl);
             self.units.data[at] = self.unit;
+            ns = Unit::module_ns(self, path, decl, ns);
+            self.spaces.data[at] = ns;
         }
 
         i++;
@@ -40,6 +47,7 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
     {
         decls.data[i].file = path;
         decls.data[i].unit = self.unit;
+        decls.data[i].ns = ns;
         i++;
     }
 

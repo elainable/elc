@@ -1,0 +1,15 @@
+#import search "./import/octagon.elc"
+#import m <math.h>
+
+func main() -> int
+{
+    Point       p = Point { .x = 1 };
+    nope::Point q = search::Point { .x = 1 };
+    double      pi = M_PI;
+    int         h = helper();
+
+    nope::f();
+    search::nope();
+
+    return 0;
+}

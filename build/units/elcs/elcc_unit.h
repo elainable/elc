@@ -18,6 +18,8 @@
 #include "elcl_path.h"
 #include "elcl_dynarr.h"
 #include "elcl_hashmap.h"
+#include "elcl_hashset.h"
+#include "elcl_slice.h"
 #include "elcc_parser.h"
 #include "elcc_eval.h"
 
@@ -61,6 +63,40 @@ typedef struct CReader CReader;
 typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
+typedef struct NsNames NsNames;
+#ifndef ELC_TYPEDEF_HashSet_String
+#define ELC_TYPEDEF_HashSet_String
+typedef struct HashSet_String HashSet_String;
+#endif
+#ifndef ELC_TYPEDEF_HashMap_String_char
+#define ELC_TYPEDEF_HashMap_String_char
+typedef struct HashMap_String_char HashMap_String_char;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_char
+#define ELC_TYPEDEF_Dynarr_char
+typedef struct Dynarr_char Dynarr_char;
+#endif
+typedef struct NsPass NsPass;
+#ifndef ELC_TYPEDEF_Dynarr_NsNames
+#define ELC_TYPEDEF_Dynarr_NsNames
+typedef struct Dynarr_NsNames Dynarr_NsNames;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Type
+#define ELC_TYPEDEF_Dynarr_Type
+typedef struct Dynarr_Type Dynarr_Type;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Field
+#define ELC_TYPEDEF_Dynarr_Field
+typedef struct Dynarr_Field Dynarr_Field;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Bound
+#define ELC_TYPEDEF_Dynarr_Bound
+typedef struct Dynarr_Bound Dynarr_Bound;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_Expr
+#define ELC_TYPEDEF_Dynarr_Expr
+typedef struct Dynarr_Expr Dynarr_Expr;
+#endif
 #ifndef ELC_TYPEDEF_HashMap_String_charp
 #define ELC_TYPEDEF_HashMap_String_charp
 typedef struct HashMap_String_charp HashMap_String_charp;
@@ -135,6 +171,10 @@ typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
 #endif
+#ifndef ELC_TYPEDEF_Slice_String
+#define ELC_TYPEDEF_Slice_String
+typedef struct Slice_String Slice_String;
+#endif
 #ifndef ELC_TYPEDEF_Maybe_PTok
 #define ELC_TYPEDEF_Maybe_PTok
 typedef struct Maybe_PTok Maybe_PTok;
@@ -142,14 +182,6 @@ typedef struct Maybe_PTok Maybe_PTok;
 #ifndef ELC_TYPEDEF_Slice_PTok
 #define ELC_TYPEDEF_Slice_PTok
 typedef struct Slice_PTok Slice_PTok;
-#endif
-#ifndef ELC_TYPEDEF_Dynarr_Field
-#define ELC_TYPEDEF_Dynarr_Field
-typedef struct Dynarr_Field Dynarr_Field;
-#endif
-#ifndef ELC_TYPEDEF_Dynarr_Type
-#define ELC_TYPEDEF_Dynarr_Type
-typedef struct Dynarr_Type Dynarr_Type;
 #endif
 #ifndef ELC_TYPEDEF_Slice_charp
 #define ELC_TYPEDEF_Slice_charp
@@ -261,6 +293,8 @@ struct Unit
     Dynarr_charp texts;
     Dynarr_charp units;
     char* unit;
+    Dynarr_String spaces;
+    String ns;
     Dynarr_Use uses;
     char* lib;
     char* prelude;
@@ -284,6 +318,110 @@ struct CReader
     Dynarr_Decl decls;
     int found;
 };
+
+#ifndef ELC_STRUCT_Dynarr_char
+#define ELC_STRUCT_Dynarr_char
+struct Dynarr_char
+{
+    char* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_String_char
+#define ELC_STRUCT_HashMap_String_char
+struct HashMap_String_char
+{
+    Dynarr_String keys;
+    Dynarr_char values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashSet_String
+#define ELC_STRUCT_HashSet_String
+struct HashSet_String
+{
+    HashMap_String_char map;
+};
+#endif
+
+struct NsNames
+{
+    String ns;
+    HashSet_String types;
+    HashSet_String values;
+    int is_c;
+};
+
+#ifndef ELC_STRUCT_Dynarr_NsNames
+#define ELC_STRUCT_Dynarr_NsNames
+struct Dynarr_NsNames
+{
+    NsNames* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+struct NsPass
+{
+    HashSet_String imports;
+    Dynarr_NsNames spaces;
+    HashSet_String c_types;
+    Decl* decl;
+    NsNames* own;
+    HashSet_String locals;
+};
+
+#ifndef ELC_STRUCT_Dynarr_Type
+#define ELC_STRUCT_Dynarr_Type
+struct Dynarr_Type
+{
+    Type* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Field
+#define ELC_STRUCT_Dynarr_Field
+struct Dynarr_Field
+{
+    Field* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Bound
+#define ELC_STRUCT_Dynarr_Bound
+struct Dynarr_Bound
+{
+    Bound* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_Dynarr_Expr
+#define ELC_STRUCT_Dynarr_Expr
+struct Dynarr_Expr
+{
+    Expr* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
 
 #ifndef ELC_STRUCT_HashMap_String_charp
 #define ELC_STRUCT_HashMap_String_charp
@@ -469,6 +607,15 @@ struct Maybe_Type
 };
 #endif
 
+#ifndef ELC_STRUCT_Slice_String
+#define ELC_STRUCT_Slice_String
+struct Slice_String
+{
+    String* data;
+    int len;
+};
+#endif
+
 #ifndef ELC_STRUCT_Maybe_PTok
 #define ELC_STRUCT_Maybe_PTok
 struct Maybe_PTok
@@ -496,33 +643,12 @@ struct Slice_charp
 };
 #endif
 
-#ifndef ELC_STRUCT_Dynarr_Field
-#define ELC_STRUCT_Dynarr_Field
-struct Dynarr_Field
-{
-    Field* data;
-    int len;
-    int cap;
-    Alloc alloc;
-};
-#endif
-
-#ifndef ELC_STRUCT_Dynarr_Type
-#define ELC_STRUCT_Dynarr_Type
-struct Dynarr_Type
-{
-    Type* data;
-    int len;
-    int cap;
-    Alloc alloc;
-};
-#endif
-
 char* Unit_text(Unit* self, char* path);
 Unit Unit_check(char* path, char* text);
 char* Unit_lower(String name);
 void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
+void Unit_name_spaces(Unit* self);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
 Dynarr_charp Unit_link_flags(void);

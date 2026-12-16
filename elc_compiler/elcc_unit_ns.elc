@@ -1,0 +1,363 @@
+#module "./elcc_unit.elc"
+
+// The decls of an #import NAME are written NAME::X: struct Point is search::Point, the func
+// Point::add is search::Point::add, then every lookup by name finds them only so. Their
+// own files call them Point, so their names are written so there too. A path that starts
+// with an #import NAME, search::Point::add, gets one name for its first two parts.
+
+// the names one namespace declares, as its files write them
+struct NsNames
+{
+    String          ns;
+    HashSet<String> types;
+    HashSet<String> values;
+
+    // from a C header
+    int             is_c;
+}
+
+struct NsPass
+{
+    HashSet<String>     imports;
+    Dynarr<NsNames>     spaces;
+
+    // the types of a plain #include: an imported header that has them too uses those,
+    // as C has one FILE; std::div_t is div_t then
+    HashSet<String>     c_types;
+
+    // the decl being written, its namespace (0 when global), the locals seen in it so far
+    Decl*               decl;
+    NsNames*            own;
+    HashSet<String>     locals;
+}
+
+func Unit::name_spaces(Unit* self)
+{
+    NsPass pass = NsPass {};
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        if (self.decls.data[i].kind == DeclKind::Include && self.decls.data[i].import.len > 0)
+        {
+            HashSet::add(&pass.imports, self.decls.data[i].import);
+        }
+    }
+
+    if (pass.imports.map.keys.len == 0)
+    {
+        return;
+    }
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        NsPass::add(&pass, &self.decls.data[i]);
+    }
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        NsPass::decl(&pass, &self.decls.data[i]);
+    }
+}
+
+static func NsPass::space(NsPass* self, String ns) -> NsNames*
+{
+    for (int i = 0; i < self.spaces.len; i++)
+    {
+        if (String::eq(self.spaces.data[i].ns, ns))
+        {
+            return &self.spaces.data[i];
+        }
+    }
+
+    Dynarr::push(&self.spaces, NsNames {
+        .ns = ns,
+    });
+
+    return &self.spaces.data[self.spaces.len - 1];
+}
+
+static func NsPass::is_type(Decl* decl) -> int
+{
+    return decl.kind == DeclKind::Struct || decl.kind == DeclKind::Enum || decl.kind == DeclKind::Alias
+        || decl.kind == DeclKind::Trait;
+}
+
+static func NsPass::add(NsPass* self, Decl* decl)
+{
+    if (decl.ns.len == 0)
+    {
+        if (decl.is_c && NsPass::is_type(decl) && decl.kind != DeclKind::Trait)
+        {
+            HashSet::add(&self.c_types, decl.name);
+        }
+
+        return;
+    }
+
+    NsNames* own = NsPass::space(self, decl.ns);
+
+    own.is_c = own.is_c || decl.is_c;
+
+    if (NsPass::is_type(decl))
+    {
+        HashSet::add(&own.types, decl.name);
+    }
+    else if (decl.kind == DeclKind::Var || (decl.kind == DeclKind::Macro && decl.path.len == 0))
+    {
+        HashSet::add(&own.values, decl.name);
+    }
+    else if (decl.kind == DeclKind::Func && decl.path.len == 1)
+    {
+        HashSet::add(&own.values, decl.path.data[0]);
+    }
+}
+
+static func NsPass::is_generic(NsPass* self, String name) -> int
+{
+    return Slice::has(Dynarr::slice(&self.decl.generics), name);
+}
+
+// a type name of the namespace, not hidden by a <T> or, in a C header, by a global C type
+static func NsPass::own_type(NsPass* self, String name) -> int
+{
+    return self.own != 0 && HashSet::has(&self.own.types, name) && !NsPass::is_generic(self, name)
+        && !(self.decl.is_c && HashSet::has(&self.c_types, name));
+}
+
+static func NsPass::name(NsPass* self, String name) -> String
+{
+    return Ns::name(self.own.ns, name);
+}
+
+// std::div_t -> div_t when a plain #include has div_t too
+static func NsPass::c_type(NsPass* self, String name) -> String
+{
+    int at = String::find(name, String::from_c("::"));
+
+    if (at < 0)
+    {
+        return name;
+    }
+
+    String  ns = String::head(name, at);
+    String  rest = String::sub(name, at + 2, name.len);
+
+    for (int i = 0; i < self.spaces.len; i++)
+    {
+        if (self.spaces.data[i].is_c && String::eq(self.spaces.data[i].ns, ns) && HashSet::has(&self.c_types, rest))
+        {
+            return rest;
+        }
+    }
+
+    return name;
+}
+
+// a copy: a C decl shares its types with the cached header
+static func NsPass::type(NsPass* self, Type type) -> Type
+{
+    Dynarr<Type> args = Dynarr<Type> {};
+
+    if (NsPass::own_type(self, type.name))
+    {
+        type.name = NsPass::name(self, type.name);
+    }
+    else
+    {
+        type.name = NsPass::c_type(self, type.name);
+    }
+
+    for (int i = 0; i < type.args.len; i++)
+    {
+        Dynarr::push(&args, NsPass::type(self, type.args.data[i]));
+    }
+
+    type.args = args;
+
+    return type;
+}
+
+// search::Point::add -> search::Point, add; in the namespace Point::add and a func or global
+// that no local hides -> search::...; a copy, as a lambda shares its path with its decl
+static func NsPass::path(NsPass* self, Dynarr<String> path) -> Dynarr<String>
+{
+    Dynarr<String>  out = Dynarr<String> {};
+    String          head = path.data[0];
+    int             from = 1;
+
+    if (path.len >= 2 && HashSet::has(&self.imports, head))
+    {
+        head = Ns::name(head, path.data[1]);
+        from = 2;
+    }
+    else if (NsPass::own_type(self, head) || (self.own != 0 && HashSet::has(&self.own.values, head)
+        && (path.len >= 2 || !HashSet::has(&self.locals, head))))
+    {
+        head = NsPass::name(self, head);
+    }
+
+    Dynarr::push(&out, head);
+
+    for (int i = from; i < path.len; i++)
+    {
+        Dynarr::push(&out, path.data[i]);
+    }
+
+    return out;
+}
+
+static func NsPass::decl(NsPass* self, Decl* decl)
+{
+    self.decl = decl;
+    self.own = 0;
+    self.locals = HashSet<String> {};
+
+    if (decl.ns.len > 0)
+    {
+        self.own = NsPass::space(self, decl.ns);
+    }
+
+    if (decl.kind == DeclKind::Header || decl.kind == DeclKind::Module || decl.kind == DeclKind::Include
+        || decl.kind == DeclKind::Inline || decl.kind == DeclKind::Link || decl.kind == DeclKind::Pkg)
+    {
+        return;
+    }
+
+    NsPass::rename(self, decl);
+
+    if (decl.type != 0)
+    {
+        decl.type = Mem::box(NsPass::type(self, decl.type[0]));
+    }
+
+    Dynarr<Field> fields = Dynarr<Field> {};
+
+    for (int i = 0; i < decl.fields.len; i++)
+    {
+        Field field = decl.fields.data[i];
+
+        field.type = NsPass::type(self, field.type);
+        Dynarr::push(&fields, field);
+
+        if (decl.kind == DeclKind::Func)
+        {
+            HashSet::add(&self.locals, field.name);
+        }
+    }
+
+    decl.fields = fields;
+
+    // a C decl has no elc in it, and its sizes are shared with the cached header
+    if (decl.is_c)
+    {
+        return;
+    }
+
+    for (int i = 0; i < decl.fields.len; i++)
+    {
+        NsPass::exprs(self, decl.fields.data[i].sizes);
+    }
+
+    NsPass::exprs(self, decl.sizes);
+    NsPass::expr(self, decl.body);
+}
+
+// the decl's own name, and the trait names of impl and <T: Trait>
+static func NsPass::rename(NsPass* self, Decl* decl)
+{
+    if (decl.kind == DeclKind::Func || (decl.kind == DeclKind::Macro && decl.path.len > 0))
+    {
+        decl.path = NsPass::path(self, decl.path);
+    }
+    else if (self.own != 0)
+    {
+        decl.name = NsPass::name(self, decl.name);
+    }
+
+    if (NsPass::own_type(self, decl.trait))
+    {
+        decl.trait = NsPass::name(self, decl.trait);
+    }
+
+    Dynarr<Bound> bounds = Dynarr<Bound> {};
+
+    for (int i = 0; i < decl.bounds.len; i++)
+    {
+        Bound bound = decl.bounds.data[i];
+
+        if (NsPass::own_type(self, bound.trait))
+        {
+            bound.trait = NsPass::name(self, bound.trait);
+        }
+
+        Dynarr::push(&bounds, bound);
+    }
+
+    decl.bounds = bounds;
+}
+
+static func NsPass::exprs(NsPass* self, Dynarr<Expr> exprs)
+{
+    for (int i = 0; i < exprs.len; i++)
+    {
+        NsPass::expr(self, &exprs.data[i]);
+    }
+}
+
+static func NsPass::expr(NsPass* self, Expr* expr)
+{
+    if (expr == 0)
+    {
+        return;
+    }
+
+    if (expr.kind == ExprKind::Path)
+    {
+        expr.path = NsPass::path(self, expr.path);
+    }
+
+    for (int i = 0; i < expr.types.len; i++)
+    {
+        expr.types.data[i] = NsPass::type(self, expr.types.data[i]);
+    }
+
+    NsPass::expr(self, expr.lhs);
+    NsPass::expr(self, expr.rhs);
+    NsPass::expr(self, expr.other);
+    NsPass::exprs(self, expr.args);
+
+    for (int i = 0; i < expr.fields.len; i++)
+    {
+        NsPass::expr(self, expr.fields.data[i].value);
+    }
+
+    for (int i = 0; i < expr.stats.len; i++)
+    {
+        NsPass::stat(self, &expr.stats.data[i]);
+    }
+}
+
+static func NsPass::stat(NsPass* self, Stat* stat)
+{
+    if (stat == 0)
+    {
+        return;
+    }
+
+    // not the #define of a Directive: its text is C's
+    if (stat.kind == StatKind::Decl)
+    {
+        Decl* var = stat.decl;
+
+        HashSet::add(&self.locals, var.name);
+        var.type = Mem::box(NsPass::type(self, var.type[0]));
+        NsPass::exprs(self, var.sizes);
+        NsPass::expr(self, var.body);
+    }
+
+    NsPass::expr(self, stat.expr);
+    NsPass::expr(self, stat.body);
+    NsPass::stat(self, stat.init);
+    NsPass::expr(self, stat.step);
+    NsPass::stat(self, stat.other);
+}

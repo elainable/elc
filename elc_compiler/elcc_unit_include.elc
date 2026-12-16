@@ -6,7 +6,7 @@
 static func Unit::header(Unit* self, c_string from, Decl* decl)
 {
     String      name = decl.name;
-    c_string    key = String::to_c(name);
+    c_string    key = Unit::header_key(decl);
 
     for (int i = 0; i < self.seen.len; i++)
     {
@@ -19,6 +19,7 @@ static func Unit::header(Unit* self, c_string from, Decl* decl)
     Dynarr::push(&self.seen, key);
     Dynarr::push(&self.texts, 0);
     Dynarr::push(&self.units, 0);
+    Dynarr::push(&self.spaces, decl.import);
 
     CReader reader = CReader::header(name);
 
@@ -36,7 +37,10 @@ static func Unit::header(Unit* self, c_string from, Decl* decl)
 
     for (int i = 0; i < reader.decls.len; i++)
     {
-        Dynarr::push(&self.decls, reader.decls.data[i]);
+        Decl c = reader.decls.data[i];
+
+        c.ns = decl.import;
+        Dynarr::push(&self.decls, c);
     }
 }
 
@@ -76,7 +80,7 @@ static func Unit::include(Unit* self, c_string from, Decl* decl)
             .len = decl.name.len - 2,
         };
 
-        Unit::open_or_tell(self, from, decl, Path::join(Path::dir(from), name));
+        Unit::open_in(self, from, decl, Path::join(Path::dir(from), name));
 
         return;
     }
@@ -103,7 +107,7 @@ static func Unit::include(Unit* self, c_string from, Decl* decl)
         Buf::add(&path, "_");
         Buf::add(&path, Unit::lower(decl.names.data[i]));
         Buf::add(&path, ".elc");
-        Unit::open_or_tell(self, from, decl, path.data);
+        Unit::open_in(self, from, decl, path.data);
     }
 }
 

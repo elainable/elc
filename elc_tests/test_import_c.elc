@@ -1,0 +1,20 @@
+#import m <math.h>
+#import std <stdlib.h>
+#import text <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+// run.sh links no -lm: math.h gives types and macros here, the funcs come from the others
+func main() -> int
+{
+    m::double_t pi = m::M_PI;
+    std::div_t  d = std::div(7, 2);
+    int         n = (int)text::strlen("four");
+
+    printf("%.2f %d %d\n", pi, m::FP_NAN != m::FP_ZERO, n);
+
+    // stdlib.h is #included too, so abs is there both ways
+    printf("%d %d %d %d\n", d.quot, d.rem, abs(-3), std::abs(-4));
+
+    return std::EXIT_SUCCESS;
+}

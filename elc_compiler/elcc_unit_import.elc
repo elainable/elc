@@ -1,0 +1,86 @@
+#module "./elcc_unit.elc"
+
+// #import m <math.h> is kept apart from #include <math.h>: each loads its own copy, so
+// m::sqrt and a global sqrt can both be there. Nested headers go with the copy: math.h
+// declares sqrt through bits/ headers
+static func Unit::header_key(Decl* decl) -> c_string
+{
+    Buf key = Buf {};
+
+    if (decl.import.len > 0)
+    {
+        Buf::add_str(&key, decl.import);
+        Buf::add(&key, " ");
+    }
+
+    Buf::add_str(&key, decl.name);
+
+    return key.data;
+}
+
+// the place of path in seen, or -1
+static func Unit::seen_at(Unit* self, c_string path) -> int
+{
+    c_string real = Path::real(path);
+
+    for (int i = 0; i < self.seen.len; i++)
+    {
+        if (Path::same(self.seen.data[i], real))
+        {
+            return i;
+        }
+    }
+
+    return -1;
+}
+
+// load an elc file for an #include, or for an #import under its NAME: a file is in one
+// namespace, so loading it again under another is an error
+static func Unit::open_in(Unit* self, c_string from, Decl* decl, c_string path)
+{
+    int at = Unit::seen_at(self, path);
+
+    if (at >= 0 && !String::eq(self.spaces.data[at], decl.import))
+    {
+        Diag diag = Diag {
+            .file = from,
+            .line = decl.line,
+            .msg = "cannot import the #included file",
+            .name = String::from_c(path),
+        };
+
+        if (self.spaces.data[at].len > 0)
+        {
+            diag.msg = "file";
+            diag.join = "is imported as";
+            diag.other = self.spaces.data[at];
+        }
+
+        Dynarr::push(&self.diags, diag);
+
+        return;
+    }
+
+    String outer = self.ns;
+
+    self.ns = decl.import;
+    Unit::open_or_tell(self, from, decl, path);
+    self.ns = outer;
+}
+
+// a #module part of an imported file is in its namespace
+static func Unit::module_ns(Unit* self, c_string from, Decl* decl, String ns) -> String
+{
+    String  name = String {
+        .data = decl.name.data + 1,
+        .len = decl.name.len - 2,
+    };
+    int     at = Unit::seen_at(self, Path::join(Path::dir(from), name));
+
+    if (at >= 0 && self.spaces.data[at].len > 0)
+    {
+        return self.spaces.data[at];
+    }
+
+    return ns;
+}

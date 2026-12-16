@@ -62,7 +62,7 @@ static func Eval::path(Eval* self, Expr* expr) -> Maybe<Type>
     }
     else if (func < 0)
     {
-        Eval::error(self, expr.line, expr.span, "unknown name", last);
+        Eval::unknown(self, expr.line, expr.span, "unknown name", expr.path);
     }
 
     // a func used as a value is a func pointer; a generic one has no type yet

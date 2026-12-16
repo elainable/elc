@@ -12,10 +12,17 @@ static func Parser::is_struct_lit(Parser self) -> int
 
     Parser::advance(&self);
 
-    // `,` `*` and names only inside <...>
+    // search::Point {
+    while (Parser::is_path_next(self))
+    {
+        Parser::advance(&self);
+        Parser::advance(&self);
+    }
+
+    // `,` `*` `::` and names only inside <...>
     while (Parser::is(&self, "<") || Parser::is(&self, ">")
         || (depth > 0 && (self.token.kind == TokenKind::Ident
-        || Parser::is(&self, ",") || Parser::is(&self, "*"))))
+        || Parser::is(&self, ",") || Parser::is(&self, "*") || Parser::is(&self, "::"))))
     {
         if (Parser::is(&self, "<"))
         {

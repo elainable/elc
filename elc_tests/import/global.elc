@@ -1,0 +1,5 @@
+// #included by test_import_twice_errors.elc, so it cannot be imported there too
+func global_helper() -> int
+{
+    return 1;
+}

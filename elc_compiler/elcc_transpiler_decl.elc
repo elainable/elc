@@ -20,7 +20,7 @@ static func Transpiler::macro(Transpiler* self, Decl* decl)
     int i = 0;
 
     Buf::add(&self.includes, "#define ");
-    Buf::add_str(&self.includes, decl.name);
+    Buf::add_str(&self.includes, Eval::decl_c_name(decl, decl.name));
 
     if (decl.has_params)
     {
@@ -65,7 +65,7 @@ static func Transpiler::global(Transpiler* self, Decl* decl)
         Buf::add(self.out, "static ");
     }
 
-    Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
+    Transpiler::declarator(self, decl.type[0], Eval::decl_c_name(decl, decl.name), decl.sizes);
 
     if (decl.body != 0)
     {
@@ -79,7 +79,7 @@ static func Transpiler::global(Transpiler* self, Decl* decl)
     {
         self.out = &self.protos;
         Buf::add(self.out, "extern ");
-        Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
+        Transpiler::declarator(self, decl.type[0], Eval::decl_c_name(decl, decl.name), decl.sizes);
         Buf::add(self.out, ";\n");
     }
 }
@@ -94,7 +94,7 @@ static func Transpiler::array_typedef(Transpiler* self, Decl* decl)
     self.eval.current = decl;
     self.out = &line;
     Buf::add(self.out, "typedef ");
-    Transpiler::declarator(self, decl.type[0], decl.name, decl.sizes);
+    Transpiler::declarator(self, decl.type[0], Eval::decl_c_name(decl, decl.name), decl.sizes);
     Buf::add(self.out, ";\n");
     self.out = out;
     Buf::add_str(&self.structs, Buf::text(line));

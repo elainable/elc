@@ -10,6 +10,24 @@ static void Unit_header(Unit* self, char* from, Decl* decl);
 static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path);
 static void Unit_include(Unit* self, char* from, Decl* decl);
 static char* Unit_module(Unit* self, char* from, Decl* decl);
+static char* Unit_header_key(Decl* decl);
+static int Unit_seen_at(Unit* self, char* path);
+static void Unit_open_in(Unit* self, char* from, Decl* decl, char* path);
+static String Unit_module_ns(Unit* self, char* from, Decl* decl, String ns);
+static NsNames* NsPass_space(NsPass* self, String ns);
+static int NsPass_is_type(Decl* decl);
+static void NsPass_add(NsPass* self, Decl* decl);
+static int NsPass_is_generic(NsPass* self, String name);
+static int NsPass_own_type(NsPass* self, String name);
+static String NsPass_name(NsPass* self, String name);
+static String NsPass_c_type(NsPass* self, String name);
+static Type NsPass_type(NsPass* self, Type type);
+static Dynarr_String NsPass_path(NsPass* self, Dynarr_String path);
+static void NsPass_decl(NsPass* self, Decl* decl);
+static void NsPass_rename(NsPass* self, Decl* decl);
+static void NsPass_exprs(NsPass* self, Dynarr_Expr exprs);
+static void NsPass_expr(NsPass* self, Expr* expr);
+static void NsPass_stat(NsPass* self, Stat* stat);
 static char* Unit_prelude_name(int i);
 static int Unit_is_prelude(String name);
 static void Unit_use_prelude(Unit* self, char* path);
@@ -78,9 +96,19 @@ static int CReader_is_path(Dynarr_PTok body);
 static Maybe_Type CReader_path_type(CReader* self, int index, Dynarr_PTok path);
 static Maybe_Type CReader_field_type(Decl* decl, String name);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
+static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value);
 static void Dynarr_push_Decl(Dynarr_Decl* self, Decl value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
+static void HashSet_add_String(HashSet_String* self, String key);
+static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value);
+static int Slice_has_String(Slice_String self, String value);
+static Slice_String Dynarr_slice_String(Dynarr_String* self);
+static int HashSet_has_String(HashSet_String* self, String key);
+static void Dynarr_push_Type(Dynarr_Type* self, Type value);
+static Type* Mem_box_Type(Type value);
+static void Dynarr_push_Field(Dynarr_Field* self, Field value);
+static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value);
 static Maybe_charp HashMap_get_String_charp(HashMap_String_charp* self, String key);
 static void HashMap_set_String_charp(HashMap_String_charp* self, String key, char* value);
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key);
@@ -93,16 +121,17 @@ static void Dynarr_push_CToken(Dynarr_CToken* self, CToken value);
 static Maybe_int HashMap_get_String_int(HashMap_String_int* self, String key);
 static void Dynarr_push_Macro(Dynarr_Macro* self, Macro value);
 static void HashMap_set_String_int(HashMap_String_int* self, String key, int value);
-static void Dynarr_push_String(Dynarr_String* self, String value);
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value);
 static Maybe_PTok Dynarr_pop_PTok(Dynarr_PTok* self);
 static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values);
 static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self);
-static Type* Mem_box_Type(Type value);
-static void Dynarr_push_Field(Dynarr_Field* self, Field value);
 static Maybe_Type Maybe_nothing_Type(void);
-static void Dynarr_push_Type(Dynarr_Type* self, Type value);
 static Maybe_Type Maybe_just_Type(Type value);
+static void HashMap_set_String_char(HashMap_String_char* self, String key, char value);
+static int Slice_find_String(Slice_String self, String value);
+static Slice_String Slice_of_String(String* data, int len);
+static int HashMap_has_String_char(HashMap_String_char* self, String key);
+static Type* Mem_alloc_Type(int count);
 static int HashMap_find_String_charp(HashMap_String_charp* self, String key);
 static Maybe_charp Maybe_nothing_charp(void);
 static Maybe_charp Maybe_just_charp(char* value);
@@ -123,7 +152,9 @@ static Maybe_PTok Maybe_nothing_PTok(void);
 static Maybe_PTok Maybe_just_PTok(PTok value);
 static void Dynarr_reserve_PTok(Dynarr_PTok* self, int cap);
 static Slice_PTok Slice_of_PTok(PTok* data, int len);
-static Type* Mem_alloc_Type(int count);
+static int HashMap_find_String_char(HashMap_String_char* self, String key);
+static void HashMap_grow_String_char(HashMap_String_char* self);
+static void Dynarr_push_char(Dynarr_char* self, char value);
 static void Dynarr_free_int(Dynarr_int* self);
 static void Dynarr_reserve_charp(Dynarr_charp* self, int cap);
 static Slice_charp Slice_of_charp(char** data, int len);
@@ -209,6 +240,7 @@ Unit Unit_check(char* path, char* text)
 {
     Unit unit = (Unit){ .lib = Unit_lib(path), .prelude = Unit_prelude_dir(path), };
     Unit_load(&unit, path, text, 1);
+    Unit_name_spaces(&unit);
     unit.names = Names_new(unit.decls);
     if (unit.diags.len > 0)
     {
@@ -242,9 +274,12 @@ void Unit_load(Unit* self, char* path, char* text, int is_main)
     int i = 0;
     char* outer = self->unit;
     int at = self->seen.len;
+    String ns = self->ns;
+    self->ns = (String){ 0 };
     Dynarr_push_charp(&self->seen, Path_real(path));
     Dynarr_push_charp(&self->texts, text);
     Dynarr_push_charp(&self->units, outer);
+    Dynarr_push_String(&self->spaces, ns);
     Parser_file(&parser, &decls);
     while (i < decls.len)
     {
@@ -258,6 +293,8 @@ void Unit_load(Unit* self, char* path, char* text, int is_main)
         {
             self->unit = Unit_module(self, path, decl);
             self->units.data[at] = self->unit;
+            ns = Unit_module_ns(self, path, decl, ns);
+            self->spaces.data[at] = ns;
         }
         i++;
     }
@@ -266,6 +303,7 @@ void Unit_load(Unit* self, char* path, char* text, int is_main)
     {
         decls.data[i].file = path;
         decls.data[i].unit = self->unit;
+        decls.data[i].ns = ns;
         i++;
     }
     i = 0;
@@ -358,7 +396,7 @@ int Unit_open(Unit* self, char* path)
 static void Unit_header(Unit* self, char* from, Decl* decl)
 {
     String name = decl->name;
-    char* key = String_to_c(name);
+    char* key = Unit_header_key(decl);
     for (int i = 0; i < self->seen.len; i++)
     {
         if ((strcmp(self->seen.data[i], key) == 0))
@@ -369,6 +407,7 @@ static void Unit_header(Unit* self, char* from, Decl* decl)
     Dynarr_push_charp(&self->seen, key);
     Dynarr_push_charp(&self->texts, 0);
     Dynarr_push_charp(&self->units, 0);
+    Dynarr_push_String(&self->spaces, decl->import);
     CReader reader = CReader_header(name);
     if (!reader.found)
     {
@@ -377,7 +416,9 @@ static void Unit_header(Unit* self, char* from, Decl* decl)
     }
     for (int i = 0; i < reader.decls.len; i++)
     {
-        Dynarr_push_Decl(&self->decls, reader.decls.data[i]);
+        Decl c = reader.decls.data[i];
+        c.ns = decl->import;
+        Dynarr_push_Decl(&self->decls, c);
     }
 }
 
@@ -401,7 +442,7 @@ static void Unit_include(Unit* self, char* from, Decl* decl)
     if (decl->path.len == 0)
     {
         String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
-        Unit_open_or_tell(self, from, decl, Path_join(Path_dir(from), name));
+        Unit_open_in(self, from, decl, Path_join(Path_dir(from), name));
         return;
     }
     if (String_is(decl->path.data[0], "elcp"))
@@ -421,7 +462,7 @@ static void Unit_include(Unit* self, char* from, Decl* decl)
         Buf_add(&path, "_");
         Buf_add(&path, Unit_lower(decl->names.data[i]));
         Buf_add(&path, ".elc");
-        Unit_open_or_tell(self, from, decl, path.data);
+        Unit_open_in(self, from, decl, path.data);
     }
 }
 
@@ -440,6 +481,332 @@ static char* Unit_module(Unit* self, char* from, Decl* decl)
         Dynarr_push_Diag(&self->diags, diag);
     }
     return unit;
+}
+
+static char* Unit_header_key(Decl* decl)
+{
+    Buf key = (Buf){ 0 };
+    if (decl->import.len > 0)
+    {
+        Buf_add_str(&key, decl->import);
+        Buf_add(&key, " ");
+    }
+    Buf_add_str(&key, decl->name);
+    return key.data;
+}
+
+static int Unit_seen_at(Unit* self, char* path)
+{
+    char* real = Path_real(path);
+    for (int i = 0; i < self->seen.len; i++)
+    {
+        if (Path_same(self->seen.data[i], real))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void Unit_open_in(Unit* self, char* from, Decl* decl, char* path)
+{
+    int at = Unit_seen_at(self, path);
+    if (at >= 0 && !String_eq(self->spaces.data[at], decl->import))
+    {
+        Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "cannot import the #included file", .name = String_from_c(path), };
+        if (self->spaces.data[at].len > 0)
+        {
+            diag.msg = "file";
+            diag.join = "is imported as";
+            diag.other = self->spaces.data[at];
+        }
+        Dynarr_push_Diag(&self->diags, diag);
+        return;
+    }
+    String outer = self->ns;
+    self->ns = decl->import;
+    Unit_open_or_tell(self, from, decl, path);
+    self->ns = outer;
+}
+
+static String Unit_module_ns(Unit* self, char* from, Decl* decl, String ns)
+{
+    String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
+    int at = Unit_seen_at(self, Path_join(Path_dir(from), name));
+    if (at >= 0 && self->spaces.data[at].len > 0)
+    {
+        return self->spaces.data[at];
+    }
+    return ns;
+}
+
+void Unit_name_spaces(Unit* self)
+{
+    NsPass pass = (NsPass){ 0 };
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        if (self->decls.data[i].kind == DeclKind_Include && self->decls.data[i].import.len > 0)
+        {
+            HashSet_add_String(&pass.imports, self->decls.data[i].import);
+        }
+    }
+    if (pass.imports.map.keys.len == 0)
+    {
+        return;
+    }
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        NsPass_add(&pass, &self->decls.data[i]);
+    }
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        NsPass_decl(&pass, &self->decls.data[i]);
+    }
+}
+
+static NsNames* NsPass_space(NsPass* self, String ns)
+{
+    for (int i = 0; i < self->spaces.len; i++)
+    {
+        if (String_eq(self->spaces.data[i].ns, ns))
+        {
+            return &self->spaces.data[i];
+        }
+    }
+    Dynarr_push_NsNames(&self->spaces, (NsNames){ .ns = ns, });
+    return &self->spaces.data[self->spaces.len - 1];
+}
+
+static int NsPass_is_type(Decl* decl)
+{
+    return decl->kind == DeclKind_Struct || decl->kind == DeclKind_Enum || decl->kind == DeclKind_Alias || decl->kind == DeclKind_Trait;
+}
+
+static void NsPass_add(NsPass* self, Decl* decl)
+{
+    if (decl->ns.len == 0)
+    {
+        if (decl->is_c && NsPass_is_type(decl) && decl->kind != DeclKind_Trait)
+        {
+            HashSet_add_String(&self->c_types, decl->name);
+        }
+        return;
+    }
+    NsNames* own = NsPass_space(self, decl->ns);
+    own->is_c = own->is_c || decl->is_c;
+    if (NsPass_is_type(decl))
+    {
+        HashSet_add_String(&own->types, decl->name);
+    }
+    else if (decl->kind == DeclKind_Var || (decl->kind == DeclKind_Macro && decl->path.len == 0))
+    {
+        HashSet_add_String(&own->values, decl->name);
+    }
+    else if (decl->kind == DeclKind_Func && decl->path.len == 1)
+    {
+        HashSet_add_String(&own->values, decl->path.data[0]);
+    }
+}
+
+static int NsPass_is_generic(NsPass* self, String name)
+{
+    return Slice_has_String(Dynarr_slice_String(&self->decl->generics), name);
+}
+
+static int NsPass_own_type(NsPass* self, String name)
+{
+    return self->own != 0 && HashSet_has_String(&self->own->types, name) && !NsPass_is_generic(self, name) && !(self->decl->is_c && HashSet_has_String(&self->c_types, name));
+}
+
+static String NsPass_name(NsPass* self, String name)
+{
+    return Ns_name(self->own->ns, name);
+}
+
+static String NsPass_c_type(NsPass* self, String name)
+{
+    int at = String_find(name, String_from_c("::"));
+    if (at < 0)
+    {
+        return name;
+    }
+    String ns = String_head(name, at);
+    String rest = String_sub(name, at + 2, name.len);
+    for (int i = 0; i < self->spaces.len; i++)
+    {
+        if (self->spaces.data[i].is_c && String_eq(self->spaces.data[i].ns, ns) && HashSet_has_String(&self->c_types, rest))
+        {
+            return rest;
+        }
+    }
+    return name;
+}
+
+static Type NsPass_type(NsPass* self, Type type)
+{
+    Dynarr_Type args = (Dynarr_Type){ 0 };
+    if (NsPass_own_type(self, type.name))
+    {
+        type.name = NsPass_name(self, type.name);
+    }
+    else
+    {
+        type.name = NsPass_c_type(self, type.name);
+    }
+    for (int i = 0; i < type.args.len; i++)
+    {
+        Dynarr_push_Type(&args, NsPass_type(self, type.args.data[i]));
+    }
+    type.args = args;
+    return type;
+}
+
+static Dynarr_String NsPass_path(NsPass* self, Dynarr_String path)
+{
+    Dynarr_String out = (Dynarr_String){ 0 };
+    String head = path.data[0];
+    int from = 1;
+    if (path.len >= 2 && HashSet_has_String(&self->imports, head))
+    {
+        head = Ns_name(head, path.data[1]);
+        from = 2;
+    }
+    else if (NsPass_own_type(self, head) || (self->own != 0 && HashSet_has_String(&self->own->values, head) && (path.len >= 2 || !HashSet_has_String(&self->locals, head))))
+    {
+        head = NsPass_name(self, head);
+    }
+    Dynarr_push_String(&out, head);
+    for (int i = from; i < path.len; i++)
+    {
+        Dynarr_push_String(&out, path.data[i]);
+    }
+    return out;
+}
+
+static void NsPass_decl(NsPass* self, Decl* decl)
+{
+    self->decl = decl;
+    self->own = 0;
+    self->locals = (HashSet_String){ 0 };
+    if (decl->ns.len > 0)
+    {
+        self->own = NsPass_space(self, decl->ns);
+    }
+    if (decl->kind == DeclKind_Header || decl->kind == DeclKind_Module || decl->kind == DeclKind_Include || decl->kind == DeclKind_Inline || decl->kind == DeclKind_Link || decl->kind == DeclKind_Pkg)
+    {
+        return;
+    }
+    NsPass_rename(self, decl);
+    if (decl->type != 0)
+    {
+        decl->type = Mem_box_Type(NsPass_type(self, decl->type[0]));
+    }
+    Dynarr_Field fields = (Dynarr_Field){ 0 };
+    for (int i = 0; i < decl->fields.len; i++)
+    {
+        Field field = decl->fields.data[i];
+        field.type = NsPass_type(self, field.type);
+        Dynarr_push_Field(&fields, field);
+        if (decl->kind == DeclKind_Func)
+        {
+            HashSet_add_String(&self->locals, field.name);
+        }
+    }
+    decl->fields = fields;
+    if (decl->is_c)
+    {
+        return;
+    }
+    for (int i = 0; i < decl->fields.len; i++)
+    {
+        NsPass_exprs(self, decl->fields.data[i].sizes);
+    }
+    NsPass_exprs(self, decl->sizes);
+    NsPass_expr(self, decl->body);
+}
+
+static void NsPass_rename(NsPass* self, Decl* decl)
+{
+    if (decl->kind == DeclKind_Func || (decl->kind == DeclKind_Macro && decl->path.len > 0))
+    {
+        decl->path = NsPass_path(self, decl->path);
+    }
+    else if (self->own != 0)
+    {
+        decl->name = NsPass_name(self, decl->name);
+    }
+    if (NsPass_own_type(self, decl->trait))
+    {
+        decl->trait = NsPass_name(self, decl->trait);
+    }
+    Dynarr_Bound bounds = (Dynarr_Bound){ 0 };
+    for (int i = 0; i < decl->bounds.len; i++)
+    {
+        Bound bound = decl->bounds.data[i];
+        if (NsPass_own_type(self, bound.trait))
+        {
+            bound.trait = NsPass_name(self, bound.trait);
+        }
+        Dynarr_push_Bound(&bounds, bound);
+    }
+    decl->bounds = bounds;
+}
+
+static void NsPass_exprs(NsPass* self, Dynarr_Expr exprs)
+{
+    for (int i = 0; i < exprs.len; i++)
+    {
+        NsPass_expr(self, &exprs.data[i]);
+    }
+}
+
+static void NsPass_expr(NsPass* self, Expr* expr)
+{
+    if (expr == 0)
+    {
+        return;
+    }
+    if (expr->kind == ExprKind_Path)
+    {
+        expr->path = NsPass_path(self, expr->path);
+    }
+    for (int i = 0; i < expr->types.len; i++)
+    {
+        expr->types.data[i] = NsPass_type(self, expr->types.data[i]);
+    }
+    NsPass_expr(self, expr->lhs);
+    NsPass_expr(self, expr->rhs);
+    NsPass_expr(self, expr->other);
+    NsPass_exprs(self, expr->args);
+    for (int i = 0; i < expr->fields.len; i++)
+    {
+        NsPass_expr(self, expr->fields.data[i].value);
+    }
+    for (int i = 0; i < expr->stats.len; i++)
+    {
+        NsPass_stat(self, &expr->stats.data[i]);
+    }
+}
+
+static void NsPass_stat(NsPass* self, Stat* stat)
+{
+    if (stat == 0)
+    {
+        return;
+    }
+    if (stat->kind == StatKind_Decl)
+    {
+        Decl* var = stat->decl;
+        HashSet_add_String(&self->locals, var->name);
+        var->type = Mem_box_Type(NsPass_type(self, var->type[0]));
+        NsPass_exprs(self, var->sizes);
+        NsPass_expr(self, var->body);
+    }
+    NsPass_expr(self, stat->expr);
+    NsPass_expr(self, stat->body);
+    NsPass_stat(self, stat->init);
+    NsPass_expr(self, stat->step);
+    NsPass_stat(self, stat->other);
 }
 
 static char* Unit_prelude_name(int i)
@@ -2584,6 +2951,19 @@ static void Dynarr_push_charp(Dynarr_charp* self, char* value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_push_String(Dynarr_String* self, String value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static void Dynarr_push_Diag(Dynarr_Diag* self, Diag value)
 {
     if (self->len == self->cap)
@@ -2617,6 +2997,85 @@ static void Dynarr_push_Use(Dynarr_Use* self, Use value)
         int cap = self->cap > 0 ? self->cap * 2 : 4;
 
         self->data = Alloc_resize(self->alloc, self->data, sizeof(Use) * self->cap, sizeof(Use) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static void HashSet_add_String(HashSet_String* self, String key)
+{
+    HashMap_set_String_char(&self->map, key, 1);
+}
+
+static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(NsNames) * self->cap, sizeof(NsNames) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static int Slice_has_String(Slice_String self, String value)
+{
+    return Slice_find_String(self, value) >= 0;
+}
+
+static Slice_String Dynarr_slice_String(Dynarr_String* self)
+{
+    return Slice_of_String(self->data, self->len);
+}
+
+static int HashSet_has_String(HashSet_String* self, String key)
+{
+    return HashMap_has_String_char(&self->map, key);
+}
+
+static void Dynarr_push_Type(Dynarr_Type* self, Type value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static Type* Mem_box_Type(Type value)
+{
+    Type* at = Mem_alloc_Type(1);
+    at[0] = value;
+    return at;
+}
+
+static void Dynarr_push_Field(Dynarr_Field* self, Field value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Field) * self->cap, sizeof(Field) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
+static void Dynarr_push_Bound(Dynarr_Bound* self, Bound value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(Bound) * self->cap, sizeof(Bound) * cap);
         self->cap = cap;
     }
 
@@ -2782,19 +3241,6 @@ static void HashMap_set_String_int(HashMap_String_int* self, String key, int val
     self->heads.data[h] = self->keys.len - 1;
 }
 
-static void Dynarr_push_String(Dynarr_String* self, String value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(String) * self->cap, sizeof(String) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
 static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 {
     if (self->len == self->cap)
@@ -2832,47 +3278,60 @@ static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self)
     return Slice_of_PTok(self->data, self->len);
 }
 
-static Type* Mem_box_Type(Type value)
-{
-    Type* at = Mem_alloc_Type(1);
-    at[0] = value;
-    return at;
-}
-
-static void Dynarr_push_Field(Dynarr_Field* self, Field value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(Field) * self->cap, sizeof(Field) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
 static Maybe_Type Maybe_nothing_Type(void)
 {
     return (Maybe_Type){ .kind = MaybeKind_Nothing, };
 }
 
-static void Dynarr_push_Type(Dynarr_Type* self, Type value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(Type) * self->cap, sizeof(Type) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
 static Maybe_Type Maybe_just_Type(Type value)
 {
     return (Maybe_Type){ .kind = MaybeKind_Just, .value = value, };
+}
+
+static void HashMap_set_String_char(HashMap_String_char* self, String key, char value)
+{
+    int at = HashMap_find_String_char(self, key);
+    if (at >= 0)
+    {
+        self->values.data[at] = value;
+        return;
+    }
+    if (self->keys.len * 2 >= self->heads.len)
+    {
+        HashMap_grow_String_char(self);
+    }
+    int h = String_hash(key) % self->heads.len;
+    Dynarr_push_String(&self->keys, key);
+    Dynarr_push_char(&self->values, value);
+    Dynarr_push_int(&self->next, self->heads.data[h]);
+    self->heads.data[h] = self->keys.len - 1;
+}
+
+static int Slice_find_String(Slice_String self, String value)
+{
+    for (int i = 0; i < self.len; i++)
+    {
+        if (String_eq(self.data[i], value))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static Slice_String Slice_of_String(String* data, int len)
+{
+    return (Slice_String){ .data = data, .len = len, };
+}
+
+static int HashMap_has_String_char(HashMap_String_char* self, String key)
+{
+    return HashMap_find_String_char(self, key) >= 0;
+}
+
+static Type* Mem_alloc_Type(int count)
+{
+    return malloc(sizeof(Type) * count);
 }
 
 static int HashMap_find_String_charp(HashMap_String_charp* self, String key)
@@ -3089,9 +3548,57 @@ static Slice_PTok Slice_of_PTok(PTok* data, int len)
     return (Slice_PTok){ .data = data, .len = len, };
 }
 
-static Type* Mem_alloc_Type(int count)
+static int HashMap_find_String_char(HashMap_String_char* self, String key)
 {
-    return malloc(sizeof(Type) * count);
+    if (self->heads.len == 0)
+    {
+        return -1;
+    }
+    for (int i = self->heads.data[String_hash(key) % self->heads.len]; i >= 0; i = self->next.data[i])
+    {
+        if (String_eq(self->keys.data[i], key))
+        {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void HashMap_grow_String_char(HashMap_String_char* self)
+{
+    int size = self->heads.len * 2;
+    self->keys.alloc = self->alloc;
+    self->values.alloc = self->alloc;
+    self->next.alloc = self->alloc;
+    if (size == 0)
+    {
+        size = 16;
+    }
+    Dynarr_free_int(&self->heads);
+    self->heads.alloc = self->alloc;
+    for (int i = 0; i < size; i++)
+    {
+        Dynarr_push_int(&self->heads, -1);
+    }
+    for (int i = 0; i < self->keys.len; i++)
+    {
+        int h = String_hash(self->keys.data[i]) % size;
+        self->next.data[i] = self->heads.data[h];
+        self->heads.data[h] = i;
+    }
+}
+
+static void Dynarr_push_char(Dynarr_char* self, char value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char) * self->cap, sizeof(char) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_free_int(Dynarr_int* self)

@@ -44,6 +44,13 @@ static func Parser::type_ahead(Parser* self) -> int
 
     Token first = Parser::advance(self);
 
+    // (search::Point): a name, as (Color::Red) may be
+    while (Parser::is_path_next(*self))
+    {
+        Parser::advance(self);
+        Parser::advance(self);
+    }
+
     if (String::is(first.text, "struct") || String::is(first.text, "union") || String::is(first.text, "enum"))
     {
         sure = self.token.kind == TokenKind::Ident;

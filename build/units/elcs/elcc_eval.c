@@ -6,6 +6,10 @@ static int is_number(String name);
 static void Eval_type_bounds(Eval* self, Type type, Decl* decl, int line);
 static Type Eval_open_alias(Eval* self, Type type, int c_too);
 static String Names_key(Decl* decl);
+static int Ns_keeps(Decl* decl);
+static int Eval_is_ns(Eval* self, String name);
+static int Eval_is_head(Eval* self, String name);
+static String Eval_imported_as(Eval* self, String name);
 static String Eval_join(Dynarr_String path, char* sep);
 static String Eval_member_name(String name, String member, char* sep);
 static void Eval_c_names(Decl* decl, int index, Dynarr_CName* out);
@@ -427,7 +431,7 @@ void Eval_type_ok(Eval* self, Type type, int line)
     }
     if (!is_number(type.name) && !String_is(type.name, "void") && !Type_is_func(type) && Eval_generic(self, type.name) < 0 && Eval_find(self, DeclKind_Struct, type.name) < 0 && Eval_find(self, DeclKind_Enum, type.name) < 0 && alias < 0)
     {
-        Eval_error(self, line, type.name, "unknown type", type.name);
+        Eval_unknown_type(self, line, type.name);
     }
     int diags = self->diags.len;
     for (int i = 0; i < type.args.len; i++)
@@ -607,6 +611,148 @@ int Eval_is_enum_member(Eval* self, String name, String member)
     return 0;
 }
 
+String Ns_c_name(String name, int keep)
+{
+    if (!String_has(name, ':'))
+    {
+        return name;
+    }
+    Buf out = (Buf){ 0 };
+    int i = 0;
+    while (i < name.len)
+    {
+        if (i + 1 < name.len && name.data[i] == ':' && name.data[i + 1] == ':')
+        {
+            if (keep)
+            {
+                out.len = 0;
+            }
+            else
+            {
+                Buf_add_char(&out, '_');
+            }
+            i += 2;
+            continue;
+        }
+        Buf_add_char(&out, name.data[i]);
+        i++;
+    }
+    return Buf_text(out);
+}
+
+static int Ns_keeps(Decl* decl)
+{
+    return decl->is_c || (decl->kind == DeclKind_Macro && !decl->is_elc);
+}
+
+String Eval_c_name(Eval* self, String name)
+{
+    if (!String_has(name, ':'))
+    {
+        return name;
+    }
+    Dynarr_int found = Names_of(&self->names, name);
+    return Ns_c_name(name, found.len > 0 && Ns_keeps(&self->decls.data[found.data[0]]));
+}
+
+String Eval_decl_c_name(Decl* decl, String name)
+{
+    return Ns_c_name(name, Ns_keeps(decl));
+}
+
+static int Eval_is_ns(Eval* self, String name)
+{
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        if (self->decls.data[i].kind == DeclKind_Include && String_eq(self->decls.data[i].import, name))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int Eval_is_head(Eval* self, String name)
+{
+    if (Eval_generic(self, name) >= 0 || Eval_is_ns(self, name))
+    {
+        return 1;
+    }
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        Decl* decl = &self->decls.data[i];
+        if (String_eq(decl->name, name) || (decl->path.len > 1 && String_eq(decl->path.data[0], name)))
+        {
+            return 1;
+        }
+    }
+    for (int i = 0; self->current != 0 && i < self->current->bounds.len; i++)
+    {
+        if (String_eq(self->current->bounds.data[i].name, name))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static String Eval_imported_as(Eval* self, String name)
+{
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        Decl* decl = &self->decls.data[i];
+        String full = decl->name;
+        if (decl->kind == DeclKind_Func && decl->path.len == 1)
+        {
+            full = decl->path.data[0];
+        }
+        if (decl->ns.len > 0 && full.len == decl->ns.len + 2 + name.len && String_eq(String_sub(full, decl->ns.len + 2, full.len), name))
+        {
+            return full;
+        }
+    }
+    return (String){ 0 };
+}
+
+void Eval_unknown(Eval* self, int line, String span, char* msg, Dynarr_String path)
+{
+    if (path.len >= 2 && !Eval_is_head(self, path.data[0]))
+    {
+        Eval_error(self, line, path.data[0], "unknown namespace or type", path.data[0]);
+        return;
+    }
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = span, .msg = msg, .name = path.data[path.len - 1], };
+    if (path.len == 1)
+    {
+        diag.other = Eval_imported_as(self, diag.name);
+    }
+    if (diag.other.len > 0)
+    {
+        diag.join = ", imported as";
+    }
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
+void Eval_unknown_type(Eval* self, int line, String name)
+{
+    int at = String_find(name, String_from_c("::"));
+    if (at >= 0 && !Eval_is_ns(self, String_head(name, at)))
+    {
+        Eval_error(self, line, name, "unknown namespace", String_head(name, at));
+        return;
+    }
+    Diag diag = (Diag){ .file = self->file, .line = line, .span = name, .msg = "unknown type", .name = name, };
+    if (at < 0)
+    {
+        diag.other = Eval_imported_as(self, name);
+    }
+    if (diag.other.len > 0)
+    {
+        diag.join = ", imported as";
+    }
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
 static String Eval_join(Dynarr_String path, char* sep)
 {
     Buf out = (Buf){ 0 };
@@ -634,11 +780,11 @@ static void Eval_c_names(Decl* decl, int index, Dynarr_CName* out)
 {
     if (decl->kind == DeclKind_Func && decl->generics.len == 0)
     {
-        Dynarr_push_CName(out, (CName){ .index = index, .name = Eval_join(decl->path, "::"), .c_name = Eval_join(decl->path, "_"), });
+        Dynarr_push_CName(out, (CName){ .index = index, .name = Eval_join(decl->path, "::"), .c_name = Eval_decl_c_name(decl, Eval_join(decl->path, "_")), });
     }
     else if (decl->kind == DeclKind_Struct || decl->kind == DeclKind_Enum || decl->kind == DeclKind_Alias || decl->kind == DeclKind_Var || (decl->kind == DeclKind_Macro && !decl->is_elc))
     {
-        Dynarr_push_CName(out, (CName){ .index = index, .name = decl->name, .c_name = decl->name, });
+        Dynarr_push_CName(out, (CName){ .index = index, .name = decl->name, .c_name = Eval_decl_c_name(decl, decl->name), });
     }
     if (decl->kind != DeclKind_Enum)
     {
@@ -646,7 +792,7 @@ static void Eval_c_names(Decl* decl, int index, Dynarr_CName* out)
     }
     for (int i = 0; i < decl->names.len; i++)
     {
-        Dynarr_push_CName(out, (CName){ .index = index, .name = Eval_member_name(decl->name, decl->names.data[i], "::"), .c_name = Eval_member_name(decl->name, decl->names.data[i], "_"), });
+        Dynarr_push_CName(out, (CName){ .index = index, .name = Eval_member_name(decl->name, decl->names.data[i], "::"), .c_name = Eval_decl_c_name(decl, Eval_member_name(decl->name, decl->names.data[i], "_")), });
     }
 }
 
@@ -1534,7 +1680,7 @@ static Maybe_Type Eval_path(Eval* self, Expr* expr)
     }
     else if (func < 0)
     {
-        Eval_error(self, expr->line, expr->span, "unknown name", last);
+        Eval_unknown(self, expr->line, expr->span, "unknown name", expr->path);
     }
     if (func >= 0 && self->decls.data[func].generics.len == 0)
     {
@@ -1873,7 +2019,7 @@ static Maybe_Type Eval_call(Eval* self, Expr* expr, Type want)
     }
     if (index < 0)
     {
-        Eval_error(self, expr->line, callee->span, "unknown func", name);
+        Eval_unknown(self, expr->line, callee->span, "unknown func", callee->path);
         Eval_args(self, expr, 0);
         return Maybe_nothing_Type();
     }

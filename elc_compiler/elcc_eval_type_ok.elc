@@ -26,7 +26,7 @@ func Eval::type_ok(Eval* self, Type type, int line)
         && Eval::find(self, DeclKind::Enum, type.name) < 0
         && alias < 0)
     {
-        Eval::error(self, line, type.name, "unknown type", type.name);
+        Eval::unknown_type(self, line, type.name);
     }
 
     int diags = self.diags.len;

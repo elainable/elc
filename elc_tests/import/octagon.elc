@@ -1,0 +1,71 @@
+// imported by test_import.elc as search: its names are search::X there
+#include <stdio.h>
+#include elcl::{Buf, Show}
+
+struct Point
+{
+    int x;
+    int y;
+}
+
+enum Bout
+{
+    KO,
+    Decision,
+}
+
+int moves = 0;
+
+func Point::add(Point a, Point b) -> Point
+{
+    moves++;
+
+    return Point { .x = a.x + b.x, .y = a.y + b.y };
+}
+
+impl Show for Point::show(Point self, Buf* out)
+{
+    Buf::addf(out, "(%d, %d)", self.x, self.y);
+}
+
+func Bout::name(Bout bout) -> char*
+{
+    switch (bout)
+    {
+        case Bout::KO:
+            return "KO";
+        default:
+            return "decision";
+    }
+}
+
+// its own names, as they are written here
+func helper() -> int
+{
+    int     helper_local = 2;
+    Point   p = Point::add(Point { .x = 1 }, Point { .y = helper_local });
+    Bout    b = Bout::KO;
+
+    printf("helper %d %d %s %d\n", p.x, p.y, Bout::name(b), (int)sizeof(Point) / (int)sizeof(int));
+
+    return moves;
+}
+
+struct Box<T>
+{
+    T value;
+}
+
+func Box::get<T>(Box<T> box) -> T
+{
+    return box.value;
+}
+
+// a local hides the global moves; a lambda is search::shadow::lambda_1
+func shadow() -> int
+{
+    int             moves = 10;
+    func(int) -> int twice = func (int x) -> int { return x * 2; };
+
+    return twice(moves);
+}

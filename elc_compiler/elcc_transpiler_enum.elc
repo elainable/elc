@@ -2,20 +2,21 @@
 
 func Transpiler::enum_decl(Transpiler* self, Decl* decl)
 {
-    Buf* out = &self.types;
+    Buf*    out = &self.types;
+    String  name = Eval::decl_c_name(decl, decl.name);
 
     Buf::add(out, "typedef enum\n{\n");
 
     for (int i = 0; i < decl.names.len; i++)
     {
         Buf::add(out, "    ");
-        Buf::add_str(out, decl.name);
+        Buf::add_str(out, name);
         Buf::add(out, "_");
         Buf::add_str(out, decl.names.data[i]);
         Buf::add(out, ",\n");
     }
 
     Buf::add(out, "} ");
-    Buf::add_str(out, decl.name);
+    Buf::add_str(out, name);
     Buf::add(out, ";\n\n");
 }

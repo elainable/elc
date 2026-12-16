@@ -52,6 +52,12 @@ struct Decl
     // the #header it is part of, like elcc_parser.h
     c_string        unit;
 
+    // the NAME of the #import NAME it came in by, empty when global: elc sees it as NAME::X
+    String          ns;
+
+    // Include: #import NAME <h> or #import NAME "./x.elc"
+    String          import;
+
     // from a C header: not checked or written, C has it
     int             is_c;
     int             is_static;

@@ -60,6 +60,13 @@ func Parser::type(Parser* self) -> Type
         .name = Parser::ident(self),
     };
 
+    // raylib::Color, search::Point: a name of an #import is one name, kept with its NAME
+    while (Parser::is_path_next(*self))
+    {
+        Parser::advance(self);
+        type.name = Ns::name(type.name, Parser::ident(self));
+    }
+
     if (String::is(type.name, "struct") || String::is(type.name, "union") || String::is(type.name, "enum"))
     {
         Parser::ident(self);
@@ -89,6 +96,37 @@ func Parser::type(Parser* self) -> Type
     }
 
     return type;
+}
+
+// at `:: name`, not `::<T>`
+static func Parser::is_path_next(Parser self) -> int
+{
+    if (!Parser::eat(&self, "::"))
+    {
+        return 0;
+    }
+
+    return self.token.kind == TokenKind::Ident;
+}
+
+// search, Point -> search::Point; the source text when it is written so, then errors point at it
+func Ns::name(String ns, String name) -> String
+{
+    if (name.data == ns.data + ns.len + 2 && ns.data[ns.len] == ':' && ns.data[ns.len + 1] == ':')
+    {
+        return String {
+            .data = ns.data,
+            .len = ns.len + 2 + name.len,
+        };
+    }
+
+    Buf out = Buf {};
+
+    Buf::add_str(&out, ns);
+    Buf::add(&out, "::");
+    Buf::add_str(&out, name);
+
+    return Buf::text(out);
 }
 
 // <T, U>

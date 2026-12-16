@@ -8,6 +8,7 @@ static int number_len(char* s);
 static void Lexer_skip_quoted(Lexer* self);
 static int Parser_is_number_word(String word);
 static Type Parser_func_type(Parser* self);
+static int Parser_is_path_next(Parser self);
 static Expr Parser_ternary(Parser* self);
 static int Parser_is_assign(Parser* self);
 static int precedence(String op);
@@ -50,6 +51,7 @@ static Attr Parser_attr(Parser* self);
 static Decl Parser_directive(Parser* self, Decl decl);
 static String Parser_quoted(Parser* self);
 static Decl Parser_include(Parser* self, Decl decl);
+static Decl Parser_import(Parser* self, Decl decl);
 static Decl Parser_define(Parser* self, Decl decl);
 static void Parser_generics(Parser* self, Decl* decl);
 static void Parser_bound(Parser* self, Decl* decl, String name);
@@ -451,6 +453,11 @@ Type Parser_type(Parser* self)
     }
     char* start = self->token.text.data;
     Type type = (Type){ .name = Parser_ident(self), };
+    while (Parser_is_path_next(*self))
+    {
+        Parser_advance(self);
+        type.name = Ns_name(type.name, Parser_ident(self));
+    }
     if (String_is(type.name, "struct") || String_is(type.name, "union") || String_is(type.name, "enum"))
     {
         Parser_ident(self);
@@ -475,6 +482,28 @@ Type Parser_type(Parser* self)
         type.is_ptr++;
     }
     return type;
+}
+
+static int Parser_is_path_next(Parser self)
+{
+    if (!Parser_eat(&self, "::"))
+    {
+        return 0;
+    }
+    return self.token.kind == TokenKind_Ident;
+}
+
+String Ns_name(String ns, String name)
+{
+    if (name.data == ns.data + ns.len + 2 && ns.data[ns.len] == ':' && ns.data[ns.len + 1] == ':')
+    {
+        return (String){ .data = ns.data, .len = ns.len + 2 + name.len, };
+    }
+    Buf out = (Buf){ 0 };
+    Buf_add_str(&out, ns);
+    Buf_add(&out, "::");
+    Buf_add_str(&out, name);
+    return Buf_text(out);
 }
 
 void Parser_names(Parser* self, Dynarr_String* list)
@@ -595,6 +624,11 @@ static int Parser_type_ahead(Parser* self)
         return Parser_is(self, "(") ? 2 : 0;
     }
     Token first = Parser_advance(self);
+    while (Parser_is_path_next(*self))
+    {
+        Parser_advance(self);
+        Parser_advance(self);
+    }
     if (String_is(first.text, "struct") || String_is(first.text, "union") || String_is(first.text, "enum"))
     {
         sure = self->token.kind == TokenKind_Ident;
@@ -893,7 +927,12 @@ static int Parser_is_struct_lit(Parser self)
         return 0;
     }
     Parser_advance(&self);
-    while (Parser_is(&self, "<") || Parser_is(&self, ">") || (depth > 0 && (self.token.kind == TokenKind_Ident || Parser_is(&self, ",") || Parser_is(&self, "*"))))
+    while (Parser_is_path_next(self))
+    {
+        Parser_advance(&self);
+        Parser_advance(&self);
+    }
+    while (Parser_is(&self, "<") || Parser_is(&self, ">") || (depth > 0 && (self.token.kind == TokenKind_Ident || Parser_is(&self, ",") || Parser_is(&self, "*") || Parser_is(&self, "::"))))
     {
         if (Parser_is(&self, "<"))
         {
@@ -1182,7 +1221,12 @@ static int Parser_var_name(Parser* self)
 {
     int depth = 0;
     Parser_advance(self);
-    while (Parser_is(self, "<") || Parser_is(self, ">") || Parser_is(self, ",") || Parser_is(self, "*") || (depth > 0 && self->token.kind == TokenKind_Ident))
+    while (Parser_is_path_next(*self))
+    {
+        Parser_advance(self);
+        Parser_advance(self);
+    }
+    while (Parser_is(self, "<") || Parser_is(self, ">") || Parser_is(self, ",") || Parser_is(self, "*") || (depth > 0 && (self->token.kind == TokenKind_Ident || Parser_is(self, "::"))))
     {
         if (Parser_is(self, "<"))
         {
@@ -1453,6 +1497,10 @@ static Decl Parser_directive(Parser* self, Decl decl)
     {
         decl = Parser_include(self, decl);
     }
+    else if (Parser_eat(self, "import"))
+    {
+        decl = Parser_import(self, decl);
+    }
     else if (Parser_eat(self, "inline"))
     {
         decl.kind = DeclKind_Inline;
@@ -1530,6 +1578,20 @@ static Decl Parser_include(Parser* self, Decl decl)
             Parser_eat(self, ",");
         }
     }
+    return decl;
+}
+
+static Decl Parser_import(Parser* self, Decl decl)
+{
+    String name = Parser_ident(self);
+    if (self->token.kind != TokenKind_StringLit && !Parser_is(self, "<"))
+    {
+        decl.kind = DeclKind_Inline;
+        Parser_fail(self, "a <header> or a \"./file.elc\"");
+        return decl;
+    }
+    decl = Parser_include(self, decl);
+    decl.import = name;
     return decl;
 }
 

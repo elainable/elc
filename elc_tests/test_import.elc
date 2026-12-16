@@ -1,0 +1,51 @@
+#import search "./import/octagon.elc"
+#include <stdio.h>
+#include elcl::{Dynarr, Show}
+
+// a Point of its own: search::Point is search_Point in C
+struct Point
+{
+    char* name;
+}
+
+func add(int a, int b) -> int
+{
+    return a + b;
+}
+
+func total(Dynarr<search::Point>* points) -> int
+{
+    int sum = 0;
+
+    for (int i = 0; i < points.len; i++)
+    {
+        sum += points.data[i].x + points.data[i].y;
+    }
+
+    return sum;
+}
+
+func main() -> int
+{
+    Point                   mine = Point { .name = "mine" };
+    search::Point           p = search::Point { .x = 1, .y = 2 };
+    search::Point           q = search::Point::add(p, p);
+    search::Bout            b = search::Bout::Decision;
+    Dynarr<search::Point>   ps = Dynarr<search::Point> {};
+    search::Point*          at = &q;
+
+    Dynarr::push(&ps, p);
+    Dynarr::push(&ps, q);
+    printf("%s %d\n", mine.name, add(1, 2));
+    printf("%d %d %d\n", q.x, at.y, total(&ps));
+    printf("%s %d\n", search::Bout::name(b), b == search::Bout::Decision);
+    printf("helper gives %d\n", search::helper());
+    printf("moves %d, size %d\n", search::moves, (int)sizeof(search::Point));
+    search::Box<search::Point> box = search::Box<search::Point> { .value = q };
+
+    printf("box %d, shadow %d\n", search::Box::get(box).x, search::shadow());
+    Show::print(q);
+    printf("\n");
+
+    return 0;
+}

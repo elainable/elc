@@ -12,7 +12,7 @@ func Transpiler::path(Transpiler* self, Expr* expr)
     }
     else if (expr.path.len == 2 && Eval::is_enum_member(&self.eval, expr.path.data[0], last))
     {
-        Buf::add_str(self.out, expr.path.data[0]);
+        Buf::add_str(self.out, Eval::c_name(&self.eval, expr.path.data[0]));
         Buf::add(self.out, "_");
         Buf::add_str(self.out, last);
     }
@@ -28,7 +28,7 @@ func Transpiler::path(Transpiler* self, Expr* expr)
     }
     else
     {
-        Buf::add_str(self.out, last);
+        Buf::add_str(self.out, Eval::c_name(&self.eval, last));
     }
 }
 
