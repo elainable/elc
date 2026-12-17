@@ -79,5 +79,24 @@ func places() -> Maybe<int>
 
 func body() -> int
 do {
-    yield 1;
+    return 1;
+}
+
+func body_yield() -> Maybe<int>
+do {
+    if (1)
+    {
+        yield 1;
+    }
+
+    yield 2;
+}
+
+func ends_return() -> Maybe<int>
+{
+    Maybe<int> m = do {
+        return Maybe::nothing();
+    };
+
+    return m;
 }

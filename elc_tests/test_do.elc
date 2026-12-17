@@ -90,12 +90,12 @@ func show_result(Result<int, c_string> r)
     }
 }
 
-// a do body: { return do { ... }; }
+// a do body: { return do { ... }; }, it ends with a return
 func user(c_string name, int db) -> Maybe<User>
 do {
     int id <- find(name);
     int row <- query(db, id);
-    yield User::from(id, row);
+    return Maybe::just(User::from(id, row));
 }
 
 func sum(c_string a, int k) -> Result<int, c_string>
@@ -135,6 +135,11 @@ func with_defer(int n) -> Maybe<int>
         int a <- lookup(n);
         yield a + 1;
     };
+}
+
+func do_body() -> Maybe<int>
+do {
+    return Maybe::nothing();
 }
 
 func main() -> int
@@ -220,6 +225,7 @@ func main() -> int
     show("early 4", early(4));
     show("defer 2", with_defer(2));
     show("defer 9", with_defer(9));
+    show("body", do_body());
 
     return 0;
 }

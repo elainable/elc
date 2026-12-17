@@ -27,7 +27,11 @@ static func Parser::do_body(Parser* self) -> Expr
     };
 
     Parser::expect(self, "do");
-    ret.expr = Mem::box(Parser::do_block(self, token));
+
+    Expr  block = Parser::do_block(self, token);
+
+    block.text = String::from_c("body");
+    ret.expr = Mem::box(block);
     Dynarr::push(&body.stats, ret);
 
     return body;

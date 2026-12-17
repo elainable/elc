@@ -1221,7 +1221,9 @@ static Expr Parser_do_body(Parser* self)
     Expr body = (Expr){ .kind = ExprKind_Block, .line = token.line, };
     Stat ret = (Stat){ .kind = StatKind_Return, .line = token.line, };
     Parser_expect(self, "do");
-    ret.expr = Mem_box_Expr(Parser_do_block(self, token));
+    Expr block = Parser_do_block(self, token);
+    block.text = String_from_c("body");
+    ret.expr = Mem_box_Expr(block);
     Dynarr_push_Stat(&body.stats, ret);
     return body;
 }

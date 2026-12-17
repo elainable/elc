@@ -49,7 +49,7 @@ struct Expr
     String              span;
 
     // Ident, literals, Member name, Inline code, Unary/Binary/Postfix/Assign operator /
-    // Try: the C variable it is kept in, set while writing C
+    // Try: the C variable it is kept in, set while writing C / Do: body when it is a func body
     String              text;
 
     // Assign target, Unary, Binary, Call callee, Index, Member

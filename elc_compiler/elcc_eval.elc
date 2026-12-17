@@ -64,7 +64,7 @@ struct Eval
     int             try_ok;
     int             in_for_init;
 
-    // in a do block: the Maybe or Result it gives, none when not known. do_jump is 1 in a
+    // in a do block, 2 in a do body: the Maybe or Result it gives, none when not known. do_jump is 1 in a
     // switch of it, 2 in a loop: a break there does not leave the block. do_here is the
     // do block the statement being checked may have
     int             in_do;

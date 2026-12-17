@@ -3885,7 +3885,9 @@ static Expr Parser_do_body(Parser* self)
     Expr body = (Expr){ .kind = ExprKind_Block, .line = token.line, };
     Stat ret = (Stat){ .kind = StatKind_Return, .line = token.line, };
     Parser_expect(self, "do");
-    ret.expr = Mem_box_Expr(Parser_do_block(self, token));
+    Expr block = Parser_do_block(self, token);
+    block.text = String_from_c("body");
+    ret.expr = Mem_box_Expr(block);
     Dynarr_push_Stat(&body.stats, ret);
     return body;
 }
@@ -7162,11 +7164,13 @@ Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want)
         Eval_error(self, expr->line, expr->span, "a do block gives a Maybe or a Result, not", Type_text(type.value));
         type = Maybe_nothing_Type();
     }
-    if (expr->stats.len == 0 || expr->stats.data[expr->stats.len - 1].kind != StatKind_Yield)
+    StatKind last = expr->stats.len > 0 ? expr->stats.data[expr->stats.len - 1].kind : StatKind_Expr;
+    int body = String_is(expr->text, "body");
+    if (last != (body ? StatKind_Return : StatKind_Yield))
     {
-        Eval_error(self, expr->line, expr->span, "a do block ends with a", String_from_c("yield"));
+        Eval_error(self, expr->line, expr->span, body ? "a do body must end with a" : "a do block must end with a", String_from_c(body ? "return" : "yield"));
     }
-    self->in_do = 1;
+    self->in_do = body ? 2 : 1;
     self->do_type = type;
     self->do_jump = 0;
     self->do_here = 0;
@@ -7235,6 +7239,10 @@ static void Eval_yield(Eval* self, Stat* stat)
     if (!self->in_do)
     {
         Eval_error(self, stat->line, (String){ 0 }, "only in a do block:", String_from_c("yield"));
+    }
+    else if (self->in_do == 2)
+    {
+        Eval_error(self, stat->line, (String){ 0 }, "a do body returns, it cannot have a", String_from_c("yield"));
     }
     else if (self->do_jump > 0)
     {
