@@ -19,3 +19,18 @@ func f() -> int
 
     return 0;
 }
+
+func m() -> Maybe<int>
+{
+    return Maybe::just(1);
+}
+
+func g() -> Maybe<int>
+{
+    defer do {
+        yield 1;
+    };
+    defer m()?;
+
+    return m();
+}

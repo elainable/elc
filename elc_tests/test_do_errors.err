@@ -14,3 +14,4 @@
 71:15: error: expected `int`, got `char*`
 74: error: only in a do block or an if: `<-`
 75: error: only in a do block: `yield`
+81:1: error: a do block gives a Maybe or a Result, not `int`

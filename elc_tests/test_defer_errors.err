@@ -1,2 +1,4 @@
 5: error: cannot leave a defer with `return`
 10: error: cannot leave a defer with `break`
+30:11: error: a do block goes in a declaration, an assignment or a return
+33:11: error: ? only goes in a statement, a declaration or a return, not in a condition, a loop, a defer or after && || ?: `m()?`

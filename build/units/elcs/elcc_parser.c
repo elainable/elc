@@ -37,6 +37,7 @@ static Stat Parser_if_stat(Parser* self, Stat stat);
 static int Parser_is_var_cond(Parser self);
 static Stat Parser_for_stat(Parser* self, Stat stat);
 static Expr Parser_do_block(Parser* self, Token token);
+static Expr Parser_do_body(Parser* self);
 static void Parser_bind(Parser* self, Stat* stat);
 static int Parser_is_var(Parser self);
 static int Parser_is_var_init(Parser self);
@@ -1214,6 +1215,17 @@ static Expr Parser_do_block(Parser* self, Token token)
     return expr;
 }
 
+static Expr Parser_do_body(Parser* self)
+{
+    Token token = self->token;
+    Expr body = (Expr){ .kind = ExprKind_Block, .line = token.line, };
+    Stat ret = (Stat){ .kind = StatKind_Return, .line = token.line, };
+    Parser_expect(self, "do");
+    ret.expr = Mem_box_Expr(Parser_do_block(self, token));
+    Dynarr_push_Stat(&body.stats, ret);
+    return body;
+}
+
 static void Parser_bind(Parser* self, Stat* stat)
 {
     Expr unwrap = (Expr){ .kind = ExprKind_Try, .line = self->token.line, };
@@ -1737,6 +1749,10 @@ static Decl Parser_func(Parser* self, Decl decl)
     if (Parser_eat(self, "inline"))
     {
         decl.body = Mem_box_Expr(Parser_inline_c(self));
+    }
+    else if (Parser_is(self, "do"))
+    {
+        decl.body = Mem_box_Expr(Parser_do_body(self));
     }
     else
     {

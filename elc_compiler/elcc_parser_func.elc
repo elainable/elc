@@ -64,6 +64,10 @@ static func Parser::func(Parser* self, Decl decl) -> Decl
     {
         decl.body = Mem::box(Parser::inline_c(self));
     }
+    else if (Parser::is(self, "do"))
+    {
+        decl.body = Mem::box(Parser::do_body(self));
+    }
     else
     {
         decl.body = Mem::box(Parser::block(self));

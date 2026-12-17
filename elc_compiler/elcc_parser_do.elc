@@ -12,6 +12,27 @@ static func Parser::do_block(Parser* self, Token token) -> Expr
     return expr;
 }
 
+// func f() -> Maybe<T> do { ... }: { return do { ... }; }
+static func Parser::do_body(Parser* self) -> Expr
+{
+    Token token = self.token;
+    Expr  body = Expr {
+        .kind = ExprKind::Block,
+        .line = token.line,
+    };
+
+    Stat  ret = Stat {
+        .kind = StatKind::Return,
+        .line = token.line,
+    };
+
+    Parser::expect(self, "do");
+    ret.expr = Mem::box(Parser::do_block(self, token));
+    Dynarr::push(&body.stats, ret);
+
+    return body;
+}
+
 // `<- m` after the T x of stat: x is the value of m. In an if it goes to the else, in a do
 // block out of it; a Try keeps the C variable m is in
 static func Parser::bind(Parser* self, Stat* stat)

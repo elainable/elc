@@ -90,13 +90,12 @@ func show_result(Result<int, c_string> r)
     }
 }
 
+// a do body: { return do { ... }; }
 func user(c_string name, int db) -> Maybe<User>
-{
-    return do {
-        int id <- find(name);
-        int row <- query(db, id);
-        yield User::from(id, row);
-    };
+do {
+    int id <- find(name);
+    int row <- query(db, id);
+    yield User::from(id, row);
 }
 
 func sum(c_string a, int k) -> Result<int, c_string>

@@ -55,11 +55,64 @@ func loop()
     }
 }
 
+func lookup(int k) -> Maybe<int>
+{
+    if (k > 5)
+    {
+        return Maybe::nothing();
+    }
+
+    return Maybe::just(k * 10);
+}
+
+// a block after defer: an if, a loop and its break, a defer and a do block in it
+func blocks(int k)
+{
+    defer
+    {
+        if (k > 5)
+        {
+            printf("big %d\n", k);
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (i == 2)
+            {
+                break;
+            }
+
+            printf("i %d\n", i);
+        }
+    }
+
+    defer
+    {
+        defer printf("inner last\n");
+
+        Maybe<int> m = do {
+            int a <- lookup(k);
+            yield a + 1;
+        };
+
+        printf("do %d\n", Maybe::or(m, -1));
+    }
+
+    {
+        defer printf("scope end\n");
+        printf("scope\n");
+    }
+
+    printf("blocks %d\n", k);
+}
+
 func main() -> int
 {
     printf("= %d\n", work(1));
     printf("= %d\n", work(0));
     loop();
+    blocks(1);
+    blocks(9);
 
     return 0;
 }

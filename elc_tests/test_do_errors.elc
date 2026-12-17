@@ -76,3 +76,8 @@ func places() -> Maybe<int>
 
     return m();
 }
+
+func body() -> int
+do {
+    yield 1;
+}
