@@ -589,6 +589,7 @@ void Transpiler_stat(Transpiler* self, Stat* stat)
         Transpiler_jump(self, "continue;", self->continue_at);
         break;
         case StatKind_Defer:
+        case StatKind_Yield:
         break;
         case StatKind_Directive:
         Buf_add_str(self->out, stat->text);

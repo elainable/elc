@@ -1,6 +1,10 @@
 # tcc when there is one, else the system cc
 CC := $(shell command -v tcc >/dev/null 2>&1 && echo tcc || echo cc)
 CFLAGS = -std=c99 -D_XOPEN_SOURCE=700 -Wall -Wno-unused-function -Wno-unused-variable
+# what people run (the LSP on every edit, the installed elcc) is built optimized: about
+# twice as fast as tcc's code; the boot stages stay on CC, quick to build
+OPTCC := $(shell command -v cc >/dev/null 2>&1 && echo cc || echo $(CC))
+OPTFLAGS = $(CFLAGS) -O2
 BOOT = build/boot
 
 # make install PREFIX=~/.local; DESTDIR for packaging
@@ -30,7 +34,7 @@ elcc:
 
 lsp: elcc
 	build/elcc elc_lsp/elcs.elc build/elcs.c
-	$(CC) $(CFLAGS) build/elcs.c -o build/elcs
+	$(OPTCC) $(OPTFLAGS) build/elcs.c -o build/elcs
 
 # a .c and .h for each #header, built and linked like C; it must build the same compiler
 units: elcc
@@ -57,8 +61,8 @@ DEFAULTS = -DELCL_DEFAULT='"$(SHARE)/elc_library"' -DELCP_DEFAULT='"$(SHARE)/elc
 # the compiler with its prelude, the library, the vim files
 install: install-lib
 	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_prelude $(DESTDIR)$(SHARE)/vim
-	$(CC) $(CFLAGS) $(DEFAULTS) build/elcc.c -o $(DESTDIR)$(PREFIX)/bin/elcc
-	$(CC) $(CFLAGS) $(DEFAULTS) build/elcs.c -o $(DESTDIR)$(PREFIX)/bin/elcs
+	$(OPTCC) $(OPTFLAGS) $(DEFAULTS) build/elcc.c -o $(DESTDIR)$(PREFIX)/bin/elcc
+	$(OPTCC) $(OPTFLAGS) $(DEFAULTS) build/elcs.c -o $(DESTDIR)$(PREFIX)/bin/elcs
 	cp elc_prelude/*.elc $(DESTDIR)$(SHARE)/elc_prelude/
 	cp -R elc_vim/. $(DESTDIR)$(SHARE)/vim/
 

@@ -81,7 +81,9 @@ func Transpiler::stat(Transpiler* self, Stat* stat)
         case StatKind::Continue:
             Transpiler::jump(self, "continue;", self.continue_at);
             break;
+        // a yield is only in a do block, which do_stat wrote
         case StatKind::Defer:
+        case StatKind::Yield:
             break;
         case StatKind::Directive:
             Buf::add_str(self.out, stat.text);
