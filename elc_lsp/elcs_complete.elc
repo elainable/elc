@@ -5,6 +5,7 @@
 #include "./elcs_complete_include.elc"
 #include "./elcs_complete_decl.elc"
 #include "./elcs_complete_ns.elc"
+#include "./elcs_complete_c.elc"
 
 // writes {"label":"name","kind":3 and leaves it open; kinds: 3 func, 5 field,
 // 6 var, 9 module, 13 enum, 14 keyword, 15 snippet, 17 file, 20 enum member, 21 constant, 22 struct
@@ -43,6 +44,18 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
         || String::ends(before, "ifdef ") || String::ends(before, "ifndef ") || String::ends(before, "undef "))
     {
         Complete::macros(doc, line, out);
+    }
+    // #include <X11/, #import x <X11/: the C headers
+    else if ((String::starts(before, String::from_c("#include")) || String::starts(before, String::from_c("#import")))
+        && String::has(before, '<') && !String::has(before, '>'))
+    {
+        Complete::c_headers(Complete::c_sub(before), out);
+    }
+    // #import x : a C header or an elc file
+    else if (Complete::is_import_name(before))
+    {
+        Complete::snippet(out, "<header.h>", "<$1>");
+        Complete::snippet(out, "\"./file.elc\"", "\"./$1\"");
     }
     else if (before.len == 1 && Text::depth(doc.text, line) > 0)
     {
@@ -101,6 +114,12 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
 static func Complete::items(Doc* doc, int line, String before, Buf* out)
 {
     if (Complete::directive(doc, line, before, out))
+    {
+        return;
+    }
+
+    // a < b, Dynarr<: < is a trigger only for #include <
+    if (String::ends(before, "<"))
     {
         return;
     }

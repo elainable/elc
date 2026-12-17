@@ -1,0 +1,131 @@
+#module "./elcs.elc"
+#include <dirent.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+// #include <X11/ -> the headers and folders in X11 of each C include folder, once each
+static func Complete::c_headers(String sub, Buf* out)
+{
+    Dynarr<c_string>    dirs = Pre::dirs();
+    Dynarr<String>      seen = Dynarr<String> {};
+
+    for (int i = 0; i < dirs.len; i++)
+    {
+        c_string    dir = Path::join(dirs.data[i], sub);
+        c_string    names = Complete::c_entries(dir);
+        String      rest = String::from_c(names);
+
+        while (rest.len > 0)
+        {
+            String name = String::cut(&rest, '\n');
+
+            if (name.len > 0 && !Slice::has(Dynarr::slice(&seen), name))
+            {
+                Dynarr::push(&seen, name);
+                Complete::item(out, name, String::ends(name, "/") ? 19 : 17);
+            }
+        }
+
+        free(dir);
+    }
+}
+
+// the .h files and the folders in dir, one a line, the folders with a / after
+static func Complete::c_entries(c_string dir) -> c_string
+inline {
+    DIR             *d = opendir(dir);
+    struct dirent   *entry;
+    size_t          len = 0;
+    size_t          cap = 256;
+    char            *names = malloc(cap);
+
+    names[0] = 0;
+
+    if (!d)
+    {
+        return names;
+    }
+
+    while ((entry = readdir(d)))
+    {
+        char        *name = entry->d_name;
+        size_t      n = strlen(name);
+        char        *path = malloc(strlen(dir) + n + 2);
+        struct stat st;
+
+        if (name[0] == '.')
+        {
+            free(path);
+            continue;
+        }
+
+        // stat, not d_type: it follows links, and d_type is not in plain POSIX
+        sprintf(path, "%s/%s", dir, name);
+
+        int is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+
+        free(path);
+
+        if (!is_dir && (n < 3 || strcmp(name + n - 2, ".h") != 0))
+        {
+            continue;
+        }
+
+        while (len + n + 3 > cap)
+        {
+            cap = cap * 2;
+            names = realloc(names, cap);
+        }
+
+        memcpy(names + len, name, n);
+        len = len + n;
+
+        if (is_dir)
+        {
+            names[len++] = '/';
+        }
+
+        names[len++] = '\n';
+        names[len] = 0;
+    }
+
+    closedir(d);
+
+    return names;
+}
+
+// #include <X11/Xl -> X11/: the folders typed after the <
+static func Complete::c_sub(String before) -> String
+{
+    int open = String::find(before, String::from_c("<"));
+    int end = before.len;
+
+    while (end > open + 1 && before.data[end - 1] != '/')
+    {
+        end = end - 1;
+    }
+
+    return String {
+        .data = before.data + open + 1,
+        .len = end - open - 1,
+    };
+}
+
+// "#import x ": the name is there and the path is next
+static func Complete::is_import_name(String before) -> int
+{
+    if (!String::starts(before, String::from_c("#import ")) || !String::ends(before, " "))
+    {
+        return 0;
+    }
+
+    String name = Hover::trim(String::sub(before, 8, before.len));
+
+    while (name.len > 0 && name.data[name.len - 1] == ' ')
+    {
+        name.len = name.len - 1;
+    }
+
+    return name.len > 0 && !String::has(name, ' ') && !String::has(name, '"') && !String::has(name, '<');
+}

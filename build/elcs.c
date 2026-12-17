@@ -1868,6 +1868,10 @@ static void Complete_snippet(Buf* out, char* label, char* text);
 static String Complete_path_before(String self);
 static int Complete_is_ns(Eval* eval, String name);
 static void Complete_in_ns(Eval* eval, String ns, Buf* out);
+static void Complete_c_headers(String sub, Buf* out);
+static char* Complete_c_entries(char* dir);
+static String Complete_c_sub(String before);
+static int Complete_is_import_name(String before);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
@@ -12401,6 +12405,15 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     {
         Complete_macros(doc, line, out);
     }
+    else if ((String_starts(before, String_from_c("#include")) || String_starts(before, String_from_c("#import"))) && String_has(before, '<') && !String_has(before, '>'))
+    {
+        Complete_c_headers(Complete_c_sub(before), out);
+    }
+    else if (Complete_is_import_name(before))
+    {
+        Complete_snippet(out, "<header.h>", "<$1>");
+        Complete_snippet(out, "\"./file.elc\"", "\"./$1\"");
+    }
     else if (before.len == 1 && Text_depth(doc->text, line) > 0)
     {
         Complete_list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
@@ -12456,6 +12469,10 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 static void Complete_items(Doc* doc, int line, String before, Buf* out)
 {
     if (Complete_directive(doc, line, before, out))
+    {
+        return;
+    }
+    if (String_ends(before, "<"))
     {
         return;
     }
@@ -12883,6 +12900,116 @@ static void Complete_in_ns(Eval* eval, String ns, Buf* out)
         }
     }
     free(prefix.data);
+}
+
+static void Complete_c_headers(String sub, Buf* out)
+{
+    Dynarr_charp dirs = Pre_dirs();
+    Dynarr_String seen = (Dynarr_String){ 0 };
+    for (int i = 0; i < dirs.len; i++)
+    {
+        char* dir = Path_join(dirs.data[i], sub);
+        char* names = Complete_c_entries(dir);
+        String rest = String_from_c(names);
+        while (rest.len > 0)
+        {
+            String name = String_cut(&rest, '\n');
+            if (name.len > 0 && !Slice_has_String(Dynarr_slice_String(&seen), name))
+            {
+                Dynarr_push_String(&seen, name);
+                Complete_item(out, name, String_ends(name, "/") ? 19 : 17);
+            }
+        }
+        free(dir);
+    }
+}
+
+static char* Complete_c_entries(char* dir)
+{
+    DIR             *d = opendir(dir);
+    struct dirent   *entry;
+    size_t          len = 0;
+    size_t          cap = 256;
+    char            *names = malloc(cap);
+
+    names[0] = 0;
+
+    if (!d)
+    {
+        return names;
+    }
+
+    while ((entry = readdir(d)))
+    {
+        char        *name = entry->d_name;
+        size_t      n = strlen(name);
+        char        *path = malloc(strlen(dir) + n + 2);
+        struct stat st;
+
+        if (name[0] == '.')
+        {
+            free(path);
+            continue;
+        }
+
+        // stat, not d_type: it follows links, and d_type is not in plain POSIX
+        sprintf(path, "%s/%s", dir, name);
+
+        int is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+
+        free(path);
+
+        if (!is_dir && (n < 3 || strcmp(name + n - 2, ".h") != 0))
+        {
+            continue;
+        }
+
+        while (len + n + 3 > cap)
+        {
+            cap = cap * 2;
+            names = realloc(names, cap);
+        }
+
+        memcpy(names + len, name, n);
+        len = len + n;
+
+        if (is_dir)
+        {
+            names[len++] = '/';
+        }
+
+        names[len++] = '\n';
+        names[len] = 0;
+    }
+
+    closedir(d);
+
+    return names;
+}
+
+static String Complete_c_sub(String before)
+{
+    int open = String_find(before, String_from_c("<"));
+    int end = before.len;
+    while (end > open + 1 && before.data[end - 1] != '/')
+    {
+        end = end - 1;
+    }
+    return (String){ .data = before.data + open + 1, .len = end - open - 1, };
+}
+
+static int Complete_is_import_name(String before)
+{
+    if (!String_starts(before, String_from_c("#import ")) || !String_ends(before, " "))
+    {
+        return 0;
+    }
+    String name = Hover_trim(String_sub(before, 8, before.len));
+    while (name.len > 0 && name.data[name.len - 1] == ' ')
+    {
+        name.len = name.len - 1;
+    }
+    return name.len > 0 && !String_has(name, ' ') && !String_has(name, '"') && !String_has(name, '<');
 }
 
 int Spot_same(Spot self, Spot other)
@@ -14087,7 +14214,7 @@ void Server_handle(Server* self, char* body)
         Buf_add(&result, "\"renameProvider\":true,");
         Buf_add(&result, "\"semanticTokensProvider\":{\"full\":true,\"legend\":{\"tokenModifiers\":[],");
         Buf_add(&result, "\"tokenTypes\":[\"namespace\",\"type\",\"enumMember\",\"function\",\"macro\",\"variable\",\"property\"]}},");
-        Buf_add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}}");
+        Buf_add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\",\"<\"]}}}");
         Server_respond(id.value, result.data);
     }
     else if (String_is(method.value, "\"textDocument/didOpen\"") || String_is(method.value, "\"textDocument/didChange\""))

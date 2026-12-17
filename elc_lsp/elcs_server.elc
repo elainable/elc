@@ -67,7 +67,7 @@ func Server::handle(Server* self, char* body)
         Buf::add(&result, "\"renameProvider\":true,");
         Buf::add(&result, "\"semanticTokensProvider\":{\"full\":true,\"legend\":{\"tokenModifiers\":[],");
         Buf::add(&result, "\"tokenTypes\":[\"namespace\",\"type\",\"enumMember\",\"function\",\"macro\",\"variable\",\"property\"]}},");
-        Buf::add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}}");
+        Buf::add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\",\"<\"]}}}");
         Server::respond(id.value, result.data);
     }
     else if (String::is(method.value, "\"textDocument/didOpen\"")
