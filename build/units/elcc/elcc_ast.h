@@ -215,6 +215,9 @@ struct Decl
     char* unit;
     String ns;
     String import;
+    int is_alias;
+    String alias_ns;
+    char* alias_file;
     int is_c;
     int is_static;
     Dynarr_Attr attrs;

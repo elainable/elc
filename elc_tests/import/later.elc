@@ -1,0 +1,10 @@
+// imported by test_import_alias.elc as later, then #included: it becomes global
+struct Later
+{
+    int n;
+}
+
+func Later::twice(Later self) -> int
+{
+    return self.n * 2;
+}

@@ -6,8 +6,21 @@
 
 // #include <X11/ -> the headers and folders in X11 of each C include folder, then the .elc
 // and folders of the module folders, once each
-static func Complete::c_headers(String sub, Buf* out)
+static func Complete::c_headers(Doc* doc, String sub, Buf* out)
 {
+    // <elcl/: the library's elcl_x.elc as x.elc, without the parts like elcl_dynarr_edit.elc
+    if (String::is(sub, "elcl/"))
+    {
+        Complete::lib_files(doc, out);
+
+        return;
+    }
+
+    if (sub.len == 0)
+    {
+        Complete::item(out, String::from_c("elcl/"), 19);
+    }
+
     Dynarr<c_string>    dirs = Pre::dirs();
     Dynarr<c_string>    modules = Unit::module_dirs();
     Dynarr<String>      seen = Dynarr<String> {};
@@ -138,4 +151,34 @@ static func Complete::is_import_name(String before) -> int
     }
 
     return name.len > 0 && !String::has(name, ' ') && !String::has(name, '"') && !String::has(name, '<');
+}
+
+static func Complete::lib_files(Doc* doc, Buf* out)
+{
+    char*   lib = Unit::lib(doc.path);
+    int     i = 0;
+
+    for (;;)
+    {
+        char* entry = Path::entry(lib, ".elc", i);
+
+        if (entry == 0)
+        {
+            return;
+        }
+
+        String name = String::from_c(Path::base(entry));
+
+        if (String::starts(name, String::from_c("elcl_")))
+        {
+            name = String::sub(name, 5, name.len);
+
+            if (!String::has(name, '_'))
+            {
+                Complete::item(out, name, 17);
+            }
+        }
+
+        i = i + 1;
+    }
 }

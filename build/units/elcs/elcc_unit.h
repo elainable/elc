@@ -53,17 +53,15 @@ typedef struct Dynarr_Diag Dynarr_Diag;
 #define ELC_TYPEDEF_Dynarr_charp
 typedef struct Dynarr_charp Dynarr_charp;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_NsAlias
+#define ELC_TYPEDEF_Dynarr_NsAlias
+typedef struct Dynarr_NsAlias Dynarr_NsAlias;
+#endif
+typedef struct NsAlias NsAlias;
 #ifndef ELC_TYPEDEF_Dynarr_Use
 #define ELC_TYPEDEF_Dynarr_Use
 typedef struct Dynarr_Use Dynarr_Use;
 #endif
-typedef struct CReader CReader;
-#ifndef ELC_TYPEDEF_Dynarr_CToken
-#define ELC_TYPEDEF_Dynarr_CToken
-typedef struct Dynarr_CToken Dynarr_CToken;
-#endif
-typedef struct CToken CToken;
-typedef struct NsNames NsNames;
 #ifndef ELC_TYPEDEF_HashSet_String
 #define ELC_TYPEDEF_HashSet_String
 typedef struct HashSet_String HashSet_String;
@@ -76,6 +74,13 @@ typedef struct HashMap_String_char HashMap_String_char;
 #define ELC_TYPEDEF_Dynarr_char
 typedef struct Dynarr_char Dynarr_char;
 #endif
+typedef struct CReader CReader;
+#ifndef ELC_TYPEDEF_Dynarr_CToken
+#define ELC_TYPEDEF_Dynarr_CToken
+typedef struct Dynarr_CToken Dynarr_CToken;
+#endif
+typedef struct CToken CToken;
+typedef struct NsNames NsNames;
 typedef struct NsPass NsPass;
 #ifndef ELC_TYPEDEF_Dynarr_NsNames
 #define ELC_TYPEDEF_Dynarr_NsNames
@@ -272,6 +277,17 @@ struct Dynarr_charp
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_NsAlias
+#define ELC_STRUCT_Dynarr_NsAlias
+struct Dynarr_NsAlias
+{
+    NsAlias* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Dynarr_Use
 #define ELC_STRUCT_Dynarr_Use
 struct Dynarr_Use
@@ -295,28 +311,11 @@ struct Unit
     char* unit;
     Dynarr_String spaces;
     String ns;
+    Dynarr_NsAlias aliases;
     Dynarr_Use uses;
     char* lib;
     char* prelude;
     int parsed;
-};
-
-#ifndef ELC_STRUCT_Dynarr_CToken
-#define ELC_STRUCT_Dynarr_CToken
-struct Dynarr_CToken
-{
-    CToken* data;
-    int len;
-    int cap;
-    Alloc alloc;
-};
-#endif
-
-struct CReader
-{
-    Dynarr_CToken tokens;
-    Dynarr_Decl decls;
-    int found;
 };
 
 #ifndef ELC_STRUCT_Dynarr_char
@@ -350,6 +349,32 @@ struct HashSet_String
 };
 #endif
 
+struct NsAlias
+{
+    String name;
+    String target;
+    char* file;
+    HashSet_String names;
+};
+
+#ifndef ELC_STRUCT_Dynarr_CToken
+#define ELC_STRUCT_Dynarr_CToken
+struct Dynarr_CToken
+{
+    CToken* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+struct CReader
+{
+    Dynarr_CToken tokens;
+    Dynarr_Decl decls;
+    int found;
+};
+
 struct NsNames
 {
     String ns;
@@ -372,6 +397,7 @@ struct Dynarr_NsNames
 struct NsPass
 {
     HashSet_String imports;
+    Dynarr_NsAlias aliases;
     Dynarr_NsNames spaces;
     HashSet_String c_types;
     Decl* decl;
@@ -650,7 +676,7 @@ void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 void Unit_name_spaces(Unit* self);
 Dynarr_charp Unit_module_dirs(void);
-char* Unit_module_path(String name);
+char* Unit_module_path(char* lib, String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
 Dynarr_charp Unit_link_flags(void);

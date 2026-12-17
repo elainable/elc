@@ -1,4 +1,4 @@
-// #included by test_import_twice_errors.elc, so it cannot be imported there too
+// #included by test_import_alias.elc, then imported there as global too
 func global_helper() -> int
 {
     return 1;

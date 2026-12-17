@@ -1,0 +1,14 @@
+#import arr <elcl/dynarr.elc>
+#include elcl::{Dynarr, Mem}
+
+// arr stands for the global Dynarr, not for every global name
+func main() -> int
+{
+    arr::Dynarr<int>    list = arr::Dynarr<int> {};
+    arr::Slice<int>     part = Dynarr::slice(&list);
+    int*                one = arr::Mem::alloc::<int>(1);
+
+    arr::Dynarr::push(&list, 1);
+
+    return 0;
+}

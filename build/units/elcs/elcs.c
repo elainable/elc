@@ -23,10 +23,12 @@ static void Complete_snippet(Buf* out, char* label, char* text);
 static String Complete_path_before(String self);
 static int Complete_is_ns(Eval* eval, String name);
 static void Complete_in_ns(Eval* eval, String ns, Buf* out);
-static void Complete_c_headers(String sub, Buf* out);
+static int Complete_in_file(Eval* eval, Decl* decl, Decl* alias);
+static void Complete_c_headers(Doc* doc, String sub, Buf* out);
 static char* Complete_c_entries(char* dir);
 static String Complete_c_sub(String before);
 static int Complete_is_import_name(String before);
+static void Complete_lib_files(Doc* doc, Buf* out);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
@@ -831,7 +833,7 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     }
     else if ((String_starts(before, String_from_c("#include")) || String_starts(before, String_from_c("#import"))) && String_has(before, '<') && !String_has(before, '>'))
     {
-        Complete_c_headers(Complete_c_sub(before), out);
+        Complete_c_headers(doc, Complete_c_sub(before), out);
     }
     else if (Complete_is_import_name(before))
     {
@@ -928,6 +930,12 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
         }
         else if (String_find(path, String_from_c("::")) >= 0)
         {
+            int at = String_find(path, String_from_c("::"));
+            String head = String_head(path, at);
+            if (Complete_is_ns(&eval, head))
+            {
+                path = Complete_full_name(&eval, head, String_sub(path, at + 2, path.len));
+            }
             Complete_scoped(doc, &eval, path, out);
         }
         else
@@ -1268,7 +1276,7 @@ static int Complete_is_ns(Eval* eval, String name)
 {
     for (int i = 0; i < eval->decls.len; i++)
     {
-        if (String_eq(eval->decls.data[i].ns, name))
+        if (String_eq(eval->decls.data[i].ns, name) || Complete_alias(eval, name) != 0)
         {
             return 1;
         }
@@ -1276,15 +1284,48 @@ static int Complete_is_ns(Eval* eval, String name)
     return 0;
 }
 
+Decl* Complete_alias(Eval* eval, String name)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->kind == DeclKind_Include && decl->is_alias && String_eq(decl->import, name))
+        {
+            return decl;
+        }
+    }
+    return 0;
+}
+
+String Complete_full_name(Eval* eval, String ns, String name)
+{
+    Decl* alias = Complete_alias(eval, ns);
+    if (alias == 0)
+    {
+        return String_format("%.*s::%.*s", ns.len, ns.data, name.len, name.data);
+    }
+    if (alias->alias_ns.len == 0)
+    {
+        return name;
+    }
+    return String_format("%.*s::%.*s", alias->alias_ns.len, alias->alias_ns.data, name.len, name.data);
+}
+
 static void Complete_in_ns(Eval* eval, String ns, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
-    String prefix = String_format("%.*s::", ns.len, ns.data);
+    Decl* alias = Complete_alias(eval, ns);
+    String target = alias != 0 ? alias->alias_ns : ns;
+    String prefix = target.len > 0 ? String_format("%.*s::", target.len, target.data) : (String){ 0 };
     for (int i = 0; i < eval->decls.len; i++)
     {
         Decl* decl = &eval->decls.data[i];
         String full = decl->kind == DeclKind_Func ? decl->path.data[0] : decl->name;
-        if (!String_eq(decl->ns, ns) || !String_starts(full, prefix))
+        if (!String_eq(decl->ns, target) || (prefix.len > 0 && !String_starts(full, prefix)))
+        {
+            continue;
+        }
+        if (target.len == 0 && !Complete_in_file(eval, decl, alias))
         {
             continue;
         }
@@ -1323,11 +1364,44 @@ static void Complete_in_ns(Eval* eval, String ns, Buf* out)
             Complete_item(out, name, 9);
         }
     }
-    free(prefix.data);
+    if (prefix.len > 0)
+    {
+        free(prefix.data);
+    }
 }
 
-static void Complete_c_headers(String sub, Buf* out)
+static int Complete_in_file(Eval* eval, Decl* decl, Decl* alias)
 {
+    if (decl->file == 0)
+    {
+        return 0;
+    }
+    if (Path_same(Path_real(decl->file), alias->alias_file))
+    {
+        return 1;
+    }
+    for (int i = 0; decl->unit != 0 && i < eval->decls.len; i++)
+    {
+        Decl* other = &eval->decls.data[i];
+        if (other->file != 0 && other->unit == decl->unit && Path_same(Path_real(other->file), alias->alias_file))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void Complete_c_headers(Doc* doc, String sub, Buf* out)
+{
+    if (String_is(sub, "elcl/"))
+    {
+        Complete_lib_files(doc, out);
+        return;
+    }
+    if (sub.len == 0)
+    {
+        Complete_item(out, String_from_c("elcl/"), 19);
+    }
     Dynarr_charp dirs = Pre_dirs();
     Dynarr_charp modules = Unit_module_dirs();
     Dynarr_String seen = (Dynarr_String){ 0 };
@@ -1444,6 +1518,30 @@ static int Complete_is_import_name(String before)
     return name.len > 0 && !String_has(name, ' ') && !String_has(name, '"') && !String_has(name, '<');
 }
 
+static void Complete_lib_files(Doc* doc, Buf* out)
+{
+    char* lib = Unit_lib(doc->path);
+    int i = 0;
+    for (;;)
+    {
+        char* entry = Path_entry(lib, ".elc", i);
+        if (entry == 0)
+        {
+            return;
+        }
+        String name = String_from_c(Path_base(entry));
+        if (String_starts(name, String_from_c("elcl_")))
+        {
+            name = String_sub(name, 5, name.len);
+            if (!String_has(name, '_'))
+            {
+                Complete_item(out, name, 17);
+            }
+        }
+        i = i + 1;
+    }
+}
+
 int Spot_same(Spot self, Spot other)
 {
     return self.line == other.line && self.is_var == other.is_var && Path_same(Path_real(self.file), Path_real(other.file));
@@ -1516,11 +1614,14 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         String path = Complete_path_before(before);
         if (Complete_is_ns(&eval, path))
         {
-            return Define_word(&eval, doc, String_format("%.*s::%.*s", path.len, path.data, name.len, name.data), spot);
+            return Define_word(&eval, doc, Complete_full_name(&eval, path, name), spot);
         }
-        if (String_find(path, String_from_c("::")) >= 0)
+        int at = String_find(path, String_from_c("::"));
+        if (at >= 0)
         {
-            return Define_scoped(&eval, path, name, after, spot);
+            String head = String_head(path, at);
+            String rest = String_sub(path, at + 2, path.len);
+            return Define_scoped(&eval, Complete_is_ns(&eval, head) ? Complete_full_name(&eval, head, rest) : path, name, after, spot);
         }
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
@@ -1567,9 +1668,10 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
         return 1;
     }
     String module = Define_module_name(text);
-    if (module.len > 0 && Unit_module_path(module) != 0)
+    char* module_path = module.len > 0 ? Unit_module_path(Unit_lib(doc->path), module) : 0;
+    if (module_path != 0)
     {
-        Define_location(out, Unit_module_path(module), 1, 0, 0);
+        Define_location(out, module_path, 1, 0, 0);
         return 1;
     }
     String header = Define_header_name(text);

@@ -34,29 +34,26 @@ static func Unit::seen_at(Unit* self, c_string path) -> int
     return -1;
 }
 
-// load an elc file for an #include, or for an #import under its NAME: a file is in one
-// namespace, so loading it again under another is an error
+// load an elc file for an #include, or for an #import under its NAME. A file is loaded once:
+// imported again under another name, that name stands for the first; #included after an
+// #import, it becomes global and the #import NAME stands for that
 static func Unit::open_in(Unit* self, c_string from, Decl* decl, c_string path)
 {
     int at = Unit::seen_at(self, path);
 
     if (at >= 0 && !String::eq(self.spaces.data[at], decl.import))
     {
-        Diag diag = Diag {
-            .file = from,
-            .line = decl.line,
-            .msg = "cannot import the #included file",
-            .name = String::from_c(path),
-        };
+        String old = self.spaces.data[at];
 
-        if (self.spaces.data[at].len > 0)
+        if (decl.import.len == 0)
         {
-            diag.msg = "file";
-            diag.join = "is imported as";
-            diag.other = self.spaces.data[at];
+            Unit::rehome(self, old);
+            Unit::alias(self, old, String {}, path);
         }
-
-        Dynarr::push(&self.diags, diag);
+        else
+        {
+            Unit::alias(self, decl.import, old, path);
+        }
 
         return;
     }
@@ -66,6 +63,51 @@ static func Unit::open_in(Unit* self, c_string from, Decl* decl, c_string path)
     self.ns = decl.import;
     Unit::open_or_tell(self, from, decl, path);
     self.ns = outer;
+}
+
+static func Unit::alias(Unit* self, String name, String target, c_string path)
+{
+    for (int i = 0; i < self.aliases.len; i++)
+    {
+        if (String::eq(self.aliases.data[i].name, name))
+        {
+            return;
+        }
+    }
+
+    Dynarr::push(&self.aliases, NsAlias {
+        .name = name,
+        .target = target,
+        .file = Path::real(path),
+    });
+}
+
+// the files and decls of the namespace ns become global, and the names that stood for it too
+static func Unit::rehome(Unit* self, String ns)
+{
+    for (int i = 0; i < self.seen.len; i++)
+    {
+        if (self.texts.data[i] != 0 && String::eq(self.spaces.data[i], ns))
+        {
+            self.spaces.data[i] = String {};
+        }
+    }
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        if (!self.decls.data[i].is_c && String::eq(self.decls.data[i].ns, ns))
+        {
+            self.decls.data[i].ns = String {};
+        }
+    }
+
+    for (int i = 0; i < self.aliases.len; i++)
+    {
+        if (String::eq(self.aliases.data[i].target, ns))
+        {
+            self.aliases.data[i].target = String {};
+        }
+    }
 }
 
 // a #module part of an imported file is in its namespace

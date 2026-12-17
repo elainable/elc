@@ -241,6 +241,8 @@ void Complete_headers(Doc* doc, char* prefix, Buf* out);
 char* Complete_lib_name(char* file, char* text);
 void Complete_libs(Doc* doc, char* open, char* close, Buf* out);
 void Complete_decls(Buf* out);
+Decl* Complete_alias(Eval* eval, String name);
+String Complete_full_name(Eval* eval, String ns, String name);
 int Spot_same(Spot self, Spot other);
 void Define_location(Buf* out, char* path, int line, int start, int end);
 String Define_name(Doc* doc, int line, int column);

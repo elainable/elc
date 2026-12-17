@@ -21,7 +21,7 @@ static func Complete::is_ns(Eval* eval, String name) -> int
 {
     for (int i = 0; i < eval.decls.len; i++)
     {
-        if (String::eq(eval.decls.data[i].ns, name))
+        if (String::eq(eval.decls.data[i].ns, name) || Complete::alias(eval, name) != 0)
         {
             return 1;
         }
@@ -30,18 +30,60 @@ static func Complete::is_ns(Eval* eval, String name) -> int
     return 0;
 }
 
-// ml:: : what the #import ml brings, without the ml::
+// the #import of NAME when NAME stands for a file loaded under another name, else 0
+func Complete::alias(Eval* eval, String name) -> Decl*
+{
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind == DeclKind::Include && decl.is_alias && String::eq(decl.import, name))
+        {
+            return decl;
+        }
+    }
+
+    return 0;
+}
+
+// arr::Dynarr -> Dynarr, or search::Dynarr, when arr stands for another name; else ns::name
+func Complete::full_name(Eval* eval, String ns, String name) -> String
+{
+    Decl* alias = Complete::alias(eval, ns);
+
+    if (alias == 0)
+    {
+        return String::format("%.*s::%.*s", ns.len, ns.data, name.len, name.data);
+    }
+
+    if (alias.alias_ns.len == 0)
+    {
+        return name;
+    }
+
+    return String::format("%.*s::%.*s", alias.alias_ns.len, alias.alias_ns.data, name.len, name.data);
+}
+
+// ml:: : what the #import ml brings, without the ml::; an alias brings what its file has
 static func Complete::in_ns(Eval* eval, String ns, Buf* out)
 {
     Dynarr<String>  spaces = Dynarr<String> {};
-    String          prefix = String::format("%.*s::", ns.len, ns.data);
+    Decl*           alias = Complete::alias(eval, ns);
+    String          target = alias != 0 ? alias.alias_ns : ns;
+    String          prefix = target.len > 0 ? String::format("%.*s::", target.len, target.data) : String {};
 
     for (int i = 0; i < eval.decls.len; i++)
     {
         Decl*   decl = &eval.decls.data[i];
         String  full = decl.kind == DeclKind::Func ? decl.path.data[0] : decl.name;
 
-        if (!String::eq(decl.ns, ns) || !String::starts(full, prefix))
+        if (!String::eq(decl.ns, target) || (prefix.len > 0 && !String::starts(full, prefix)))
+        {
+            continue;
+        }
+
+        // global: only the decls of the file and its #module parts
+        if (target.len == 0 && !Complete::in_file(eval, decl, alias))
         {
             continue;
         }
@@ -87,5 +129,34 @@ static func Complete::in_ns(Eval* eval, String ns, Buf* out)
         }
     }
 
-    free(prefix.data);
+    if (prefix.len > 0)
+    {
+        free(prefix.data);
+    }
+}
+
+// a decl of the aliased file, or of a #module part of it: the same #header unit
+static func Complete::in_file(Eval* eval, Decl* decl, Decl* alias) -> int
+{
+    if (decl.file == 0)
+    {
+        return 0;
+    }
+
+    if (Path::same(Path::real(decl.file), alias.alias_file))
+    {
+        return 1;
+    }
+
+    for (int i = 0; decl.unit != 0 && i < eval.decls.len; i++)
+    {
+        Decl* other = &eval.decls.data[i];
+
+        if (other.file != 0 && other.unit == decl.unit && Path::same(Path::real(other.file), alias.alias_file))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
 }

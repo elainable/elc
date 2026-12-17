@@ -110,13 +110,20 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         // x::XOpenDisplay: the decl is named x::XOpenDisplay after the #import x
         if (Complete::is_ns(&eval, path))
         {
-            return Define::word(&eval, doc, String::format("%.*s::%.*s", path.len, path.data, name.len, name.data), spot);
+            return Define::word(&eval, doc, Complete::full_name(&eval, path, name), spot);
         }
 
-        // greet::Hello::say: the func of the imported Hello
-        if (String::find(path, String::from_c("::")) >= 0)
+        // greet::Hello::say: the func of the imported Hello; arr::Dynarr::push of the Dynarr
+        // arr stands for
+        int at = String::find(path, String::from_c("::"));
+
+        if (at >= 0)
         {
-            return Define::scoped(&eval, path, name, after, spot);
+            String head = String::head(path, at);
+            String rest = String::sub(path, at + 2, path.len);
+
+            return Define::scoped(&eval, Complete::is_ns(&eval, head) ? Complete::full_name(&eval, head, rest) : path,
+                name, after, spot);
         }
 
         return Define::scoped(&eval, Text::chain(before), name, after, spot);
@@ -186,9 +193,11 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
 
     String module = Define::module_name(text);
 
-    if (module.len > 0 && Unit::module_path(module) != 0)
+    c_string module_path = module.len > 0 ? Unit::module_path(Unit::lib(doc.path), module) : 0;
+
+    if (module_path != 0)
     {
-        Define::location(out, Unit::module_path(module), 1, 0, 0);
+        Define::location(out, module_path, 1, 0, 0);
 
         return 1;
     }

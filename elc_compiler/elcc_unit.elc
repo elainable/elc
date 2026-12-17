@@ -41,11 +41,25 @@ struct Unit
     Dynarr<String>      spaces;
     String              ns;
 
+    // the #import NAMEs that stand for a file loaded under another name
+    Dynarr<NsAlias>     aliases;
+
     // which #header includes which
     Dynarr<Use>         uses;
     c_string            lib;
     c_string            prelude;
     int                 parsed;
+}
+
+// #import arr <elcl/dynarr.elc> when Dynarr is global already: arr stands for target, empty
+struct NsAlias
+{
+    String          name;
+    String          target;
+    c_string        file;
+
+    // what the file and its #module parts declare: arr::Mem is no Dynarr's
+    HashSet<String> names;
 }
 
 // $ELCL_PATH, else elc_library next to the file's folder

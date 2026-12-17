@@ -58,6 +58,12 @@ struct Decl
     // Include: #import NAME <h> or #import NAME "./x.elc"
     String          import;
 
+    // Include: an #import NAME of a file loaded before under another name; NAME stands for
+    // that one: alias_ns (empty when it is global), the decls of alias_file
+    int             is_alias;
+    String          alias_ns;
+    c_string        alias_file;
+
     // from a C header: not checked or written, C has it
     int             is_c;
     int             is_static;

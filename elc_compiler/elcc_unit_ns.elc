@@ -19,6 +19,9 @@ struct NsNames
 struct NsPass
 {
     HashSet<String>     imports;
+
+    // arr::Dynarr is Dynarr when arr stands for a file loaded as global
+    Dynarr<NsAlias>     aliases;
     Dynarr<NsNames>     spaces;
 
     // the types of a plain #include: an imported header that has them too uses those,
@@ -33,19 +36,30 @@ struct NsPass
 
 func Unit::name_spaces(Unit* self)
 {
-    NsPass pass = NsPass {};
+    NsPass pass = NsPass {
+        .aliases = self.aliases,
+    };
 
     for (int i = 0; i < self.decls.len; i++)
     {
-        if (self.decls.data[i].kind == DeclKind::Include && self.decls.data[i].import.len > 0)
+        Decl* decl = &self.decls.data[i];
+
+        if (decl.kind == DeclKind::Include && decl.import.len > 0)
         {
-            HashSet::add(&pass.imports, self.decls.data[i].import);
+            HashSet::add(&pass.imports, decl.import);
+            Unit::mark_alias(self, decl);
         }
     }
 
     if (pass.imports.map.keys.len == 0)
     {
         return;
+    }
+
+    // before the renames: the names as the files write them
+    for (int i = 0; i < pass.aliases.len; i++)
+    {
+        Unit::alias_names(self, &pass.aliases.data[i]);
     }
 
     for (int i = 0; i < self.decls.len; i++)
@@ -57,6 +71,87 @@ func Unit::name_spaces(Unit* self)
     {
         NsPass::decl(&pass, &self.decls.data[i]);
     }
+}
+
+// the names declared in the alias's file or a #module part of it, which shares its unit
+static func Unit::alias_names(Unit* self, NsAlias* alias)
+{
+    c_string unit = 0;
+
+    for (int i = 0; i < self.decls.len && unit == 0; i++)
+    {
+        Decl* decl = &self.decls.data[i];
+
+        if (decl.file != 0 && !decl.is_c && Path::same(Path::real(decl.file), alias.file))
+        {
+            unit = decl.unit;
+        }
+    }
+
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        Decl* decl = &self.decls.data[i];
+
+        if (decl.is_c || decl.file == 0
+            || !((unit != 0 && decl.unit == unit) || Path::same(Path::real(decl.file), alias.file)))
+        {
+            continue;
+        }
+
+        if (decl.kind == DeclKind::Func || (decl.kind == DeclKind::Macro && decl.path.len > 0))
+        {
+            HashSet::add(&alias.names, decl.path.data[0]);
+        }
+        else if (decl.name.len > 0)
+        {
+            HashSet::add(&alias.names, decl.name);
+        }
+    }
+}
+
+// the #import of an alias says what it stands for, for the LSP
+static func Unit::mark_alias(Unit* self, Decl* decl)
+{
+    for (int i = 0; i < self.aliases.len; i++)
+    {
+        if (String::eq(self.aliases.data[i].name, decl.import))
+        {
+            decl.is_alias = 1;
+            decl.alias_ns = self.aliases.data[i].target;
+            decl.alias_file = self.aliases.data[i].file;
+        }
+    }
+}
+
+// arr::Dynarr -> Dynarr, or search::Dynarr, when arr stands for another; else name
+static func NsPass::unalias(NsPass* self, String name) -> String
+{
+    int at = String::find(name, String::from_c("::"));
+
+    if (at < 0)
+    {
+        return name;
+    }
+
+    for (int i = 0; i < self.aliases.len; i++)
+    {
+        NsAlias alias = self.aliases.data[i];
+
+        if (alias.name.len == at && String::eq(String::head(name, at), alias.name))
+        {
+            String rest = String::sub(name, at + 2, name.len);
+
+            // arr::Mem: no name of the file, so it stays and is unknown
+            if (!HashSet::has(&alias.names, rest))
+            {
+                return name;
+            }
+
+            return alias.target.len == 0 ? rest : Ns::name(alias.target, rest);
+        }
+    }
+
+    return name;
 }
 
 static func NsPass::space(NsPass* self, String ns) -> NsNames*
@@ -158,6 +253,8 @@ static func NsPass::type(NsPass* self, Type type) -> Type
 {
     Dynarr<Type> args = Dynarr<Type> {};
 
+    type.name = NsPass::unalias(self, type.name);
+
     if (NsPass::own_type(self, type.name))
     {
         type.name = NsPass::name(self, type.name);
@@ -185,7 +282,14 @@ static func NsPass::path(NsPass* self, Dynarr<String> path) -> Dynarr<String>
     String          head = path.data[0];
     int             from = 1;
 
-    if (path.len >= 2 && HashSet::has(&self.imports, head))
+    // arr::Dynarr::push, arr standing for the global Dynarr: Dynarr::push
+    if (path.len >= 2 && HashSet::has(&self.imports, head)
+        && !String::eq(NsPass::unalias(self, Ns::name(head, path.data[1])), Ns::name(head, path.data[1])))
+    {
+        head = NsPass::unalias(self, Ns::name(head, path.data[1]));
+        from = 2;
+    }
+    else if (path.len >= 2 && HashSet::has(&self.imports, head))
     {
         head = Ns::name(head, path.data[1]);
         from = 2;
@@ -274,6 +378,8 @@ static func NsPass::rename(NsPass* self, Decl* decl)
         decl.name = NsPass::name(self, decl.name);
     }
 
+    decl.trait = NsPass::unalias(self, decl.trait);
+
     if (NsPass::own_type(self, decl.trait))
     {
         decl.trait = NsPass::name(self, decl.trait);
@@ -284,6 +390,8 @@ static func NsPass::rename(NsPass* self, Decl* decl)
     for (int i = 0; i < decl.bounds.len; i++)
     {
         Bound bound = decl.bounds.data[i];
+
+        bound.trait = NsPass::unalias(self, bound.trait);
 
         if (NsPass::own_type(self, bound.trait))
         {

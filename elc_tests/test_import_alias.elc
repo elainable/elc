@@ -1,0 +1,40 @@
+#import arr <elcl/dynarr.elc>
+#include elcl::{Dynarr}
+#import search "./import/octagon.elc"
+#import octagon "./import/octagon.elc"
+#include "./import/global.elc"
+#import global "./import/global.elc"
+#import later "./import/later.elc"
+#include "./import/later.elc"
+#include <stdio.h>
+
+// one Dynarr: arr::Dynarr<int> is Dynarr<int>
+func sum(Dynarr<int>* list) -> int
+{
+    int total = 0;
+
+    for (int i = 0; i < list.len; i++)
+    {
+        total += list.data[i];
+    }
+
+    return total;
+}
+
+func main() -> int
+{
+    arr::Dynarr<int>    list = arr::Dynarr<int> {};
+    search::Point       p = octagon::Point { .x = 1, .y = 2 };
+    later::Later        l = Later { .n = 4 };
+
+    arr::Dynarr::push(&list, 1);
+    Dynarr::push(&list, 2);
+
+    octagon::Point q = search::Point::add(p, p);
+
+    printf("%d %d %d\n", sum(&list), q.x, q.y);
+    printf("%d %d\n", global::global_helper(), global_helper());
+    printf("%d %d\n", later::Later::twice(l), Later::twice(l));
+
+    return 0;
+}

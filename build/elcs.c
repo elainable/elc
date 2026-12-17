@@ -76,9 +76,26 @@ typedef struct Dynarr_int Dynarr_int;
 typedef struct Dynarr_Diag Dynarr_Diag;
 #endif
 typedef struct Diag Diag;
+#ifndef ELC_TYPEDEF_Dynarr_NsAlias
+#define ELC_TYPEDEF_Dynarr_NsAlias
+typedef struct Dynarr_NsAlias Dynarr_NsAlias;
+#endif
+typedef struct NsAlias NsAlias;
 #ifndef ELC_TYPEDEF_Dynarr_Use
 #define ELC_TYPEDEF_Dynarr_Use
 typedef struct Dynarr_Use Dynarr_Use;
+#endif
+#ifndef ELC_TYPEDEF_HashSet_String
+#define ELC_TYPEDEF_HashSet_String
+typedef struct HashSet_String HashSet_String;
+#endif
+#ifndef ELC_TYPEDEF_HashMap_String_char
+#define ELC_TYPEDEF_HashMap_String_char
+typedef struct HashMap_String_char HashMap_String_char;
+#endif
+#ifndef ELC_TYPEDEF_Dynarr_char
+#define ELC_TYPEDEF_Dynarr_char
+typedef struct Dynarr_char Dynarr_char;
 #endif
 typedef struct Eval Eval;
 #ifndef ELC_TYPEDEF_Dynarr_Var
@@ -235,18 +252,6 @@ typedef struct Dynarr_CToken Dynarr_CToken;
 #endif
 typedef struct CToken CToken;
 typedef struct NsNames NsNames;
-#ifndef ELC_TYPEDEF_HashSet_String
-#define ELC_TYPEDEF_HashSet_String
-typedef struct HashSet_String HashSet_String;
-#endif
-#ifndef ELC_TYPEDEF_HashMap_String_char
-#define ELC_TYPEDEF_HashMap_String_char
-typedef struct HashMap_String_char HashMap_String_char;
-#endif
-#ifndef ELC_TYPEDEF_Dynarr_char
-#define ELC_TYPEDEF_Dynarr_char
-typedef struct Dynarr_char Dynarr_char;
-#endif
 typedef struct NsPass NsPass;
 #ifndef ELC_TYPEDEF_Dynarr_NsNames
 #define ELC_TYPEDEF_Dynarr_NsNames
@@ -498,6 +503,17 @@ struct Dynarr_Diag
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_NsAlias
+#define ELC_STRUCT_Dynarr_NsAlias
+struct Dynarr_NsAlias
+{
+    NsAlias* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Dynarr_Use
 #define ELC_STRUCT_Dynarr_Use
 struct Dynarr_Use
@@ -521,10 +537,50 @@ struct Unit
     char* unit;
     Dynarr_String spaces;
     String ns;
+    Dynarr_NsAlias aliases;
     Dynarr_Use uses;
     char* lib;
     char* prelude;
     int parsed;
+};
+
+#ifndef ELC_STRUCT_Dynarr_char
+#define ELC_STRUCT_Dynarr_char
+struct Dynarr_char
+{
+    char* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashMap_String_char
+#define ELC_STRUCT_HashMap_String_char
+struct HashMap_String_char
+{
+    Dynarr_String keys;
+    Dynarr_char values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
+#ifndef ELC_STRUCT_HashSet_String
+#define ELC_STRUCT_HashSet_String
+struct HashSet_String
+{
+    HashMap_String_char map;
+};
+#endif
+
+struct NsAlias
+{
+    String name;
+    String target;
+    char* file;
+    HashSet_String names;
 };
 
 #ifndef ELC_STRUCT_Dynarr_Var
@@ -706,6 +762,9 @@ struct Decl
     char* unit;
     String ns;
     String import;
+    int is_alias;
+    String alias_ns;
+    char* alias_file;
     int is_c;
     int is_static;
     Dynarr_Attr attrs;
@@ -892,37 +951,6 @@ struct CReader
     int found;
 };
 
-#ifndef ELC_STRUCT_Dynarr_char
-#define ELC_STRUCT_Dynarr_char
-struct Dynarr_char
-{
-    char* data;
-    int len;
-    int cap;
-    Alloc alloc;
-};
-#endif
-
-#ifndef ELC_STRUCT_HashMap_String_char
-#define ELC_STRUCT_HashMap_String_char
-struct HashMap_String_char
-{
-    Dynarr_String keys;
-    Dynarr_char values;
-    Dynarr_int next;
-    Dynarr_int heads;
-    Alloc alloc;
-};
-#endif
-
-#ifndef ELC_STRUCT_HashSet_String
-#define ELC_STRUCT_HashSet_String
-struct HashSet_String
-{
-    HashMap_String_char map;
-};
-#endif
-
 struct NsNames
 {
     String ns;
@@ -945,6 +973,7 @@ struct Dynarr_NsNames
 struct NsPass
 {
     HashSet_String imports;
+    Dynarr_NsAlias aliases;
     Dynarr_NsNames spaces;
     HashSet_String c_types;
     Decl* decl;
@@ -1427,7 +1456,7 @@ void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 void Unit_name_spaces(Unit* self);
 Dynarr_charp Unit_module_dirs(void);
-char* Unit_module_path(String name);
+char* Unit_module_path(char* lib, String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
 Dynarr_charp Unit_link_flags(void);
@@ -1536,6 +1565,8 @@ void Complete_headers(Doc* doc, char* prefix, Buf* out);
 char* Complete_lib_name(char* file, char* text);
 void Complete_libs(Doc* doc, char* open, char* close, Buf* out);
 void Complete_decls(Buf* out);
+Decl* Complete_alias(Eval* eval, String name);
+String Complete_full_name(Eval* eval, String ns, String name);
 int Spot_same(Spot self, Spot other);
 void Define_location(Buf* out, char* path, int line, int start, int end);
 String Define_name(Doc* doc, int line, int column);
@@ -1713,7 +1744,12 @@ static char* Unit_module(Unit* self, char* from, Decl* decl);
 static char* Unit_header_key(Decl* decl);
 static int Unit_seen_at(Unit* self, char* path);
 static void Unit_open_in(Unit* self, char* from, Decl* decl, char* path);
+static void Unit_alias(Unit* self, String name, String target, char* path);
+static void Unit_rehome(Unit* self, String ns);
 static String Unit_module_ns(Unit* self, char* from, Decl* decl, String ns);
+static void Unit_alias_names(Unit* self, NsAlias* alias);
+static void Unit_mark_alias(Unit* self, Decl* decl);
+static String NsPass_unalias(NsPass* self, String name);
 static NsNames* NsPass_space(NsPass* self, String ns);
 static int NsPass_is_type(Decl* decl);
 static void NsPass_add(NsPass* self, Decl* decl);
@@ -1874,10 +1910,12 @@ static void Complete_snippet(Buf* out, char* label, char* text);
 static String Complete_path_before(String self);
 static int Complete_is_ns(Eval* eval, String name);
 static void Complete_in_ns(Eval* eval, String ns, Buf* out);
-static void Complete_c_headers(String sub, Buf* out);
+static int Complete_in_file(Eval* eval, Decl* decl, Decl* alias);
+static void Complete_c_headers(Doc* doc, String sub, Buf* out);
 static char* Complete_c_entries(char* dir);
 static String Complete_c_sub(String before);
 static int Complete_is_import_name(String before);
+static void Complete_lib_files(Doc* doc, Buf* out);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
@@ -1962,9 +2000,10 @@ static void Dynarr_free_Statp(Dynarr_Statp* self);
 static void Dynarr_free_int(Dynarr_int* self);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static void Dynarr_push_Use(Dynarr_Use* self, Use value);
+static void Dynarr_push_NsAlias(Dynarr_NsAlias* self, NsAlias value);
 static void HashSet_add_String(HashSet_String* self, String key);
-static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value);
 static int HashSet_has_String(HashSet_String* self, String key);
+static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value);
 static Maybe_charp HashMap_get_String_charp(HashMap_String_charp* self, String key);
 static void HashMap_set_String_charp(HashMap_String_charp* self, String key, char* value);
 static Maybe_CReader HashMap_get_String_CReader(HashMap_String_CReader* self, String key);
@@ -7599,20 +7638,59 @@ static void Unit_open_in(Unit* self, char* from, Decl* decl, char* path)
     int at = Unit_seen_at(self, path);
     if (at >= 0 && !String_eq(self->spaces.data[at], decl->import))
     {
-        Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "cannot import the #included file", .name = String_from_c(path), };
-        if (self->spaces.data[at].len > 0)
+        String old = self->spaces.data[at];
+        if (decl->import.len == 0)
         {
-            diag.msg = "file";
-            diag.join = "is imported as";
-            diag.other = self->spaces.data[at];
+            Unit_rehome(self, old);
+            Unit_alias(self, old, (String){ 0 }, path);
         }
-        Dynarr_push_Diag(&self->diags, diag);
+        else
+        {
+            Unit_alias(self, decl->import, old, path);
+        }
         return;
     }
     String outer = self->ns;
     self->ns = decl->import;
     Unit_open_or_tell(self, from, decl, path);
     self->ns = outer;
+}
+
+static void Unit_alias(Unit* self, String name, String target, char* path)
+{
+    for (int i = 0; i < self->aliases.len; i++)
+    {
+        if (String_eq(self->aliases.data[i].name, name))
+        {
+            return;
+        }
+    }
+    Dynarr_push_NsAlias(&self->aliases, (NsAlias){ .name = name, .target = target, .file = Path_real(path), });
+}
+
+static void Unit_rehome(Unit* self, String ns)
+{
+    for (int i = 0; i < self->seen.len; i++)
+    {
+        if (self->texts.data[i] != 0 && String_eq(self->spaces.data[i], ns))
+        {
+            self->spaces.data[i] = (String){ 0 };
+        }
+    }
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        if (!self->decls.data[i].is_c && String_eq(self->decls.data[i].ns, ns))
+        {
+            self->decls.data[i].ns = (String){ 0 };
+        }
+    }
+    for (int i = 0; i < self->aliases.len; i++)
+    {
+        if (String_eq(self->aliases.data[i].target, ns))
+        {
+            self->aliases.data[i].target = (String){ 0 };
+        }
+    }
 }
 
 static String Unit_module_ns(Unit* self, char* from, Decl* decl, String ns)
@@ -7628,17 +7706,23 @@ static String Unit_module_ns(Unit* self, char* from, Decl* decl, String ns)
 
 void Unit_name_spaces(Unit* self)
 {
-    NsPass pass = (NsPass){ 0 };
+    NsPass pass = (NsPass){ .aliases = self->aliases, };
     for (int i = 0; i < self->decls.len; i++)
     {
-        if (self->decls.data[i].kind == DeclKind_Include && self->decls.data[i].import.len > 0)
+        Decl* decl = &self->decls.data[i];
+        if (decl->kind == DeclKind_Include && decl->import.len > 0)
         {
-            HashSet_add_String(&pass.imports, self->decls.data[i].import);
+            HashSet_add_String(&pass.imports, decl->import);
+            Unit_mark_alias(self, decl);
         }
     }
     if (pass.imports.map.keys.len == 0)
     {
         return;
+    }
+    for (int i = 0; i < pass.aliases.len; i++)
+    {
+        Unit_alias_names(self, &pass.aliases.data[i]);
     }
     for (int i = 0; i < self->decls.len; i++)
     {
@@ -7648,6 +7732,71 @@ void Unit_name_spaces(Unit* self)
     {
         NsPass_decl(&pass, &self->decls.data[i]);
     }
+}
+
+static void Unit_alias_names(Unit* self, NsAlias* alias)
+{
+    char* unit = 0;
+    for (int i = 0; i < self->decls.len && unit == 0; i++)
+    {
+        Decl* decl = &self->decls.data[i];
+        if (decl->file != 0 && !decl->is_c && Path_same(Path_real(decl->file), alias->file))
+        {
+            unit = decl->unit;
+        }
+    }
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        Decl* decl = &self->decls.data[i];
+        if (decl->is_c || decl->file == 0 || !((unit != 0 && decl->unit == unit) || Path_same(Path_real(decl->file), alias->file)))
+        {
+            continue;
+        }
+        if (decl->kind == DeclKind_Func || (decl->kind == DeclKind_Macro && decl->path.len > 0))
+        {
+            HashSet_add_String(&alias->names, decl->path.data[0]);
+        }
+        else if (decl->name.len > 0)
+        {
+            HashSet_add_String(&alias->names, decl->name);
+        }
+    }
+}
+
+static void Unit_mark_alias(Unit* self, Decl* decl)
+{
+    for (int i = 0; i < self->aliases.len; i++)
+    {
+        if (String_eq(self->aliases.data[i].name, decl->import))
+        {
+            decl->is_alias = 1;
+            decl->alias_ns = self->aliases.data[i].target;
+            decl->alias_file = self->aliases.data[i].file;
+        }
+    }
+}
+
+static String NsPass_unalias(NsPass* self, String name)
+{
+    int at = String_find(name, String_from_c("::"));
+    if (at < 0)
+    {
+        return name;
+    }
+    for (int i = 0; i < self->aliases.len; i++)
+    {
+        NsAlias alias = self->aliases.data[i];
+        if (alias.name.len == at && String_eq(String_head(name, at), alias.name))
+        {
+            String rest = String_sub(name, at + 2, name.len);
+            if (!HashSet_has_String(&alias.names, rest))
+            {
+                return name;
+            }
+            return alias.target.len == 0 ? rest : Ns_name(alias.target, rest);
+        }
+    }
+    return name;
 }
 
 static NsNames* NsPass_space(NsPass* self, String ns)
@@ -7731,6 +7880,7 @@ static String NsPass_c_type(NsPass* self, String name)
 static Type NsPass_type(NsPass* self, Type type)
 {
     Dynarr_Type args = (Dynarr_Type){ 0 };
+    type.name = NsPass_unalias(self, type.name);
     if (NsPass_own_type(self, type.name))
     {
         type.name = NsPass_name(self, type.name);
@@ -7752,7 +7902,12 @@ static Dynarr_String NsPass_path(NsPass* self, Dynarr_String path)
     Dynarr_String out = (Dynarr_String){ 0 };
     String head = path.data[0];
     int from = 1;
-    if (path.len >= 2 && HashSet_has_String(&self->imports, head))
+    if (path.len >= 2 && HashSet_has_String(&self->imports, head) && !String_eq(NsPass_unalias(self, Ns_name(head, path.data[1])), Ns_name(head, path.data[1])))
+    {
+        head = NsPass_unalias(self, Ns_name(head, path.data[1]));
+        from = 2;
+    }
+    else if (path.len >= 2 && HashSet_has_String(&self->imports, head))
     {
         head = Ns_name(head, path.data[1]);
         from = 2;
@@ -7821,6 +7976,7 @@ static void NsPass_rename(NsPass* self, Decl* decl)
     {
         decl->name = NsPass_name(self, decl->name);
     }
+    decl->trait = NsPass_unalias(self, decl->trait);
     if (NsPass_own_type(self, decl->trait))
     {
         decl->trait = NsPass_name(self, decl->trait);
@@ -7829,6 +7985,7 @@ static void NsPass_rename(NsPass* self, Decl* decl)
     for (int i = 0; i < decl->bounds.len; i++)
     {
         Bound bound = decl->bounds.data[i];
+        bound.trait = NsPass_unalias(self, bound.trait);
         if (NsPass_own_type(self, bound.trait))
         {
             bound.trait = NsPass_name(self, bound.trait);
@@ -7966,7 +8123,7 @@ Dynarr_charp Unit_module_dirs(void)
 static void Unit_module_file(Unit* self, char* from, Decl* decl)
 {
     String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
-    char* path = Unit_module_path(name);
+    char* path = Unit_module_path(self->lib, name);
     if (path != 0)
     {
         Unit_open_in(self, from, decl, path);
@@ -7976,8 +8133,16 @@ static void Unit_module_file(Unit* self, char* from, Decl* decl)
     Dynarr_push_Diag(&self->diags, diag);
 }
 
-char* Unit_module_path(String name)
+char* Unit_module_path(char* lib, String name)
 {
+    if (String_starts(name, String_from_c("elcl/")))
+    {
+        Buf path = (Buf){ 0 };
+        Buf_add(&path, lib);
+        Buf_add(&path, "/elcl_");
+        Buf_add_str(&path, String_sub(name, 5, name.len));
+        return Pre_exists(path.data) ? path.data : 0;
+    }
     Dynarr_charp dirs = Unit_module_dirs();
     for (int i = 0; i < dirs.len; i++)
     {
@@ -12520,7 +12685,7 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     }
     else if ((String_starts(before, String_from_c("#include")) || String_starts(before, String_from_c("#import"))) && String_has(before, '<') && !String_has(before, '>'))
     {
-        Complete_c_headers(Complete_c_sub(before), out);
+        Complete_c_headers(doc, Complete_c_sub(before), out);
     }
     else if (Complete_is_import_name(before))
     {
@@ -12617,6 +12782,12 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
         }
         else if (String_find(path, String_from_c("::")) >= 0)
         {
+            int at = String_find(path, String_from_c("::"));
+            String head = String_head(path, at);
+            if (Complete_is_ns(&eval, head))
+            {
+                path = Complete_full_name(&eval, head, String_sub(path, at + 2, path.len));
+            }
             Complete_scoped(doc, &eval, path, out);
         }
         else
@@ -12957,7 +13128,7 @@ static int Complete_is_ns(Eval* eval, String name)
 {
     for (int i = 0; i < eval->decls.len; i++)
     {
-        if (String_eq(eval->decls.data[i].ns, name))
+        if (String_eq(eval->decls.data[i].ns, name) || Complete_alias(eval, name) != 0)
         {
             return 1;
         }
@@ -12965,15 +13136,48 @@ static int Complete_is_ns(Eval* eval, String name)
     return 0;
 }
 
+Decl* Complete_alias(Eval* eval, String name)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->kind == DeclKind_Include && decl->is_alias && String_eq(decl->import, name))
+        {
+            return decl;
+        }
+    }
+    return 0;
+}
+
+String Complete_full_name(Eval* eval, String ns, String name)
+{
+    Decl* alias = Complete_alias(eval, ns);
+    if (alias == 0)
+    {
+        return String_format("%.*s::%.*s", ns.len, ns.data, name.len, name.data);
+    }
+    if (alias->alias_ns.len == 0)
+    {
+        return name;
+    }
+    return String_format("%.*s::%.*s", alias->alias_ns.len, alias->alias_ns.data, name.len, name.data);
+}
+
 static void Complete_in_ns(Eval* eval, String ns, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
-    String prefix = String_format("%.*s::", ns.len, ns.data);
+    Decl* alias = Complete_alias(eval, ns);
+    String target = alias != 0 ? alias->alias_ns : ns;
+    String prefix = target.len > 0 ? String_format("%.*s::", target.len, target.data) : (String){ 0 };
     for (int i = 0; i < eval->decls.len; i++)
     {
         Decl* decl = &eval->decls.data[i];
         String full = decl->kind == DeclKind_Func ? decl->path.data[0] : decl->name;
-        if (!String_eq(decl->ns, ns) || !String_starts(full, prefix))
+        if (!String_eq(decl->ns, target) || (prefix.len > 0 && !String_starts(full, prefix)))
+        {
+            continue;
+        }
+        if (target.len == 0 && !Complete_in_file(eval, decl, alias))
         {
             continue;
         }
@@ -13012,11 +13216,44 @@ static void Complete_in_ns(Eval* eval, String ns, Buf* out)
             Complete_item(out, name, 9);
         }
     }
-    free(prefix.data);
+    if (prefix.len > 0)
+    {
+        free(prefix.data);
+    }
 }
 
-static void Complete_c_headers(String sub, Buf* out)
+static int Complete_in_file(Eval* eval, Decl* decl, Decl* alias)
 {
+    if (decl->file == 0)
+    {
+        return 0;
+    }
+    if (Path_same(Path_real(decl->file), alias->alias_file))
+    {
+        return 1;
+    }
+    for (int i = 0; decl->unit != 0 && i < eval->decls.len; i++)
+    {
+        Decl* other = &eval->decls.data[i];
+        if (other->file != 0 && other->unit == decl->unit && Path_same(Path_real(other->file), alias->alias_file))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void Complete_c_headers(Doc* doc, String sub, Buf* out)
+{
+    if (String_is(sub, "elcl/"))
+    {
+        Complete_lib_files(doc, out);
+        return;
+    }
+    if (sub.len == 0)
+    {
+        Complete_item(out, String_from_c("elcl/"), 19);
+    }
     Dynarr_charp dirs = Pre_dirs();
     Dynarr_charp modules = Unit_module_dirs();
     Dynarr_String seen = (Dynarr_String){ 0 };
@@ -13133,6 +13370,30 @@ static int Complete_is_import_name(String before)
     return name.len > 0 && !String_has(name, ' ') && !String_has(name, '"') && !String_has(name, '<');
 }
 
+static void Complete_lib_files(Doc* doc, Buf* out)
+{
+    char* lib = Unit_lib(doc->path);
+    int i = 0;
+    for (;;)
+    {
+        char* entry = Path_entry(lib, ".elc", i);
+        if (entry == 0)
+        {
+            return;
+        }
+        String name = String_from_c(Path_base(entry));
+        if (String_starts(name, String_from_c("elcl_")))
+        {
+            name = String_sub(name, 5, name.len);
+            if (!String_has(name, '_'))
+            {
+                Complete_item(out, name, 17);
+            }
+        }
+        i = i + 1;
+    }
+}
+
 int Spot_same(Spot self, Spot other)
 {
     return self.line == other.line && self.is_var == other.is_var && Path_same(Path_real(self.file), Path_real(other.file));
@@ -13205,11 +13466,14 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         String path = Complete_path_before(before);
         if (Complete_is_ns(&eval, path))
         {
-            return Define_word(&eval, doc, String_format("%.*s::%.*s", path.len, path.data, name.len, name.data), spot);
+            return Define_word(&eval, doc, Complete_full_name(&eval, path, name), spot);
         }
-        if (String_find(path, String_from_c("::")) >= 0)
+        int at = String_find(path, String_from_c("::"));
+        if (at >= 0)
         {
-            return Define_scoped(&eval, path, name, after, spot);
+            String head = String_head(path, at);
+            String rest = String_sub(path, at + 2, path.len);
+            return Define_scoped(&eval, Complete_is_ns(&eval, head) ? Complete_full_name(&eval, head, rest) : path, name, after, spot);
         }
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
@@ -13256,9 +13520,10 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
         return 1;
     }
     String module = Define_module_name(text);
-    if (module.len > 0 && Unit_module_path(module) != 0)
+    char* module_path = module.len > 0 ? Unit_module_path(Unit_lib(doc->path), module) : 0;
+    if (module_path != 0)
     {
-        Define_location(out, Unit_module_path(module), 1, 0, 0);
+        Define_location(out, module_path, 1, 0, 0);
         return 1;
     }
     String header = Define_header_name(text);
@@ -15021,9 +15286,27 @@ static void Dynarr_push_Use(Dynarr_Use* self, Use value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_push_NsAlias(Dynarr_NsAlias* self, NsAlias value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(NsAlias) * self->cap, sizeof(NsAlias) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static void HashSet_add_String(HashSet_String* self, String key)
 {
     HashMap_set_String_char(&self->map, key, 1);
+}
+
+static int HashSet_has_String(HashSet_String* self, String key)
+{
+    return HashMap_has_String_char(&self->map, key);
 }
 
 static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value)
@@ -15037,11 +15320,6 @@ static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value)
     }
 
     self->data[self->len++] = value;
-}
-
-static int HashSet_has_String(HashSet_String* self, String key)
-{
-    return HashMap_has_String_char(&self->map, key);
 }
 
 static Maybe_charp HashMap_get_String_charp(HashMap_String_charp* self, String key)

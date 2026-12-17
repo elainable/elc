@@ -1,3 +1,0 @@
-2: error: file `./import/octagon.elc` is imported as `search`
-3: error: file `./import/octagon.elc` is imported as `search`
-5: error: cannot import the #included file `./import/global.elc`

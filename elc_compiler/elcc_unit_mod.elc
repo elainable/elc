@@ -39,7 +39,7 @@ static func Unit::module_file(Unit* self, c_string from, Decl* decl)
         .data = decl.name.data + 1,
         .len = decl.name.len - 2,
     };
-    c_string    path = Unit::module_path(name);
+    c_string    path = Unit::module_path(self.lib, name);
 
     if (path != 0)
     {
@@ -58,9 +58,21 @@ static func Unit::module_file(Unit* self, c_string from, Decl* decl)
     Dynarr::push(&self.diags, diag);
 }
 
-// ashwm/ashwm.elc in the first module folder that has it, or 0
-func Unit::module_path(String name) -> c_string
+// ashwm/ashwm.elc in the first module folder that has it, or 0; elcl/dynarr.elc is the
+// library's elcl_dynarr.elc in lib
+func Unit::module_path(c_string lib, String name) -> c_string
 {
+    if (String::starts(name, String::from_c("elcl/")))
+    {
+        Buf path = Buf {};
+
+        Buf::add(&path, lib);
+        Buf::add(&path, "/elcl_");
+        Buf::add_str(&path, String::sub(name, 5, name.len));
+
+        return Pre::exists(path.data) ? path.data : 0;
+    }
+
     Dynarr<c_string> dirs = Unit::module_dirs();
 
     for (int i = 0; i < dirs.len; i++)
