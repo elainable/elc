@@ -149,15 +149,17 @@ static func Define::quoted(String text) -> String
     };
 }
 
-// #include "./x.elc" and #module "./x.elc" lead to the file,
-// #include elcl::{String} to the library file of the name at column
+// #include "./x.elc", #import x "./x.elc" and #module "./x.elc" lead to the file,
+// #import x <x/x.elc> to the module, #include elcl::{String} to the library file of the
+// name at column
 static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
 {
     String  text = Text::line(doc.text, line);
     String  quoted = Define::quoted(text);
     Buf     path = Buf {};
 
-    if (!String::starts(text, String::from_c("#include")) && !String::starts(text, String::from_c("#module")))
+    if (!String::starts(text, String::from_c("#include")) && !String::starts(text, String::from_c("#module"))
+        && !String::starts(text, String::from_c("#import")))
     {
         return 0;
     }
@@ -165,6 +167,15 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
     if (quoted.len > 0)
     {
         Define::location(out, Path::join(Path::dir(doc.path), quoted), 1, 0, 0);
+
+        return 1;
+    }
+
+    String module = Define::module_name(text);
+
+    if (module.len > 0 && Unit::module_path(module) != 0)
+    {
+        Define::location(out, Unit::module_path(module), 1, 0, 0);
 
         return 1;
     }
@@ -193,6 +204,23 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
     Define::location(out, path.data, 1, 0, 0);
 
     return 1;
+}
+
+// ashwm/ashwm.elc of an <ashwm/ashwm.elc> in the line, else empty
+static func Define::module_name(String text) -> String
+{
+    int open = String::find(text, String::from_c("<"));
+    int close = String::find(text, String::from_c(".elc>"));
+
+    if (open < 0 || close < open)
+    {
+        return String {};
+    }
+
+    return String {
+        .data = text.data + open + 1,
+        .len = close + 4 - open - 1,
+    };
 }
 
 // where the name at line and column (from 0) is declared, as JSON or null

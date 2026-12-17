@@ -10,6 +10,7 @@
 #include "./elcc_unit_import.elc"
 #include "./elcc_unit_ns.elc"
 #include "./elcc_unit_prelude.elc"
+#include "./elcc_unit_mod.elc"
 #include "./elcc_unit_deps.elc"
 #include "./elcc_unit_link.elc"
 #include "./elcc_c.elc"

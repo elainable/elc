@@ -1,0 +1,87 @@
+#module "./elcc_unit.elc"
+#include <stdlib.h>
+
+// the folders an <x.elc> is looked for in, in order: $ELCM_PATH (split by :),
+// ~/.local/share/elc/elc_modules, then the one of make install
+func Unit::module_dirs() -> Dynarr<c_string>
+{
+    Dynarr<c_string>    dirs = Dynarr<c_string> {};
+    c_string            env = inline {
+        getenv("ELCM_PATH");
+    };
+    c_string            home = inline {
+        getenv("HOME");
+    };
+
+    if (env != 0)
+    {
+        Pre::split_dirs(&dirs, env);
+    }
+
+    if (home != 0)
+    {
+        Dynarr::push(&dirs, Path::join(home, String::from_c(".local/share/elc/elc_modules")));
+    }
+
+    if (Unit::installed_modules() != 0)
+    {
+        Dynarr::push(&dirs, Unit::installed_modules());
+    }
+
+    return dirs;
+}
+
+// #import ashwm <ashwm/ashwm.elc>: an elc module installed apart from the file, found like
+// a C header but in the module folders
+static func Unit::module_file(Unit* self, c_string from, Decl* decl)
+{
+    String      name = String {
+        .data = decl.name.data + 1,
+        .len = decl.name.len - 2,
+    };
+    c_string    path = Unit::module_path(name);
+
+    if (path != 0)
+    {
+        Unit::open_in(self, from, decl, path);
+
+        return;
+    }
+
+    Diag diag = Diag {
+        .file = from,
+        .line = decl.line,
+        .msg = "no such elc module",
+        .name = decl.name,
+    };
+
+    Dynarr::push(&self.diags, diag);
+}
+
+// ashwm/ashwm.elc in the first module folder that has it, or 0
+func Unit::module_path(String name) -> c_string
+{
+    Dynarr<c_string> dirs = Unit::module_dirs();
+
+    for (int i = 0; i < dirs.len; i++)
+    {
+        c_string path = Path::join(dirs.data[i], name);
+
+        if (Pre::exists(path))
+        {
+            return path;
+        }
+    }
+
+    return 0;
+}
+
+// the module folder of make install, built in with -DELCM_DEFAULT="..."; 0 when not installed
+static func Unit::installed_modules() -> c_string
+inline {
+#ifdef ELCM_DEFAULT
+    return ELCM_DEFAULT;
+#else
+    return 0;
+#endif
+}

@@ -1,0 +1,21 @@
+#import greet <greet/greet.elc>
+#include <stdio.h>
+
+// a Hello of its own next to greet::Hello
+struct Hello
+{
+    int times;
+}
+
+func main() -> int
+{
+    greet::Hello    hello = greet::Hello { .who = "ashwm" };
+    Hello           mine = Hello { .times = 2 };
+
+    for (int i = 0; i < mine.times; i++)
+    {
+        greet::Hello::say(hello);
+    }
+
+    return 0;
+}

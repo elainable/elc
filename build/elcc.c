@@ -1242,6 +1242,7 @@ char* Path_from_uri(char* uri);
 char* Path_entry(char* dir, char* ext, int index);
 Parser Parser_new(char* src);
 void Parser_file(Parser* self, Dynarr_Decl* decls);
+int Decl_is_c_header(Decl* self);
 String Diag_message(Diag self);
 int Diag_where(char* text, char* at, int* line, int* column);
 int Diag_column(Diag self, char* text);
@@ -1347,6 +1348,8 @@ char* Unit_lower(String name);
 void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 void Unit_name_spaces(Unit* self);
+Dynarr_charp Unit_module_dirs(void);
+char* Unit_module_path(String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
 Dynarr_charp Unit_link_flags(void);
@@ -1605,6 +1608,8 @@ static void NsPass_stat(NsPass* self, Stat* stat);
 static char* Unit_prelude_name(int i);
 static int Unit_is_prelude(String name);
 static void Unit_use_prelude(Unit* self, char* path);
+static void Unit_module_file(Unit* self, char* from, Decl* decl);
+static char* Unit_installed_modules(void);
 static int Unit_has(Dynarr_charp list, char* name);
 static void Unit_link(Unit* self, char* from, Decl* decl);
 static void Unit_add_pkg_flags(String output);
@@ -2715,6 +2720,11 @@ void Parser_file(Parser* self, Dynarr_Decl* decls)
         Diag diag = (Diag){ .line = self->lexer.error_line, .span = (String){ .data = self->lexer.error_at, .len = 1, }, .msg = self->lexer.error, };
         Dynarr_push_Diag(&self->diags, diag);
     }
+}
+
+int Decl_is_c_header(Decl* self)
+{
+    return self->kind == DeclKind_Include && self->path.len == 0 && String_starts(self->name, String_from_c("<")) && !String_ends(self->name, ".elc>");
 }
 
 String Diag_message(Diag self)
@@ -4516,7 +4526,7 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_c("<")))
+        if (Decl_is_c_header(&decls.data[i]))
         {
             eval.has_c = 1;
         }
@@ -7490,9 +7500,14 @@ static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path)
 
 static void Unit_include(Unit* self, char* from, Decl* decl)
 {
-    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (Decl_is_c_header(decl))
     {
         Unit_header(self, from, decl);
+        return;
+    }
+    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    {
+        Unit_module_file(self, from, decl);
         return;
     }
     if (decl->path.len == 0)
@@ -7911,6 +7926,62 @@ static void Unit_use_prelude(Unit* self, char* path)
             return;
         }
     }
+}
+
+Dynarr_charp Unit_module_dirs(void)
+{
+    Dynarr_charp dirs = (Dynarr_charp){ 0 };
+    char* env = (getenv("ELCM_PATH"));
+    char* home = (getenv("HOME"));
+    if (env != 0)
+    {
+        Pre_split_dirs(&dirs, env);
+    }
+    if (home != 0)
+    {
+        Dynarr_push_charp(&dirs, Path_join(home, String_from_c(".local/share/elc/elc_modules")));
+    }
+    if (Unit_installed_modules() != 0)
+    {
+        Dynarr_push_charp(&dirs, Unit_installed_modules());
+    }
+    return dirs;
+}
+
+static void Unit_module_file(Unit* self, char* from, Decl* decl)
+{
+    String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
+    char* path = Unit_module_path(name);
+    if (path != 0)
+    {
+        Unit_open_in(self, from, decl, path);
+        return;
+    }
+    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such elc module", .name = decl->name, };
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
+char* Unit_module_path(String name)
+{
+    Dynarr_charp dirs = Unit_module_dirs();
+    for (int i = 0; i < dirs.len; i++)
+    {
+        char* path = Path_join(dirs.data[i], name);
+        if (Pre_exists(path))
+        {
+            return path;
+        }
+    }
+    return 0;
+}
+
+static char* Unit_installed_modules(void)
+{
+#ifdef ELCM_DEFAULT
+    return ELCM_DEFAULT;
+#else
+    return 0;
+#endif
 }
 
 static int Unit_has(Dynarr_charp list, char* name)
@@ -11555,7 +11626,7 @@ static void Transpiler_decl(Transpiler* self, Decl* decl)
     {
         return;
     }
-    if (decl->kind == DeclKind_Include && decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (Decl_is_c_header(decl))
     {
         Transpiler_include(self, decl);
     }

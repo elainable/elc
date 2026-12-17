@@ -62,12 +62,19 @@ static func Unit::open_or_tell(Unit* self, c_string from, Decl* decl, c_string p
     Dynarr::push(&self.diags, diag);
 }
 
-// #include "./x.elc", #include elcl::{Mem, String} or #include <stdio.h>
+// #include "./x.elc", #include elcl::{Mem, String}, #include <stdio.h> or <ashwm/ashwm.elc>
 static func Unit::include(Unit* self, c_string from, Decl* decl)
 {
-    if (decl.path.len == 0 && String::starts(decl.name, String::from_c("<")))
+    if (Decl::is_c_header(decl))
     {
         Unit::header(self, from, decl);
+
+        return;
+    }
+
+    if (decl.path.len == 0 && String::starts(decl.name, String::from_c("<")))
+    {
+        Unit::module_file(self, from, decl);
 
         return;
     }

@@ -1,0 +1,6 @@
+#import nope <nope/nope.elc>
+
+func main() -> int
+{
+    return 0;
+}

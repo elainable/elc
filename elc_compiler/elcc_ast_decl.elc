@@ -115,3 +115,10 @@ struct Decl
     // Func: body, none in a trait / Var: value
     Expr*           body;
 }
+
+// #include <stdio.h>, which goes into the C; an <ashwm/ashwm.elc> is an elc module, loaded
+func Decl::is_c_header(Decl* self) -> int
+{
+    return self.kind == DeclKind::Include && self.path.len == 0
+        && String::starts(self.name, String::from_c("<")) && !String::ends(self.name, ".elc>");
+}

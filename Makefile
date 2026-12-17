@@ -56,11 +56,14 @@ test: elcc
 # the library in SHARE when a file has no elc_library next to its folder
 # from the committed build/elcc.c and build/elcs.c: only a C compiler is needed, and
 # sudo make install writes nothing into build/
-DEFAULTS = -DELCL_DEFAULT='"$(SHARE)/elc_library"' -DELCP_DEFAULT='"$(SHARE)/elc_prelude"'
+DEFAULTS = -DELCL_DEFAULT='"$(SHARE)/elc_library"' -DELCP_DEFAULT='"$(SHARE)/elc_prelude"' \
+	-DELCM_DEFAULT='"$(SHARE)/elc_modules"'
 
-# the compiler with its prelude, the library, the vim files
+# the compiler with its prelude, the library, the vim files; elc_modules is where other
+# projects put the modules an #import <x.elc> finds
 install: install-lib
-	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_prelude $(DESTDIR)$(SHARE)/vim
+	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(SHARE)/elc_prelude $(DESTDIR)$(SHARE)/vim \
+		$(DESTDIR)$(SHARE)/elc_modules
 	$(OPTCC) $(OPTFLAGS) $(DEFAULTS) build/elcc.c -o $(DESTDIR)$(PREFIX)/bin/elcc
 	$(OPTCC) $(OPTFLAGS) $(DEFAULTS) build/elcs.c -o $(DESTDIR)$(PREFIX)/bin/elcs
 	cp elc_prelude/*.elc $(DESTDIR)$(SHARE)/elc_prelude/
@@ -72,9 +75,10 @@ install-lib:
 	rm -f $(DESTDIR)$(SHARE)/elc_library/*.elc
 	cp elc_library/*.elc $(DESTDIR)$(SHARE)/elc_library/
 
+# the modules of other projects stay
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/elcc $(DESTDIR)$(PREFIX)/bin/elcs
-	rm -rf $(DESTDIR)$(SHARE)
+	rm -rf $(DESTDIR)$(SHARE)/elc_library $(DESTDIR)$(SHARE)/elc_prelude $(DESTDIR)$(SHARE)/vim
 
 clean:
 	rm -f build/elcc build/elcs build/elcs.c

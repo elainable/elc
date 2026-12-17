@@ -92,7 +92,7 @@ func Eval::new(Dynarr<Decl> decls, int check_len, Names names) -> Eval
 
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind::Include && String::starts(decls.data[i].name, String::from_c("<")))
+        if (Decl::is_c_header(&decls.data[i]))
         {
             eval.has_c = 1;
         }

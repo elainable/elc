@@ -4,11 +4,18 @@
 #include <string.h>
 #include <sys/stat.h>
 
-// #include <X11/ -> the headers and folders in X11 of each C include folder, once each
+// #include <X11/ -> the headers and folders in X11 of each C include folder, then the .elc
+// and folders of the module folders, once each
 static func Complete::c_headers(String sub, Buf* out)
 {
     Dynarr<c_string>    dirs = Pre::dirs();
+    Dynarr<c_string>    modules = Unit::module_dirs();
     Dynarr<String>      seen = Dynarr<String> {};
+
+    for (int i = 0; i < modules.len; i++)
+    {
+        Dynarr::push(&dirs, modules.data[i]);
+    }
 
     for (int i = 0; i < dirs.len; i++)
     {
@@ -31,7 +38,7 @@ static func Complete::c_headers(String sub, Buf* out)
     }
 }
 
-// the .h files and the folders in dir, one a line, the folders with a / after
+// the .h and .elc files and the folders in dir, one a line, the folders with a / after
 static func Complete::c_entries(c_string dir) -> c_string
 inline {
     DIR             *d = opendir(dir);
@@ -67,7 +74,10 @@ inline {
 
         free(path);
 
-        if (!is_dir && (n < 3 || strcmp(name + n - 2, ".h") != 0))
+        int is_h = n > 2 && strcmp(name + n - 2, ".h") == 0;
+        int is_elc = n > 4 && strcmp(name + n - 4, ".elc") == 0;
+
+        if (!is_dir && !is_h && !is_elc)
         {
             continue;
         }

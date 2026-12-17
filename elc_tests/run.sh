@@ -7,7 +7,9 @@ cd "$(dirname "$0")" || exit 1
 CC=${CC:-tcc}
 OUT=../build/tests
 ELCL_PATH=../elc_library
-export ELCL_PATH
+# the #import <x.elc> of the tests
+ELCM_PATH=./modules
+export ELCL_PATH ELCM_PATH
 
 mkdir -p "$OUT"
 passed=0

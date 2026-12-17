@@ -1,0 +1,12 @@
+// found by test_import_module.elc in the module folders ($ELCM_PATH in run.sh)
+#include <stdio.h>
+
+struct Hello
+{
+    char* who;
+}
+
+func Hello::say(Hello self)
+{
+    printf("hello, %s\n", self.who);
+}

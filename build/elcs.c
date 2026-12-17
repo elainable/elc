@@ -1320,6 +1320,7 @@ char* Unit_text(Unit* self, char* path);
 Unit Unit_check(char* path, char* text);
 Parser Parser_new(char* src);
 void Parser_file(Parser* self, Dynarr_Decl* decls);
+int Decl_is_c_header(Decl* self);
 String Diag_message(Diag self);
 int Diag_where(char* text, char* at, int* line, int* column);
 int Diag_column(Diag self, char* text);
@@ -1425,6 +1426,8 @@ char* Unit_lower(String name);
 void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 void Unit_name_spaces(Unit* self);
+Dynarr_charp Unit_module_dirs(void);
+char* Unit_module_path(String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
 Dynarr_charp Unit_link_flags(void);
@@ -1727,6 +1730,8 @@ static void NsPass_stat(NsPass* self, Stat* stat);
 static char* Unit_prelude_name(int i);
 static int Unit_is_prelude(String name);
 static void Unit_use_prelude(Unit* self, char* path);
+static void Unit_module_file(Unit* self, char* from, Decl* decl);
+static char* Unit_installed_modules(void);
 static int Unit_has(Dynarr_charp list, char* name);
 static void Unit_link(Unit* self, char* from, Decl* decl);
 static void Unit_add_pkg_flags(String output);
@@ -1875,6 +1880,7 @@ static int Complete_is_import_name(String before);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
+static String Define_module_name(String text);
 static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot);
 static int Define_find_type(Eval* eval, String name);
 static int Define_find_space(Eval* eval, String name);
@@ -2692,6 +2698,11 @@ void Parser_file(Parser* self, Dynarr_Decl* decls)
         Diag diag = (Diag){ .line = self->lexer.error_line, .span = (String){ .data = self->lexer.error_at, .len = 1, }, .msg = self->lexer.error, };
         Dynarr_push_Diag(&self->diags, diag);
     }
+}
+
+int Decl_is_c_header(Decl* self)
+{
+    return self->kind == DeclKind_Include && self->path.len == 0 && String_starts(self->name, String_from_c("<")) && !String_ends(self->name, ".elc>");
 }
 
 String Diag_message(Diag self)
@@ -4493,7 +4504,7 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_c("<")))
+        if (Decl_is_c_header(&decls.data[i]))
         {
             eval.has_c = 1;
         }
@@ -7467,9 +7478,14 @@ static void Unit_open_or_tell(Unit* self, char* from, Decl* decl, char* path)
 
 static void Unit_include(Unit* self, char* from, Decl* decl)
 {
-    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (Decl_is_c_header(decl))
     {
         Unit_header(self, from, decl);
+        return;
+    }
+    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    {
+        Unit_module_file(self, from, decl);
         return;
     }
     if (decl->path.len == 0)
@@ -7888,6 +7904,62 @@ static void Unit_use_prelude(Unit* self, char* path)
             return;
         }
     }
+}
+
+Dynarr_charp Unit_module_dirs(void)
+{
+    Dynarr_charp dirs = (Dynarr_charp){ 0 };
+    char* env = (getenv("ELCM_PATH"));
+    char* home = (getenv("HOME"));
+    if (env != 0)
+    {
+        Pre_split_dirs(&dirs, env);
+    }
+    if (home != 0)
+    {
+        Dynarr_push_charp(&dirs, Path_join(home, String_from_c(".local/share/elc/elc_modules")));
+    }
+    if (Unit_installed_modules() != 0)
+    {
+        Dynarr_push_charp(&dirs, Unit_installed_modules());
+    }
+    return dirs;
+}
+
+static void Unit_module_file(Unit* self, char* from, Decl* decl)
+{
+    String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
+    char* path = Unit_module_path(name);
+    if (path != 0)
+    {
+        Unit_open_in(self, from, decl, path);
+        return;
+    }
+    Diag diag = (Diag){ .file = from, .line = decl->line, .msg = "no such elc module", .name = decl->name, };
+    Dynarr_push_Diag(&self->diags, diag);
+}
+
+char* Unit_module_path(String name)
+{
+    Dynarr_charp dirs = Unit_module_dirs();
+    for (int i = 0; i < dirs.len; i++)
+    {
+        char* path = Path_join(dirs.data[i], name);
+        if (Pre_exists(path))
+        {
+            return path;
+        }
+    }
+    return 0;
+}
+
+static char* Unit_installed_modules(void)
+{
+#ifdef ELCM_DEFAULT
+    return ELCM_DEFAULT;
+#else
+    return 0;
+#endif
 }
 
 static int Unit_has(Dynarr_charp list, char* name)
@@ -11532,7 +11604,7 @@ static void Transpiler_decl(Transpiler* self, Decl* decl)
     {
         return;
     }
-    if (decl->kind == DeclKind_Include && decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (Decl_is_c_header(decl))
     {
         Transpiler_include(self, decl);
     }
@@ -12905,7 +12977,12 @@ static void Complete_in_ns(Eval* eval, String ns, Buf* out)
 static void Complete_c_headers(String sub, Buf* out)
 {
     Dynarr_charp dirs = Pre_dirs();
+    Dynarr_charp modules = Unit_module_dirs();
     Dynarr_String seen = (Dynarr_String){ 0 };
+    for (int i = 0; i < modules.len; i++)
+    {
+        Dynarr_push_charp(&dirs, modules.data[i]);
+    }
     for (int i = 0; i < dirs.len; i++)
     {
         char* dir = Path_join(dirs.data[i], sub);
@@ -12959,7 +13036,10 @@ static char* Complete_c_entries(char* dir)
 
         free(path);
 
-        if (!is_dir && (n < 3 || strcmp(name + n - 2, ".h") != 0))
+        int is_h = n > 2 && strcmp(name + n - 2, ".h") == 0;
+        int is_elc = n > 4 && strcmp(name + n - 4, ".elc") == 0;
+
+        if (!is_dir && !is_h && !is_elc)
         {
             continue;
         }
@@ -13116,13 +13196,19 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     String text = Text_line(doc->text, line);
     String quoted = Define_quoted(text);
     Buf path = (Buf){ 0 };
-    if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")))
+    if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")) && !String_starts(text, String_from_c("#import")))
     {
         return 0;
     }
     if (quoted.len > 0)
     {
         Define_location(out, Path_join(Path_dir(doc->path), quoted), 1, 0, 0);
+        return 1;
+    }
+    String module = Define_module_name(text);
+    if (module.len > 0 && Unit_module_path(module) != 0)
+    {
+        Define_location(out, Unit_module_path(module), 1, 0, 0);
         return 1;
     }
     String name = Define_name(doc, line, column);
@@ -13144,6 +13230,17 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     Buf_add(&path, ".elc");
     Define_location(out, path.data, 1, 0, 0);
     return 1;
+}
+
+static String Define_module_name(String text)
+{
+    int open = String_find(text, String_from_c("<"));
+    int close = String_find(text, String_from_c(".elc>"));
+    if (open < 0 || close < open)
+    {
+        return (String){ 0 };
+    }
+    return (String){ .data = text.data + open + 1, .len = close + 4 - open - 1, };
 }
 
 Buf Define_run(Doc* doc, int line, int column)
