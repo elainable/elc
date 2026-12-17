@@ -2,7 +2,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
-#include elcl::{String, Mem}
+#include <elcl/string.elc>
+#include <elcl/mem.elc>
 #include "./elcl_buf_json.elc"
 
 // A growing text buffer; `data` always ends with 0, its memory is from `alloc`.

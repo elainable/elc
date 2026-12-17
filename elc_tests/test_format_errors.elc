@@ -1,5 +1,6 @@
 #include <stdio.h>
-#include elcl::{String, Buf}
+#include <elcl/string.elc>
+#include <elcl/buf.elc>
 
 struct Point
 {

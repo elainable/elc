@@ -1,5 +1,8 @@
 #header "elcc_ast.h"
-#include elcl::{Mem, C, String, Dynarr}
+#include <elcl/mem.elc>
+#include <elcl/c.elc>
+#include <elcl/string.elc>
+#include <elcl/dynarr.elc>
 
 #include "./elcc_ast_type.elc"
 #include "./elcc_ast_decl.elc"

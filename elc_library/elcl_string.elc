@@ -1,6 +1,9 @@
 #header "elcl_string.h"
 #include <string.h>
-#include elcl::{C, Hash, Eq, Ord}
+#include <elcl/c.elc>
+#include <elcl/hash.elc>
+#include <elcl/eq.elc>
+#include <elcl/ord.elc>
 #include "./elcl_string_find.elc"
 #include "./elcl_string_num.elc"
 #include "./elcl_string_format.elc"

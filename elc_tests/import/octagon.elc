@@ -1,6 +1,7 @@
 // imported by test_import.elc as search: its names are search::X there
 #include <stdio.h>
-#include elcl::{Buf, Show}
+#include <elcl/buf.elc>
+#include <elcl/show.elc>
 
 struct Point
 {

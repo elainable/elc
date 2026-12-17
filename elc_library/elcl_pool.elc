@@ -1,5 +1,5 @@
 #header "elcl_pool.h"
-#include elcl::{Arena}
+#include <elcl/arena.elc>
 
 // Values of one type taken and given back one by one.
 //

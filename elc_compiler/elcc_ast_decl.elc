@@ -94,7 +94,7 @@ struct Decl
     // Var: a #define with a value of a known type, like EOF; C has it as a macro
     int             is_macro;
 
-    // Include: elcl::{String} / Func: Vector3::add
+    // Func: Vector3::add
     Dynarr<String>  path;
 
     // Include: {String} / Enum: members / Macro: params

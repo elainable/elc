@@ -1,2 +1,2 @@
-8:5: error: unknown type `arr::Slice`
-9:31: error: unknown namespace or type `arr::Mem`
+9:5: error: unknown type `arr::Slice`
+10:31: error: unknown namespace or type `arr::Mem`

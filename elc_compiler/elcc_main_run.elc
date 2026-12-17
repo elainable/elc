@@ -1,6 +1,8 @@
 #module "./elcc_main.elc"
 #include <stdio.h>
-#include elcl::{String, Path, Dynarr}
+#include <elcl/string.elc>
+#include <elcl/path.elc>
+#include <elcl/dynarr.elc>
 #include "./elcc_main_run_proc.elc"
 
 // elcc run [flags] file.elc [args]

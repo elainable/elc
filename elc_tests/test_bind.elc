@@ -1,7 +1,7 @@
 // if (T x <- m): the body runs with the value of m. ?= is the older spelling.
 // < and - apart, or not after `Type name`, are a compare and a minus as in C.
 #include <stdio.h>
-#include elcl::{Dynarr}
+#include <elcl/dynarr.elc>
 
 func half(int n) -> Maybe<int>
 {

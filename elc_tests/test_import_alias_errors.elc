@@ -1,5 +1,6 @@
 #import arr <elcl/dynarr.elc>
-#include elcl::{Dynarr, Mem}
+#include <elcl/dynarr.elc>
+#include <elcl/mem.elc>
 
 // arr stands for the global Dynarr, not for every global name
 func main() -> int

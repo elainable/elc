@@ -1,6 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include elcl::{String, Dynarr, Slice, Show, Ord}
+#include <elcl/string.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/slice.elc>
+#include <elcl/show.elc>
+#include <elcl/ord.elc>
 
 func main() -> int
 {

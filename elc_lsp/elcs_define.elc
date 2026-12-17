@@ -170,13 +170,11 @@ static func Define::quoted(String text) -> String
 }
 
 // #include "./x.elc", #import x "./x.elc" and #module "./x.elc" lead to the file,
-// #import x <x/x.elc> to the module, #include elcl::{String} to the library file of the
-// name at column
+// #import x <x/x.elc> and <elcl/string.elc> to the module, <stdio.h> to the header
 static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
 {
     String  text = Text::line(doc.text, line);
     String  quoted = Define::quoted(text);
-    Buf     path = Buf {};
 
     if (!String::starts(text, String::from_c("#include")) && !String::starts(text, String::from_c("#module"))
         && !String::starts(text, String::from_c("#import")))
@@ -222,30 +220,7 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
         }
     }
 
-    String name = Define::name(doc, line, column);
-
-    if (!String::has(text, '{') || name.len == 0 || String::is(name, "elcl") || String::is(name, "elcp"))
-    {
-        return 0;
-    }
-
-    // Maybe in elcl::{Maybe} is the prelude's
-    if (Unit::is_prelude(name))
-    {
-        Buf::add(&path, Unit::prelude_dir(doc.path));
-        Buf::add(&path, "/elcp_");
-    }
-    else
-    {
-        Buf::add(&path, Unit::lib(doc.path));
-        Buf::add(&path, "/elcl_");
-    }
-
-    Buf::add(&path, Unit::lower(name));
-    Buf::add(&path, ".elc");
-    Define::location(out, path.data, 1, 0, 0);
-
-    return 1;
+    return 0;
 }
 
 // ashwm/ashwm.elc of an <ashwm/ashwm.elc> in the line, else empty

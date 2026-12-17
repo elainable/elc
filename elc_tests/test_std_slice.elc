@@ -1,5 +1,7 @@
 #include <stdio.h>
-#include elcl::{Slice, HashMap, Show}
+#include <elcl/slice.elc>
+#include <elcl/hashmap.elc>
+#include <elcl/show.elc>
 
 func show_ints(Slice<int> s)
 {

@@ -447,36 +447,13 @@ static void Unit_include(Unit* self, char* from, Decl* decl)
         Unit_header(self, from, decl);
         return;
     }
-    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (String_starts(decl->name, String_from_c("<")))
     {
         Unit_module_file(self, from, decl);
         return;
     }
-    if (decl->path.len == 0)
-    {
-        String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
-        Unit_open_in(self, from, decl, Path_join(Path_dir(from), name));
-        return;
-    }
-    if (String_is(decl->path.data[0], "elcp"))
-    {
-        return;
-    }
-    for (int i = 0; i < decl->names.len; i++)
-    {
-        if (Unit_is_prelude(decl->names.data[i]))
-        {
-            continue;
-        }
-        Buf path = (Buf){ 0 };
-        Buf_add(&path, self->lib);
-        Buf_add(&path, "/");
-        Buf_add_str(&path, decl->path.data[0]);
-        Buf_add(&path, "_");
-        Buf_add(&path, Unit_lower(decl->names.data[i]));
-        Buf_add(&path, ".elc");
-        Unit_open_in(self, from, decl, path.data);
-    }
+    String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
+    Unit_open_in(self, from, decl, Path_join(Path_dir(from), name));
 }
 
 static char* Unit_module(Unit* self, char* from, Decl* decl)

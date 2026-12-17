@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include elcl::{List}
+#include <elcl/list.elc>
 
 func main() -> int
 {

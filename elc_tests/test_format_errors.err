@@ -1,13 +1,13 @@
-25:20: error: the format expected `char*`, got `int`
-26:20: error: the format expected `int`, got `long`
-27:12: error: too few args for the format `"%d %d\n"`: expected 2, got 1
-28:23: error: too many args for the format `"%d\n"`: expected 1, got 2
-29:20: error: the format expected `char*`, got `String`
-30:20: error: the format expected `int`, got `Point`
-31:20: error: the format expected `double`, got `int`
-32:15: error: the format expected `char*`, got `int`
-33:15: error: expected `Buf*`, got `char*`
-33:21: error: expected `char*`, got `int`
-34:27: error: the format expected `char*`, got `int`
-38:23: error: the format expected `int`, got `double`
-38:29: error: the format expected `int`, got `double`
+26:20: error: the format expected `char*`, got `int`
+27:20: error: the format expected `int`, got `long`
+28:12: error: too few args for the format `"%d %d\n"`: expected 2, got 1
+29:23: error: too many args for the format `"%d\n"`: expected 1, got 2
+30:20: error: the format expected `char*`, got `String`
+31:20: error: the format expected `int`, got `Point`
+32:20: error: the format expected `double`, got `int`
+33:15: error: the format expected `char*`, got `int`
+34:15: error: expected `Buf*`, got `char*`
+34:21: error: expected `char*`, got `int`
+35:27: error: the format expected `char*`, got `int`
+39:23: error: the format expected `int`, got `double`
+39:29: error: the format expected `int`, got `double`

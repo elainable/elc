@@ -1,7 +1,9 @@
 #header "elcl_arena.h"
 #include <stdlib.h>
 #include <string.h>
-#include elcl::{C, Dynarr, Mem}
+#include <elcl/c.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/mem.elc>
 #include "./elcl_arena_mark.elc"
 
 // Many allocations freed at once: each is a piece of a big block.

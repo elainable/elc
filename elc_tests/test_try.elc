@@ -1,5 +1,7 @@
 #include <stdio.h>
-#include elcl::{String, Stream, Utf8}
+#include <elcl/string.elc>
+#include <elcl/stream.elc>
+#include <elcl/utf8.elc>
 
 func half(int n) -> Maybe<int>
 {

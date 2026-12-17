@@ -1,4 +1,7 @@
-#include elcl::{HashMap, HashSet, Dynarr, Slice}
+#include <elcl/hashmap.elc>
+#include <elcl/hashset.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/slice.elc>
 
 struct Point
 {

@@ -1,5 +1,5 @@
 #import arr <elcl/dynarr.elc>
-#include elcl::{Dynarr}
+#include <elcl/dynarr.elc>
 #import search "./import/octagon.elc"
 #import octagon "./import/octagon.elc"
 #include "./import/global.elc"

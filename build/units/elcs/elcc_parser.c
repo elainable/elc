@@ -1670,20 +1670,8 @@ static Decl Parser_include(Parser* self, Decl decl)
         decl.name = Parser_span(self, start);
         return decl;
     }
-    Dynarr_push_String(&decl.path, Parser_ident(self));
-    while (Parser_eat(self, "::"))
-    {
-        if (!Parser_eat(self, "{"))
-        {
-            Dynarr_push_String(&decl.path, Parser_ident(self));
-            continue;
-        }
-        while (Parser_until(self, "}"))
-        {
-            Dynarr_push_String(&decl.names, Parser_ident(self));
-            Parser_eat(self, ",");
-        }
-    }
+    decl.kind = DeclKind_Inline;
+    Parser_fail(self, "a <header>, an <elcl/x.elc> or a \"./file.elc\"");
     return decl;
 }
 

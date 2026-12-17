@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <string.h>
-#include elcl::{String, Buf, Utf8}
+#include <elcl/string.elc>
+#include <elcl/buf.elc>
+#include <elcl/utf8.elc>
 
 func main() -> int
 {

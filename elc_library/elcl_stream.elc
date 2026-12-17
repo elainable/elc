@@ -1,5 +1,6 @@
 #header "elcl_stream.h"
-#include elcl::{String, Utf8}
+#include <elcl/string.elc>
+#include <elcl/utf8.elc>
 #include "./elcl_stream_utf8.elc"
 
 // Values read one at a time from the front, like the code points of a text.

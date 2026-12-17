@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include elcl::{String}
+#include <elcl/string.elc>
 
 trait Show<Self>
 {

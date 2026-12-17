@@ -67,16 +67,12 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
     }
     else if (String::is(before, "#include "))
     {
-        Complete::snippet(out, "elcl::{}", "elcl::{$1}");
+        Complete::item(out, String::from_c("<elcl/"), 19);
         Complete::some_files(doc, "\"./", "\"", 0, out);
     }
     else if (String::is(before, "#module "))
     {
         Complete::some_files(doc, "\"./", "\"", 1, out);
-    }
-    else if (String::starts(before, String::from_c("#include")) && String::ends(before, "::"))
-    {
-        Complete::libs(doc, "{", "}", out);
     }
     else if (String::starts(before, String::from_c("#include")) && String::ends(before, "\"./"))
     {
@@ -101,10 +97,6 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
     else if (String::starts(before, String::from_c("#import")) && String::ends(before, "\""))
     {
         Complete::files(doc, "./", out);
-    }
-    else if (String::starts(before, String::from_c("#include")) && String::has(before, '{'))
-    {
-        Complete::libs(doc, "", "", out);
     }
 
     return 1;

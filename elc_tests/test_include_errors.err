@@ -1,0 +1,1 @@
+1:10: error: expected a <header>, an <elcl/x.elc> or a "./file.elc", got `elcl`

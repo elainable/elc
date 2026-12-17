@@ -80,7 +80,7 @@ static func Parser::quoted(Parser* self) -> String
     return Parser::advance(self).text;
 }
 
-// #include "./file.elc", #include elcl::{Mem, String} or #include <stdio.h>
+// #include "./file.elc", #include <stdio.h> or #include <elcl/string.elc>
 static func Parser::include(Parser* self, Decl decl) -> Decl
 {
     decl.kind = DeclKind::Include;
@@ -107,22 +107,9 @@ static func Parser::include(Parser* self, Decl decl) -> Decl
         return decl;
     }
 
-    Dynarr::push(&decl.path, Parser::ident(self));
-
-    while (Parser::eat(self, "::"))
-    {
-        if (!Parser::eat(self, "{"))
-        {
-            Dynarr::push(&decl.path, Parser::ident(self));
-            continue;
-        }
-
-        while (Parser::until(self, "}"))
-        {
-            Dynarr::push(&decl.names, Parser::ident(self));
-            Parser::eat(self, ",");
-        }
-    }
+    // nothing for Unit to load
+    decl.kind = DeclKind::Inline;
+    Parser::fail(self, "a <header>, an <elcl/x.elc> or a \"./file.elc\"");
 
     return decl;
 }

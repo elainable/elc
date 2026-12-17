@@ -1,5 +1,8 @@
 #include <stdio.h>
-#include elcl::{Show, Buf, String, Arena}
+#include <elcl/show.elc>
+#include <elcl/buf.elc>
+#include <elcl/string.elc>
+#include <elcl/arena.elc>
 
 func main() -> int
 {

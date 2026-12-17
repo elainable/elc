@@ -1,4 +1,4 @@
-#include elcl::{Mem}
+#include <elcl/mem.elc>
 
 struct Client
 {

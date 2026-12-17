@@ -83,10 +83,8 @@ static Dynarr_Var Dynarr_clone_Var(Dynarr_Var* self);
 static int Slice_has_String(Slice_String self, String value);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static void Dynarr_push_String(Dynarr_String* self, String value);
-static char* Unit_lib(char* path);
 static void Dynarr_push_charp(Dynarr_charp* self, char* value);
-static int Unit_is_prelude(String name);
-static char* Unit_prelude_dir(char* path);
+static char* Unit_lib(char* path);
 static void Dynarr_push_Place(Dynarr_Place* self, Place value);
 static Maybe_Unit Maybe_just_Unit(Unit value);
 static int is_number(String name);
@@ -97,8 +95,6 @@ static int Slice_find_String(Slice_String self, String value);
 static Slice_String Slice_of_String(String* data, int len);
 static int Unit_is_dir(char* path);
 static char* Unit_installed(void);
-static char* Unit_prelude_name(int i);
-static char* Unit_installed_prelude(void);
 static void Dynarr_reserve_Var(Dynarr_Var* self, int cap);
 static void Dynarr_push_Var(Dynarr_Var* self, Var value);
 static Slice_Var Slice_of_Var(Var* data, int len);
@@ -850,16 +846,12 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     }
     else if (String_is(before, "#include "))
     {
-        Complete_snippet(out, "elcl::{}", "elcl::{$1}");
+        Complete_item(out, String_from_c("<elcl/"), 19);
         Complete_some_files(doc, "\"./", "\"", 0, out);
     }
     else if (String_is(before, "#module "))
     {
         Complete_some_files(doc, "\"./", "\"", 1, out);
-    }
-    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "::"))
-    {
-        Complete_libs(doc, "{", "}", out);
     }
     else if (String_starts(before, String_from_c("#include")) && String_ends(before, "\"./"))
     {
@@ -884,10 +876,6 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     else if (String_starts(before, String_from_c("#import")) && String_ends(before, "\""))
     {
         Complete_files(doc, "./", out);
-    }
-    else if (String_starts(before, String_from_c("#include")) && String_has(before, '{'))
-    {
-        Complete_libs(doc, "", "", out);
     }
     return 1;
 }
@@ -1176,69 +1164,6 @@ static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int header
         if (!Path_same(name, self_name) && (!headers || (text != 0 && String_starts(String_from_c(text), String_from_c("#header")))))
         {
             Complete_item(out, Buf_text(label), 17);
-        }
-        i = i + 1;
-    }
-}
-
-char* Complete_lib_name(char* file, char* text)
-{
-    size_t len = strlen(file);
-
-    if (strncmp(file, "elcl_", 5) != 0 || len < 10 || strcmp(file + len - 4, ".elc") != 0)
-    {
-        free(text);
-        return 0;
-    }
-
-    char    *name = strndup(file + 5, len - 9);
-    size_t  n = len - 9;
-
-    if (strchr(name, '_'))
-    {
-        free(name);
-        free(text);
-        return 0;
-    }
-
-    name[0] = toupper((unsigned char)name[0]);
-
-    for (char *c = text; c && *c; c++)
-    {
-        char *word = strncmp(c, "struct ", 7) == 0 ? c + 7 : strncmp(c, "trait ", 6) == 0 ? c + 6
-            : strncmp(c, "func ", 5) == 0 ? c + 5 : 0;
-
-        if (word && strncasecmp(word, name, n) == 0 && !isalnum((unsigned char)word[n]) && word[n] != '_')
-        {
-            memcpy(name, word, n);
-            break;
-        }
-    }
-
-    free(text);
-
-    return name;
-}
-
-void Complete_libs(Doc* doc, char* open, char* close, Buf* out)
-{
-    char* lib = Unit_lib(doc->path);
-    int i = 0;
-    for (;;)
-    {
-        char* entry = Path_entry(lib, ".elc", i);
-        if (entry == 0)
-        {
-            return;
-        }
-        char* name = Complete_lib_name(Path_base(entry), File_read(entry));
-        if (name != 0)
-        {
-            Buf label = (Buf){ 0 };
-            Buf_add(&label, open);
-            Buf_add(&label, name);
-            Buf_add(&label, close);
-            Complete_item(out, Buf_text(label), 9);
         }
         i = i + 1;
     }
@@ -1657,7 +1582,6 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
 {
     String text = Text_line(doc->text, line);
     String quoted = Define_quoted(text);
-    Buf path = (Buf){ 0 };
     if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")) && !String_starts(text, String_from_c("#import")))
     {
         return 0;
@@ -1688,25 +1612,7 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
             }
         }
     }
-    String name = Define_name(doc, line, column);
-    if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl") || String_is(name, "elcp"))
-    {
-        return 0;
-    }
-    if (Unit_is_prelude(name))
-    {
-        Buf_add(&path, Unit_prelude_dir(doc->path));
-        Buf_add(&path, "/elcp_");
-    }
-    else
-    {
-        Buf_add(&path, Unit_lib(doc->path));
-        Buf_add(&path, "/elcl_");
-    }
-    Buf_add(&path, Unit_lower(name));
-    Buf_add(&path, ".elc");
-    Define_location(out, path.data, 1, 0, 0);
-    return 1;
+    return 0;
 }
 
 static String Define_module_name(String text)
@@ -3071,6 +2977,19 @@ static void Dynarr_push_String(Dynarr_String* self, String value)
     self->data[self->len++] = value;
 }
 
+static void Dynarr_push_charp(Dynarr_charp* self, char* value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static char* Unit_lib(char* path)
 {
     char* env = (getenv("ELCL_PATH"));
@@ -3086,48 +3005,6 @@ static char* Unit_lib(char* path)
         return Unit_installed();
     }
     return lib.data;
-}
-
-static void Dynarr_push_charp(Dynarr_charp* self, char* value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
-static int Unit_is_prelude(String name)
-{
-    for (int i = 0; Unit_prelude_name(i) != 0; i++)
-    {
-        if (String_is(name, Unit_prelude_name(i)))
-        {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static char* Unit_prelude_dir(char* path)
-{
-    char* env = (getenv("ELCP_PATH"));
-    Buf dir = (Buf){ 0 };
-    if (env != 0)
-    {
-        return env;
-    }
-    Buf_add(&dir, Path_dir(path));
-    Buf_add(&dir, "/../elc_prelude");
-    if (!Unit_is_dir(dir.data) && Unit_installed_prelude() != 0)
-    {
-        return Unit_installed_prelude();
-    }
-    return dir.data;
 }
 
 static void Dynarr_push_Place(Dynarr_Place* self, Place value)
@@ -3213,28 +3090,6 @@ static char* Unit_installed(void)
 {
 #ifdef ELCL_DEFAULT
     return ELCL_DEFAULT;
-#else
-    return 0;
-#endif
-}
-
-static char* Unit_prelude_name(int i)
-{
-    if (i == 0)
-    {
-        return "Maybe";
-    }
-    if (i == 1)
-    {
-        return "Result";
-    }
-    return 0;
-}
-
-static char* Unit_installed_prelude(void)
-{
-#ifdef ELCP_DEFAULT
-    return ELCP_DEFAULT;
 #else
     return 0;
 #endif

@@ -1,6 +1,9 @@
 #header "elcc_diag.h"
 #include <string.h>
-#include elcl::{C, String, Buf, Dynarr}
+#include <elcl/c.elc>
+#include <elcl/string.elc>
+#include <elcl/buf.elc>
+#include <elcl/dynarr.elc>
 
 // one error, shown as: msg `name` join `other`
 // e.g. expected `;`, got `}` / expected `int`, got `Vector3`

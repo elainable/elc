@@ -1,5 +1,11 @@
 #header "elcc_transpiler.h"
-#include elcl::{C, String, Mem, Buf, Dynarr, HashMap, Slice}
+#include <elcl/c.elc>
+#include <elcl/string.elc>
+#include <elcl/mem.elc>
+#include <elcl/buf.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/hashmap.elc>
+#include <elcl/slice.elc>
 #include "./elcc_ast.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit.elc"

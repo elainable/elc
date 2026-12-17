@@ -1,5 +1,6 @@
 #include <stdio.h>
-#include elcl::{Dynarr, Slice}
+#include <elcl/dynarr.elc>
+#include <elcl/slice.elc>
 
 func sum(Slice<int> s) -> int
 {

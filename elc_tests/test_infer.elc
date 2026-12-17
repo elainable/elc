@@ -1,5 +1,9 @@
 #include <stdio.h>
-#include elcl::{HashMap, Dynarr, Slice, List, String}
+#include <elcl/hashmap.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/slice.elc>
+#include <elcl/list.elc>
+#include <elcl/string.elc>
 
 func show<T: Hash>(T value) -> int
 {

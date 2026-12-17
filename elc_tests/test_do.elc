@@ -1,7 +1,7 @@
 // do { ... } gives a Maybe or a Result: T x <- m binds the value of m or leaves the block
 // with its Nothing or Fail, yield v gives v. Locals around it are seen
 #include <stdio.h>
-#include elcl::{C}
+#include <elcl/c.elc>
 
 struct User
 {

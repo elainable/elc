@@ -1,6 +1,6 @@
 #header "elcl_list.h"
 #include <stdlib.h>
-#include elcl::{Mem}
+#include <elcl/mem.elc>
 
 // One node of a `List`: its `value` and the nodes before and after it.
 struct ListNode<T>

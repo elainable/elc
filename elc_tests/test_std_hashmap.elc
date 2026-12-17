@@ -1,5 +1,8 @@
 #include <stdio.h>
-#include elcl::{HashMap, HashSet, String, Buf}
+#include <elcl/hashmap.elc>
+#include <elcl/hashset.elc>
+#include <elcl/string.elc>
+#include <elcl/buf.elc>
 
 func name(int i) -> String
 {

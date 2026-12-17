@@ -238,8 +238,6 @@ int Look_impl_of(Eval* eval, int index, String after);
 Buf Complete_run(Doc* doc, int line, int column);
 void Complete_files(Doc* doc, char* prefix, Buf* out);
 void Complete_headers(Doc* doc, char* prefix, Buf* out);
-char* Complete_lib_name(char* file, char* text);
-void Complete_libs(Doc* doc, char* open, char* close, Buf* out);
 void Complete_decls(Buf* out);
 Decl* Complete_alias(Eval* eval, String name);
 String Complete_full_name(Eval* eval, String ns, String name);

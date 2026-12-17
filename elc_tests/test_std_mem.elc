@@ -1,5 +1,12 @@
 #include <stdio.h>
-#include elcl::{Mem, Arena, Pool, Dynarr, HashMap, Buf, List, String}
+#include <elcl/mem.elc>
+#include <elcl/arena.elc>
+#include <elcl/pool.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/hashmap.elc>
+#include <elcl/buf.elc>
+#include <elcl/list.elc>
+#include <elcl/string.elc>
 
 struct Point
 {

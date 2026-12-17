@@ -1,7 +1,7 @@
 #header "elcl_file.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include elcl::{String}
+#include <elcl/string.elc>
 
 // The whole file at `path`, ending in a 0 byte; 0 if it can't be read.
 //

@@ -1,7 +1,16 @@
 #header "elcc_unit.h"
 #include <stdlib.h>
 #include <sys/stat.h>
-#include elcl::{C, String, Mem, Buf, File, Path, Dynarr, HashMap, HashSet, Slice}
+#include <elcl/c.elc>
+#include <elcl/string.elc>
+#include <elcl/mem.elc>
+#include <elcl/buf.elc>
+#include <elcl/file.elc>
+#include <elcl/path.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/hashmap.elc>
+#include <elcl/hashset.elc>
+#include <elcl/slice.elc>
 #include "./elcc_parser.elc"
 #include "./elcc_eval.elc"
 #include "./elcc_unit_text.elc"

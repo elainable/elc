@@ -1,8 +1,8 @@
-17:25: error: expected `Maybe<long>`, got `Maybe<int>`
-19:25: error: expected `Slice<char>`, got `Slice<int>`
-21:25: error: expected `char*`, got `int*`
-23:25: error: expected `String`, got `int`
-24:25: error: expected `Maybe<String>`, got `Maybe<int>`
-34:16: error: expected `T`, got `int`
-37:12: error: expected `T`, got `T*`
-42:12: error: expected `Maybe<int>`, got `int`
+21:25: error: expected `Maybe<long>`, got `Maybe<int>`
+23:25: error: expected `Slice<char>`, got `Slice<int>`
+25:25: error: expected `char*`, got `int*`
+27:25: error: expected `String`, got `int`
+28:25: error: expected `Maybe<String>`, got `Maybe<int>`
+38:16: error: expected `T`, got `int`
+41:12: error: expected `T`, got `T*`
+46:12: error: expected `Maybe<int>`, got `int`

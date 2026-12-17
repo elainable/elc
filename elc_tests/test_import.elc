@@ -1,6 +1,7 @@
 #import search "./import/octagon.elc"
 #include <stdio.h>
-#include elcl::{Dynarr, Show}
+#include <elcl/dynarr.elc>
+#include <elcl/show.elc>
 
 // a Point of its own: search::Point is search_Point in C
 struct Point

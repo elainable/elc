@@ -1,8 +1,6 @@
-// Maybe and Result are the prelude: seen with no #include. Older code that names them
-// in elcl::{...}, or names elcp::{...}, still builds.
+// Maybe and Result are the prelude: seen with no #include
 #include <stdio.h>
-#include elcl::{Maybe, String}
-#include elcp::{Result}
+#include <elcl/string.elc>
 
 func half(int n) -> Result<int, c_string>
 {

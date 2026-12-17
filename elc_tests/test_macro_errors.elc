@@ -1,4 +1,4 @@
-#include elcl::{Utf8}
+#include <elcl/utf8.elc>
 
 #define UTF8_CODE(c) Utf8::peek(#c)
 #define ATTR [[gnu::unused]]

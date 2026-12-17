@@ -1,5 +1,6 @@
 #include <stdio.h>
-#include elcl::{String, Utf8}
+#include <elcl/string.elc>
+#include <elcl/utf8.elc>
 
 #macro CODE(c) Utf8::peek(String::from_c(#c))
 #macro GA CODE(A)

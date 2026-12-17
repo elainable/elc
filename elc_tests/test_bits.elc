@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include elcl::{Dynarr}
+#include <elcl/dynarr.elc>
 
 func main() -> int
 {

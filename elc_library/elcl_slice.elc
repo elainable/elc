@@ -1,6 +1,9 @@
 #header "elcl_slice.h"
 #include <string.h>
-#include elcl::{Index, Eq, Hash, Ord}
+#include <elcl/index.elc>
+#include <elcl/eq.elc>
+#include <elcl/hash.elc>
+#include <elcl/ord.elc>
 #include "./elcl_slice_find.elc"
 #include "./elcl_slice_sort.elc"
 

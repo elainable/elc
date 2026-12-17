@@ -1,4 +1,8 @@
-#include elcl::{HashMap, Dynarr, Slice, String, Mem}
+#include <elcl/hashmap.elc>
+#include <elcl/dynarr.elc>
+#include <elcl/slice.elc>
+#include <elcl/string.elc>
+#include <elcl/mem.elc>
 
 func pick<T>(Dynarr<T>* d) -> T
 {

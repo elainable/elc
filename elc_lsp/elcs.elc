@@ -1,5 +1,10 @@
 #header "elcs.h"
-#include elcl::{String, Mem, Buf, File, Path, Dynarr}
+#include <elcl/string.elc>
+#include <elcl/mem.elc>
+#include <elcl/buf.elc>
+#include <elcl/file.elc>
+#include <elcl/path.elc>
+#include <elcl/dynarr.elc>
 #include "../elc_compiler/elcc_unit.elc"
 #include "../elc_compiler/elcc_transpiler.elc"
 #include "./elcs_io.elc"

@@ -1562,8 +1562,6 @@ int Look_impl_of(Eval* eval, int index, String after);
 Buf Complete_run(Doc* doc, int line, int column);
 void Complete_files(Doc* doc, char* prefix, Buf* out);
 void Complete_headers(Doc* doc, char* prefix, Buf* out);
-char* Complete_lib_name(char* file, char* text);
-void Complete_libs(Doc* doc, char* open, char* close, Buf* out);
 void Complete_decls(Buf* out);
 Decl* Complete_alias(Eval* eval, String name);
 String Complete_full_name(Eval* eval, String ns, String name);
@@ -4362,20 +4360,8 @@ static Decl Parser_include(Parser* self, Decl decl)
         decl.name = Parser_span(self, start);
         return decl;
     }
-    Dynarr_push_String(&decl.path, Parser_ident(self));
-    while (Parser_eat(self, "::"))
-    {
-        if (!Parser_eat(self, "{"))
-        {
-            Dynarr_push_String(&decl.path, Parser_ident(self));
-            continue;
-        }
-        while (Parser_until(self, "}"))
-        {
-            Dynarr_push_String(&decl.names, Parser_ident(self));
-            Parser_eat(self, ",");
-        }
-    }
+    decl.kind = DeclKind_Inline;
+    Parser_fail(self, "a <header>, an <elcl/x.elc> or a \"./file.elc\"");
     return decl;
 }
 
@@ -7559,36 +7545,13 @@ static void Unit_include(Unit* self, char* from, Decl* decl)
         Unit_header(self, from, decl);
         return;
     }
-    if (decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (String_starts(decl->name, String_from_c("<")))
     {
         Unit_module_file(self, from, decl);
         return;
     }
-    if (decl->path.len == 0)
-    {
-        String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
-        Unit_open_in(self, from, decl, Path_join(Path_dir(from), name));
-        return;
-    }
-    if (String_is(decl->path.data[0], "elcp"))
-    {
-        return;
-    }
-    for (int i = 0; i < decl->names.len; i++)
-    {
-        if (Unit_is_prelude(decl->names.data[i]))
-        {
-            continue;
-        }
-        Buf path = (Buf){ 0 };
-        Buf_add(&path, self->lib);
-        Buf_add(&path, "/");
-        Buf_add_str(&path, decl->path.data[0]);
-        Buf_add(&path, "_");
-        Buf_add(&path, Unit_lower(decl->names.data[i]));
-        Buf_add(&path, ".elc");
-        Unit_open_in(self, from, decl, path.data);
-    }
+    String name = (String){ .data = decl->name.data + 1, .len = decl->name.len - 2, };
+    Unit_open_in(self, from, decl, Path_join(Path_dir(from), name));
 }
 
 static char* Unit_module(Unit* self, char* from, Decl* decl)
@@ -12702,16 +12665,12 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     }
     else if (String_is(before, "#include "))
     {
-        Complete_snippet(out, "elcl::{}", "elcl::{$1}");
+        Complete_item(out, String_from_c("<elcl/"), 19);
         Complete_some_files(doc, "\"./", "\"", 0, out);
     }
     else if (String_is(before, "#module "))
     {
         Complete_some_files(doc, "\"./", "\"", 1, out);
-    }
-    else if (String_starts(before, String_from_c("#include")) && String_ends(before, "::"))
-    {
-        Complete_libs(doc, "{", "}", out);
     }
     else if (String_starts(before, String_from_c("#include")) && String_ends(before, "\"./"))
     {
@@ -12736,10 +12695,6 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     else if (String_starts(before, String_from_c("#import")) && String_ends(before, "\""))
     {
         Complete_files(doc, "./", out);
-    }
-    else if (String_starts(before, String_from_c("#include")) && String_has(before, '{'))
-    {
-        Complete_libs(doc, "", "", out);
     }
     return 1;
 }
@@ -13028,69 +12983,6 @@ static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int header
         if (!Path_same(name, self_name) && (!headers || (text != 0 && String_starts(String_from_c(text), String_from_c("#header")))))
         {
             Complete_item(out, Buf_text(label), 17);
-        }
-        i = i + 1;
-    }
-}
-
-char* Complete_lib_name(char* file, char* text)
-{
-    size_t len = strlen(file);
-
-    if (strncmp(file, "elcl_", 5) != 0 || len < 10 || strcmp(file + len - 4, ".elc") != 0)
-    {
-        free(text);
-        return 0;
-    }
-
-    char    *name = strndup(file + 5, len - 9);
-    size_t  n = len - 9;
-
-    if (strchr(name, '_'))
-    {
-        free(name);
-        free(text);
-        return 0;
-    }
-
-    name[0] = toupper((unsigned char)name[0]);
-
-    for (char *c = text; c && *c; c++)
-    {
-        char *word = strncmp(c, "struct ", 7) == 0 ? c + 7 : strncmp(c, "trait ", 6) == 0 ? c + 6
-            : strncmp(c, "func ", 5) == 0 ? c + 5 : 0;
-
-        if (word && strncasecmp(word, name, n) == 0 && !isalnum((unsigned char)word[n]) && word[n] != '_')
-        {
-            memcpy(name, word, n);
-            break;
-        }
-    }
-
-    free(text);
-
-    return name;
-}
-
-void Complete_libs(Doc* doc, char* open, char* close, Buf* out)
-{
-    char* lib = Unit_lib(doc->path);
-    int i = 0;
-    for (;;)
-    {
-        char* entry = Path_entry(lib, ".elc", i);
-        if (entry == 0)
-        {
-            return;
-        }
-        char* name = Complete_lib_name(Path_base(entry), File_read(entry));
-        if (name != 0)
-        {
-            Buf label = (Buf){ 0 };
-            Buf_add(&label, open);
-            Buf_add(&label, name);
-            Buf_add(&label, close);
-            Complete_item(out, Buf_text(label), 9);
         }
         i = i + 1;
     }
@@ -13509,7 +13401,6 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
 {
     String text = Text_line(doc->text, line);
     String quoted = Define_quoted(text);
-    Buf path = (Buf){ 0 };
     if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")) && !String_starts(text, String_from_c("#import")))
     {
         return 0;
@@ -13540,25 +13431,7 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
             }
         }
     }
-    String name = Define_name(doc, line, column);
-    if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl") || String_is(name, "elcp"))
-    {
-        return 0;
-    }
-    if (Unit_is_prelude(name))
-    {
-        Buf_add(&path, Unit_prelude_dir(doc->path));
-        Buf_add(&path, "/elcp_");
-    }
-    else
-    {
-        Buf_add(&path, Unit_lib(doc->path));
-        Buf_add(&path, "/elcl_");
-    }
-    Buf_add(&path, Unit_lower(name));
-    Buf_add(&path, ".elc");
-    Define_location(out, path.data, 1, 0, 0);
-    return 1;
+    return 0;
 }
 
 static String Define_module_name(String text)

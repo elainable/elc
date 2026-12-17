@@ -42,7 +42,10 @@ Docs: the `//` (or C `/* */`) comment right above a declaration, as markdown in 
 
 ```c
 #include <stdio.h>
-#include elcl::{HashMap, String, Buf, Show}
+#include <elcl/hashmap.elc>
+#include <elcl/string.elc>
+#include <elcl/buf.elc>
+#include <elcl/show.elc>
 
 struct Point
 {
@@ -72,7 +75,7 @@ func main() -> int
 
 | | |
 |---|---|
-| Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include elcl::{String}`, `#include <stdio.h>` |
+| Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include <elcl/string.elc>`, `#include <stdio.h>`, `#import x <x/x.elc>` |
 | Namespaces | `#import rl <raylib.h>`, `#import search "./search.elc"`: their names only as `rl::InitWindow`, `search::Point::add`, `search::Bout::KO`; in C `search_Point_add`, a C name stays as it is. A file is in one namespace |
 | Macros | `#macro CODE(c) Utf8::peek(String::from_c(#c))`, `#macro Maybe::early_yield(m) (m)?`: elc text, elc expands it to an expression where it is used (`#x`, `a ## b`, `...` and `__VA_ARGS__`); C never sees it. `#define` text is C: an elc path like `Utf8::peek` in it is an error |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
@@ -101,7 +104,8 @@ func main() -> int
 
 ## Library
 
-`#include elcl::{Name}`. For the rest, use C headers.
+`#include <elcl/name.elc>`, or `#import NAME <elcl/name.elc>` for `NAME::X`. For the rest, use C headers.
+Other elc modules are found the same way in `$ELCM_PATH`, `~/.local/share/elc/elc_modules`, then the installed `elc_modules`.
 
 | | |
 |---|---|

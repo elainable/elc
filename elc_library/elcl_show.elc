@@ -1,7 +1,8 @@
 #header "elcl_show.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include elcl::{Buf, String}
+#include <elcl/buf.elc>
+#include <elcl/string.elc>
 
 // A value as text, for printing.
 //

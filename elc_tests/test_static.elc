@@ -1,6 +1,7 @@
 // a static local keeps its value between calls; a static global is seen only in its file
 #include <stdio.h>
-#include elcl::{HashMap, String}
+#include <elcl/hashmap.elc>
+#include <elcl/string.elc>
 
 static HashMap<String, int> seen;
 

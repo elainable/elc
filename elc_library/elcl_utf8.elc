@@ -1,5 +1,6 @@
 #header "elcl_utf8.h"
-#include elcl::{String, Buf}
+#include <elcl/string.elc>
+#include <elcl/buf.elc>
 #include "./elcl_utf8_prev.elc"
 #include "./elcl_utf8_text.elc"
 
