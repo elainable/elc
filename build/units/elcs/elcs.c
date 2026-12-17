@@ -23,9 +23,15 @@ static void Complete_snippet(Buf* out, char* label, char* text);
 static String Complete_path_before(String self);
 static int Complete_is_ns(Eval* eval, String name);
 static void Complete_in_ns(Eval* eval, String ns, Buf* out);
+static void Complete_c_headers(String sub, Buf* out);
+static char* Complete_c_entries(char* dir);
+static String Complete_c_sub(String before);
+static int Complete_is_import_name(String before);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
+static String Define_module_name(String text);
+static String Define_header_name(String text);
 static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot);
 static int Define_find_type(Eval* eval, String name);
 static int Define_find_space(Eval* eval, String name);
@@ -70,17 +76,19 @@ static Maybe_String Maybe_nothing_String(void);
 static Maybe_String Maybe_just_String(String value);
 static Maybe_Unit Maybe_nothing_Unit(void);
 static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value);
+static Decl* Mem_box_Decl(Decl value);
 static Dynarr_Var Dynarr_clone_Var(Dynarr_Var* self);
 static int Slice_has_String(Slice_String self, String value);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static void Dynarr_push_String(Dynarr_String* self, String value);
 static char* Unit_lib(char* path);
+static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static int Unit_is_prelude(String name);
 static char* Unit_prelude_dir(char* path);
 static void Dynarr_push_Place(Dynarr_Place* self, Place value);
-static void Dynarr_push_charp(Dynarr_charp* self, char* value);
 static Maybe_Unit Maybe_just_Unit(Unit value);
 static int is_number(String name);
+static Decl* Mem_alloc_Decl(int count);
 static void Dynarr_extend_Var(Dynarr_Var* self, Slice_Var values);
 static Slice_Var Dynarr_slice_Var(Dynarr_Var* self);
 static int Slice_find_String(Slice_String self, String value);
@@ -677,6 +685,10 @@ Eval Look_eval(Doc* doc, int line)
     Eval_run(&eval);
     eval.current = Look_func_at(&eval, doc->path, line + 1);
     eval.args.len = 0;
+    if (eval.current == 0)
+    {
+        eval.current = Mem_box_Decl((Decl){ 0 });
+    }
     eval.vars = Dynarr_clone_Var(&eval.seen);
     return eval;
 }
@@ -817,6 +829,15 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     {
         Complete_macros(doc, line, out);
     }
+    else if ((String_starts(before, String_from_c("#include")) || String_starts(before, String_from_c("#import"))) && String_has(before, '<') && !String_has(before, '>'))
+    {
+        Complete_c_headers(Complete_c_sub(before), out);
+    }
+    else if (Complete_is_import_name(before))
+    {
+        Complete_snippet(out, "<header.h>", "<$1>");
+        Complete_snippet(out, "\"./file.elc\"", "\"./$1\"");
+    }
     else if (before.len == 1 && Text_depth(doc->text, line) > 0)
     {
         Complete_list(out, "if ifdef ifndef elif else endif define undef inline ", 14);
@@ -872,6 +893,10 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
 static void Complete_items(Doc* doc, int line, String before, Buf* out)
 {
     if (Complete_directive(doc, line, before, out))
+    {
+        return;
+    }
+    if (String_ends(before, "<"))
     {
         return;
     }
@@ -1301,6 +1326,124 @@ static void Complete_in_ns(Eval* eval, String ns, Buf* out)
     free(prefix.data);
 }
 
+static void Complete_c_headers(String sub, Buf* out)
+{
+    Dynarr_charp dirs = Pre_dirs();
+    Dynarr_charp modules = Unit_module_dirs();
+    Dynarr_String seen = (Dynarr_String){ 0 };
+    for (int i = 0; i < modules.len; i++)
+    {
+        Dynarr_push_charp(&dirs, modules.data[i]);
+    }
+    for (int i = 0; i < dirs.len; i++)
+    {
+        char* dir = Path_join(dirs.data[i], sub);
+        char* names = Complete_c_entries(dir);
+        String rest = String_from_c(names);
+        while (rest.len > 0)
+        {
+            String name = String_cut(&rest, '\n');
+            if (name.len > 0 && !Slice_has_String(Dynarr_slice_String(&seen), name))
+            {
+                Dynarr_push_String(&seen, name);
+                Complete_item(out, name, String_ends(name, "/") ? 19 : 17);
+            }
+        }
+        free(dir);
+    }
+}
+
+static char* Complete_c_entries(char* dir)
+{
+    DIR             *d = opendir(dir);
+    struct dirent   *entry;
+    size_t          len = 0;
+    size_t          cap = 256;
+    char            *names = malloc(cap);
+
+    names[0] = 0;
+
+    if (!d)
+    {
+        return names;
+    }
+
+    while ((entry = readdir(d)))
+    {
+        char        *name = entry->d_name;
+        size_t      n = strlen(name);
+        char        *path = malloc(strlen(dir) + n + 2);
+        struct stat st;
+
+        if (name[0] == '.')
+        {
+            free(path);
+            continue;
+        }
+
+        // stat, not d_type: it follows links, and d_type is not in plain POSIX
+        sprintf(path, "%s/%s", dir, name);
+
+        int is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+
+        free(path);
+
+        int is_h = n > 2 && strcmp(name + n - 2, ".h") == 0;
+        int is_elc = n > 4 && strcmp(name + n - 4, ".elc") == 0;
+
+        if (!is_dir && !is_h && !is_elc)
+        {
+            continue;
+        }
+
+        while (len + n + 3 > cap)
+        {
+            cap = cap * 2;
+            names = realloc(names, cap);
+        }
+
+        memcpy(names + len, name, n);
+        len = len + n;
+
+        if (is_dir)
+        {
+            names[len++] = '/';
+        }
+
+        names[len++] = '\n';
+        names[len] = 0;
+    }
+
+    closedir(d);
+
+    return names;
+}
+
+static String Complete_c_sub(String before)
+{
+    int open = String_find(before, String_from_c("<"));
+    int end = before.len;
+    while (end > open + 1 && before.data[end - 1] != '/')
+    {
+        end = end - 1;
+    }
+    return (String){ .data = before.data + open + 1, .len = end - open - 1, };
+}
+
+static int Complete_is_import_name(String before)
+{
+    if (!String_starts(before, String_from_c("#import ")) || !String_ends(before, " "))
+    {
+        return 0;
+    }
+    String name = Hover_trim(String_sub(before, 8, before.len));
+    while (name.len > 0 && name.data[name.len - 1] == ' ')
+    {
+        name.len = name.len - 1;
+    }
+    return name.len > 0 && !String_has(name, ' ') && !String_has(name, '"') && !String_has(name, '<');
+}
+
 int Spot_same(Spot self, Spot other)
 {
     return self.line == other.line && self.is_var == other.is_var && Path_same(Path_real(self.file), Path_real(other.file));
@@ -1370,6 +1513,15 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     {
         before.len = before.len - 2;
         String after = String_sub(text, Text_word_end(text, column), text.len);
+        String path = Complete_path_before(before);
+        if (Complete_is_ns(&eval, path))
+        {
+            return Define_word(&eval, doc, String_format("%.*s::%.*s", path.len, path.data, name.len, name.data), spot);
+        }
+        if (String_find(path, String_from_c("::")) >= 0)
+        {
+            return Define_scoped(&eval, path, name, after, spot);
+        }
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
     String word = name;
@@ -1405,7 +1557,7 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     String text = Text_line(doc->text, line);
     String quoted = Define_quoted(text);
     Buf path = (Buf){ 0 };
-    if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")))
+    if (!String_starts(text, String_from_c("#include")) && !String_starts(text, String_from_c("#module")) && !String_starts(text, String_from_c("#import")))
     {
         return 0;
     }
@@ -1413,6 +1565,26 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     {
         Define_location(out, Path_join(Path_dir(doc->path), quoted), 1, 0, 0);
         return 1;
+    }
+    String module = Define_module_name(text);
+    if (module.len > 0 && Unit_module_path(module) != 0)
+    {
+        Define_location(out, Unit_module_path(module), 1, 0, 0);
+        return 1;
+    }
+    String header = Define_header_name(text);
+    if (header.len > 0)
+    {
+        Dynarr_charp dirs = Pre_dirs();
+        for (int i = 0; i < dirs.len; i++)
+        {
+            char* path = Path_join(dirs.data[i], header);
+            if (Pre_exists(path))
+            {
+                Define_location(out, path, 1, 0, 0);
+                return 1;
+            }
+        }
     }
     String name = Define_name(doc, line, column);
     if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl") || String_is(name, "elcp"))
@@ -1433,6 +1605,28 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
     Buf_add(&path, ".elc");
     Define_location(out, path.data, 1, 0, 0);
     return 1;
+}
+
+static String Define_module_name(String text)
+{
+    int open = String_find(text, String_from_c("<"));
+    int close = String_find(text, String_from_c(".elc>"));
+    if (open < 0 || close < open)
+    {
+        return (String){ 0 };
+    }
+    return (String){ .data = text.data + open + 1, .len = close + 4 - open - 1, };
+}
+
+static String Define_header_name(String text)
+{
+    int open = String_find(text, String_from_c("<"));
+    int close = String_find(text, String_from_c(">"));
+    if (open < 0 || close < open)
+    {
+        return (String){ 0 };
+    }
+    return (String){ .data = text.data + open + 1, .len = close - open - 1, };
 }
 
 Buf Define_run(Doc* doc, int line, int column)
@@ -2503,7 +2697,7 @@ void Server_handle(Server* self, char* body)
         Buf_add(&result, "\"renameProvider\":true,");
         Buf_add(&result, "\"semanticTokensProvider\":{\"full\":true,\"legend\":{\"tokenModifiers\":[],");
         Buf_add(&result, "\"tokenTypes\":[\"namespace\",\"type\",\"enumMember\",\"function\",\"macro\",\"variable\",\"property\"]}},");
-        Buf_add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\"]}}}");
+        Buf_add(&result, "\"completionProvider\":{\"triggerCharacters\":[\".\",\":\",\"#\",\"\\\"\",\"/\",\"{\",\"<\"]}}}");
         Server_respond(id.value, result.data);
     }
     else if (String_is(method.value, "\"textDocument/didOpen\"") || String_is(method.value, "\"textDocument/didChange\""))
@@ -2738,6 +2932,13 @@ static void Dynarr_push_Doc(Dynarr_Doc* self, Doc value)
     self->data[self->len++] = value;
 }
 
+static Decl* Mem_box_Decl(Decl value)
+{
+    Decl* at = Mem_alloc_Decl(1);
+    at[0] = value;
+    return at;
+}
+
 static Dynarr_Var Dynarr_clone_Var(Dynarr_Var* self)
 {
     Dynarr_Var copy = (Dynarr_Var){ .alloc = self->alloc, };
@@ -2785,6 +2986,19 @@ static char* Unit_lib(char* path)
     return lib.data;
 }
 
+static void Dynarr_push_charp(Dynarr_charp* self, char* value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
+}
+
 static int Unit_is_prelude(String name)
 {
     for (int i = 0; Unit_prelude_name(i) != 0; i++)
@@ -2827,19 +3041,6 @@ static void Dynarr_push_Place(Dynarr_Place* self, Place value)
     self->data[self->len++] = value;
 }
 
-static void Dynarr_push_charp(Dynarr_charp* self, char* value)
-{
-    if (self->len == self->cap)
-    {
-        int cap = self->cap > 0 ? self->cap * 2 : 4;
-
-        self->data = Alloc_resize(self->alloc, self->data, sizeof(char*) * self->cap, sizeof(char*) * cap);
-        self->cap = cap;
-    }
-
-    self->data[self->len++] = value;
-}
-
 static Maybe_Unit Maybe_just_Unit(Unit value)
 {
     return (Maybe_Unit){ .kind = MaybeKind_Just, .value = value, };
@@ -2861,6 +3062,11 @@ static int is_number(String name)
         }
     }
     return 1;
+}
+
+static Decl* Mem_alloc_Decl(int count)
+{
+    return malloc(sizeof(Decl) * count);
 }
 
 static void Dynarr_extend_Var(Dynarr_Var* self, Slice_Var values)

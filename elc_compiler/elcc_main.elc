@@ -38,9 +38,9 @@ inline {
         return;
     }
 
-    const char *start = diag.span.data - (column - 1);
-    const char *end = strchr(start, '\n');
-    const char *span_end = diag.span.data + diag.span.len;
+    char *start = diag.span.data - (column - 1);
+    char *end = strchr(start, '\n');
+    char *span_end = diag.span.data + diag.span.len;
 
     if (end == 0)
     {
@@ -100,7 +100,7 @@ inline {
 // spaces as wide as the text from s to end; a tab stays a tab, so the ^ lines up
 static func print_pad(c_string s, c_string end)
 inline {
-    for (const char *c = s; c < end; )
+    for (char *c = s; c < end; )
     {
         if (*c == '\t')
         {

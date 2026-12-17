@@ -294,5 +294,6 @@ struct Stat
     Stat* other;
 };
 
+int Decl_is_c_header(Decl* self);
 
 #endif

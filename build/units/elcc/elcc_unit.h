@@ -649,6 +649,8 @@ char* Unit_lower(String name);
 void Unit_load(Unit* self, char* path, char* text, int is_main);
 int Unit_open(Unit* self, char* path);
 void Unit_name_spaces(Unit* self);
+Dynarr_charp Unit_module_dirs(void);
+char* Unit_module_path(String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
 Dynarr_charp Unit_link_flags(void);

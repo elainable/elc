@@ -45,9 +45,9 @@ static void print_diag(Unit* unit, Diag diag)
         return;
     }
 
-    const char *start = diag.span.data - (column - 1);
-    const char *end = strchr(start, '\n');
-    const char *span_end = diag.span.data + diag.span.len;
+    char *start = diag.span.data - (column - 1);
+    char *end = strchr(start, '\n');
+    char *span_end = diag.span.data + diag.span.len;
 
     if (end == 0)
     {
@@ -105,7 +105,7 @@ static int print_width(char* s, char* end)
 
 static void print_pad(char* s, char* end)
 {
-    for (const char *c = s; c < end; )
+    for (char *c = s; c < end; )
     {
         if (*c == '\t')
         {

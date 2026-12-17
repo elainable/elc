@@ -108,7 +108,7 @@ Eval Eval_new(Dynarr_Decl decls, int check_len, HashMap_String_Dynarr_int names)
     Eval eval = (Eval){ .decls = decls, .names = names, .check_len = check_len, };
     for (int i = 0; i < decls.len; i++)
     {
-        if (decls.data[i].kind == DeclKind_Include && String_starts(decls.data[i].name, String_from_c("<")))
+        if (Decl_is_c_header(&decls.data[i]))
         {
             eval.has_c = 1;
         }

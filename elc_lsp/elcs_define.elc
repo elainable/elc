@@ -105,6 +105,19 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         before.len = before.len - 2;
 
         String after = String::sub(text, Text::word_end(text, column), text.len);
+        String path = Complete::path_before(before);
+
+        // x::XOpenDisplay: the decl is named x::XOpenDisplay after the #import x
+        if (Complete::is_ns(&eval, path))
+        {
+            return Define::word(&eval, doc, String::format("%.*s::%.*s", path.len, path.data, name.len, name.data), spot);
+        }
+
+        // greet::Hello::say: the func of the imported Hello
+        if (String::find(path, String::from_c("::")) >= 0)
+        {
+            return Define::scoped(&eval, path, name, after, spot);
+        }
 
         return Define::scoped(&eval, Text::chain(before), name, after, spot);
     }
@@ -180,6 +193,26 @@ static func Define::directive(Doc* doc, int line, int column, Buf* out) -> int
         return 1;
     }
 
+    // <X11/Xlib.h>: the header, in the first folder a C compiler would find it in
+    String header = Define::header_name(text);
+
+    if (header.len > 0)
+    {
+        Dynarr<c_string> dirs = Pre::dirs();
+
+        for (int i = 0; i < dirs.len; i++)
+        {
+            c_string path = Path::join(dirs.data[i], header);
+
+            if (Pre::exists(path))
+            {
+                Define::location(out, path, 1, 0, 0);
+
+                return 1;
+            }
+        }
+    }
+
     String name = Define::name(doc, line, column);
 
     if (!String::has(text, '{') || name.len == 0 || String::is(name, "elcl") || String::is(name, "elcp"))
@@ -220,6 +253,23 @@ static func Define::module_name(String text) -> String
     return String {
         .data = text.data + open + 1,
         .len = close + 4 - open - 1,
+    };
+}
+
+// X11/Xlib.h of an <X11/Xlib.h> in the line, else empty
+static func Define::header_name(String text) -> String
+{
+    int open = String::find(text, String::from_c("<"));
+    int close = String::find(text, String::from_c(">"));
+
+    if (open < 0 || close < open)
+    {
+        return String {};
+    }
+
+    return String {
+        .data = text.data + open + 1,
+        .len = close - open - 1,
     };
 }
 

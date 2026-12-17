@@ -1644,7 +1644,7 @@ static void Transpiler_decl(Transpiler* self, Decl* decl)
     {
         return;
     }
-    if (decl->kind == DeclKind_Include && decl->path.len == 0 && String_starts(decl->name, String_from_c("<")))
+    if (Decl_is_c_header(decl))
     {
         Transpiler_include(self, decl);
     }

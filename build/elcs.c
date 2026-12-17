@@ -1881,6 +1881,7 @@ static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
 static String Define_module_name(String text);
+static String Define_header_name(String text);
 static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot);
 static int Define_find_type(Eval* eval, String name);
 static int Define_find_space(Eval* eval, String name);
@@ -12337,6 +12338,10 @@ Eval Look_eval(Doc* doc, int line)
     Eval_run(&eval);
     eval.current = Look_func_at(&eval, doc->path, line + 1);
     eval.args.len = 0;
+    if (eval.current == 0)
+    {
+        eval.current = Mem_box_Decl((Decl){ 0 });
+    }
     eval.vars = Dynarr_clone_Var(&eval.seen);
     return eval;
 }
@@ -13161,6 +13166,15 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     {
         before.len = before.len - 2;
         String after = String_sub(text, Text_word_end(text, column), text.len);
+        String path = Complete_path_before(before);
+        if (Complete_is_ns(&eval, path))
+        {
+            return Define_word(&eval, doc, String_format("%.*s::%.*s", path.len, path.data, name.len, name.data), spot);
+        }
+        if (String_find(path, String_from_c("::")) >= 0)
+        {
+            return Define_scoped(&eval, path, name, after, spot);
+        }
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
     String word = name;
@@ -13211,6 +13225,20 @@ static int Define_directive(Doc* doc, int line, int column, Buf* out)
         Define_location(out, Unit_module_path(module), 1, 0, 0);
         return 1;
     }
+    String header = Define_header_name(text);
+    if (header.len > 0)
+    {
+        Dynarr_charp dirs = Pre_dirs();
+        for (int i = 0; i < dirs.len; i++)
+        {
+            char* path = Path_join(dirs.data[i], header);
+            if (Pre_exists(path))
+            {
+                Define_location(out, path, 1, 0, 0);
+                return 1;
+            }
+        }
+    }
     String name = Define_name(doc, line, column);
     if (!String_has(text, '{') || name.len == 0 || String_is(name, "elcl") || String_is(name, "elcp"))
     {
@@ -13241,6 +13269,17 @@ static String Define_module_name(String text)
         return (String){ 0 };
     }
     return (String){ .data = text.data + open + 1, .len = close + 4 - open - 1, };
+}
+
+static String Define_header_name(String text)
+{
+    int open = String_find(text, String_from_c("<"));
+    int close = String_find(text, String_from_c(">"));
+    if (open < 0 || close < open)
+    {
+        return (String){ 0 };
+    }
+    return (String){ .data = text.data + open + 1, .len = close - open - 1, };
 }
 
 Buf Define_run(Doc* doc, int line, int column)

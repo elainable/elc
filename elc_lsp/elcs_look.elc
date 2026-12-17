@@ -13,6 +13,12 @@ func Look::eval(Doc* doc, int line) -> Eval
     eval.current = Look::func_at(&eval, doc.path, line + 1);
     eval.args.len = 0;
 
+    // above the first func, like on an #import line: Eval reads current, so an empty one
+    if (eval.current == 0)
+    {
+        eval.current = Mem::box(Decl {});
+    }
+
     // run() leaves no locals; put back the ones at line, so Eval::expr can type with them
     eval.vars = Dynarr::clone(&eval.seen);
 
