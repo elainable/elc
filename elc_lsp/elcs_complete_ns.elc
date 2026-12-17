@@ -1,0 +1,91 @@
+#module "./elcs.elc"
+
+// ml::Model before a :: : the words and ::s before the cursor
+static func Complete::path_before(String self) -> String
+{
+    int start = self.len;
+
+    while (start > 0 && (Text::is_word(self.data[start - 1]) || self.data[start - 1] == ':'))
+    {
+        start = start - 1;
+    }
+
+    return String {
+        .data = self.data + start,
+        .len = self.len - start,
+    };
+}
+
+// a NAME of an #import NAME
+static func Complete::is_ns(Eval* eval, String name) -> int
+{
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        if (String::eq(eval.decls.data[i].ns, name))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// ml:: : what the #import ml brings, without the ml::
+static func Complete::in_ns(Eval* eval, String ns, Buf* out)
+{
+    Dynarr<String>  spaces = Dynarr<String> {};
+    String          prefix = String::format("%.*s::", ns.len, ns.data);
+
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl*   decl = &eval.decls.data[i];
+        String  full = decl.kind == DeclKind::Func ? decl.path.data[0] : decl.name;
+
+        if (!String::eq(decl.ns, ns) || !String::starts(full, prefix))
+        {
+            continue;
+        }
+
+        String name = String::sub(full, prefix.len, full.len);
+
+        if (String::starts(name, String::from_c("__")) || String::has(name, ' '))
+        {
+            continue;
+        }
+
+        if (decl.kind == DeclKind::Struct || decl.kind == DeclKind::Alias)
+        {
+            Complete::item(out, name, 22);
+        }
+        else if (decl.kind == DeclKind::Var)
+        {
+            Complete::item(out, name, decl.is_macro ? 21 : 6);
+        }
+        else if (decl.kind == DeclKind::Macro)
+        {
+            Complete::item(out, name, 21);
+        }
+        else if (decl.kind == DeclKind::Enum)
+        {
+            Complete::item(out, name, 13);
+        }
+        else if (decl.kind == DeclKind::Trait)
+        {
+            Complete::item(out, name, 8);
+        }
+        else if (decl.kind == DeclKind::Func && decl.path.len == 1)
+        {
+            Complete::item(out, name, 3);
+        }
+        // ml::Model::predict gives Model once, when no struct, enum or trait does
+        else if (decl.kind == DeclKind::Func && !Slice::has(Dynarr::slice(&spaces), name)
+            && Eval::find(eval, DeclKind::Struct, full) < 0 && Eval::find(eval, DeclKind::Trait, full) < 0
+            && Eval::find(eval, DeclKind::Enum, full) < 0)
+        {
+            Dynarr::push(&spaces, name);
+            Complete::item(out, name, 9);
+        }
+    }
+
+    free(prefix.data);
+}

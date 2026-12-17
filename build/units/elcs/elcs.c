@@ -20,6 +20,9 @@ static void Complete_list(Buf* out, char* words, int kind);
 static void Complete_words(Eval* eval, Buf* out);
 static void Complete_some_files(Doc* doc, char* prefix, char* suffix, int headers, Buf* out);
 static void Complete_snippet(Buf* out, char* label, char* text);
+static String Complete_path_before(String self);
+static int Complete_is_ns(Eval* eval, String name);
+static void Complete_in_ns(Eval* eval, String ns, Buf* out);
 static String Define_tagged(String before, String name);
 static String Define_quoted(String text);
 static int Define_directive(Doc* doc, int line, int column, Buf* out);
@@ -820,7 +823,7 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     }
     else if (before.len == 1)
     {
-        Complete_list(out, "header module include inline define link pkg ", 14);
+        Complete_list(out, "header module include import inline define link pkg ", 14);
     }
     else if (String_is(before, "#include "))
     {
@@ -850,6 +853,14 @@ static int Complete_directive(Doc* doc, int line, String before, Buf* out)
     else if (String_starts(before, String_from_c("#module")) && String_ends(before, "\""))
     {
         Complete_headers(doc, "./", out);
+    }
+    else if (String_starts(before, String_from_c("#import")) && String_ends(before, "\"./"))
+    {
+        Complete_files(doc, "", out);
+    }
+    else if (String_starts(before, String_from_c("#import")) && String_ends(before, "\""))
+    {
+        Complete_files(doc, "./", out);
     }
     else if (String_starts(before, String_from_c("#include")) && String_has(before, '{'))
     {
@@ -889,7 +900,19 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     else if (String_ends(before, "::"))
     {
         before.len = before.len - 2;
-        Complete_scoped(doc, &eval, Text_chain(before), out);
+        String path = Complete_path_before(before);
+        if (Complete_is_ns(&eval, path))
+        {
+            Complete_in_ns(&eval, path, out);
+        }
+        else if (String_find(path, String_from_c("::")) >= 0)
+        {
+            Complete_scoped(doc, &eval, path, out);
+        }
+        else
+        {
+            Complete_scoped(doc, &eval, Text_chain(before), out);
+        }
     }
     else
     {
@@ -1029,12 +1052,22 @@ static void Complete_list(Buf* out, char* words, int kind)
 static void Complete_words(Eval* eval, Buf* out)
 {
     Dynarr_String spaces = (Dynarr_String){ 0 };
+    Dynarr_String imports = (Dynarr_String){ 0 };
     Complete_list(out, "func struct union enum typedef trait impl static const return defer do yield if else while for switch case default break continue inline sizeof ", 14);
     Complete_list(out, "int char long float double void ", 22);
     for (int i = 0; i < eval->decls.len; i++)
     {
         Decl* decl = &eval->decls.data[i];
         String name = decl->kind == DeclKind_Func ? decl->path.data[0] : decl->name;
+        if (decl->ns.len > 0)
+        {
+            if (!Slice_has_String(Dynarr_slice_String(&imports), decl->ns))
+            {
+                Dynarr_push_String(&imports, decl->ns);
+                Complete_item(out, decl->ns, 9);
+            }
+            continue;
+        }
         if (String_starts(name, String_from_c("__")) || String_has(name, ' '))
         {
             continue;
@@ -1194,6 +1227,78 @@ void Complete_decls(Buf* out)
     Complete_snippet(out, "func", "func ${1:Name}::${2:name}(${3}) -> ${4:int}\n{\n    $0\n}");
     Complete_snippet(out, "trait", "trait ${1:Name}\n{\n}");
     Complete_list(out, "static ", 14);
+}
+
+static String Complete_path_before(String self)
+{
+    int start = self.len;
+    while (start > 0 && (Text_is_word(self.data[start - 1]) || self.data[start - 1] == ':'))
+    {
+        start = start - 1;
+    }
+    return (String){ .data = self.data + start, .len = self.len - start, };
+}
+
+static int Complete_is_ns(Eval* eval, String name)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        if (String_eq(eval->decls.data[i].ns, name))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void Complete_in_ns(Eval* eval, String ns, Buf* out)
+{
+    Dynarr_String spaces = (Dynarr_String){ 0 };
+    String prefix = String_format("%.*s::", ns.len, ns.data);
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        String full = decl->kind == DeclKind_Func ? decl->path.data[0] : decl->name;
+        if (!String_eq(decl->ns, ns) || !String_starts(full, prefix))
+        {
+            continue;
+        }
+        String name = String_sub(full, prefix.len, full.len);
+        if (String_starts(name, String_from_c("__")) || String_has(name, ' '))
+        {
+            continue;
+        }
+        if (decl->kind == DeclKind_Struct || decl->kind == DeclKind_Alias)
+        {
+            Complete_item(out, name, 22);
+        }
+        else if (decl->kind == DeclKind_Var)
+        {
+            Complete_item(out, name, decl->is_macro ? 21 : 6);
+        }
+        else if (decl->kind == DeclKind_Macro)
+        {
+            Complete_item(out, name, 21);
+        }
+        else if (decl->kind == DeclKind_Enum)
+        {
+            Complete_item(out, name, 13);
+        }
+        else if (decl->kind == DeclKind_Trait)
+        {
+            Complete_item(out, name, 8);
+        }
+        else if (decl->kind == DeclKind_Func && decl->path.len == 1)
+        {
+            Complete_item(out, name, 3);
+        }
+        else if (decl->kind == DeclKind_Func && !Slice_has_String(Dynarr_slice_String(&spaces), name) && Eval_find(eval, DeclKind_Struct, full) < 0 && Eval_find(eval, DeclKind_Trait, full) < 0 && Eval_find(eval, DeclKind_Enum, full) < 0)
+        {
+            Dynarr_push_String(&spaces, name);
+            Complete_item(out, name, 9);
+        }
+    }
+    free(prefix.data);
 }
 
 int Spot_same(Spot self, Spot other)

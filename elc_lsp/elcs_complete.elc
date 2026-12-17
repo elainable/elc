@@ -4,6 +4,7 @@
 #include "./elcs_complete_word.elc"
 #include "./elcs_complete_include.elc"
 #include "./elcs_complete_decl.elc"
+#include "./elcs_complete_ns.elc"
 
 // writes {"label":"name","kind":3 and leaves it open; kinds: 3 func, 5 field,
 // 6 var, 9 module, 13 enum, 14 keyword, 15 snippet, 17 file, 20 enum member, 21 constant, 22 struct
@@ -49,7 +50,7 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
     }
     else if (before.len == 1)
     {
-        Complete::list(out, "header module include inline define link pkg ", 14);
+        Complete::list(out, "header module include import inline define link pkg ", 14);
     }
     else if (String::is(before, "#include "))
     {
@@ -79,6 +80,14 @@ static func Complete::directive(Doc* doc, int line, String before, Buf* out) -> 
     else if (String::starts(before, String::from_c("#module")) && String::ends(before, "\""))
     {
         Complete::headers(doc, "./", out);
+    }
+    else if (String::starts(before, String::from_c("#import")) && String::ends(before, "\"./"))
+    {
+        Complete::files(doc, "", out);
+    }
+    else if (String::starts(before, String::from_c("#import")) && String::ends(before, "\""))
+    {
+        Complete::files(doc, "./", out);
     }
     else if (String::starts(before, String::from_c("#include")) && String::has(before, '{'))
     {
@@ -127,7 +136,22 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
     else if (String::ends(before, "::"))
     {
         before.len = before.len - 2;
-        Complete::scoped(doc, &eval, Text::chain(before), out);
+
+        String path = Complete::path_before(before);
+
+        if (Complete::is_ns(&eval, path))
+        {
+            Complete::in_ns(&eval, path, out);
+        }
+        else if (String::find(path, String::from_c("::")) >= 0)
+        {
+            // ml::Model:: : the funcs of the imported Model, named so after the #import
+            Complete::scoped(doc, &eval, path, out);
+        }
+        else
+        {
+            Complete::scoped(doc, &eval, Text::chain(before), out);
+        }
     }
     else
     {

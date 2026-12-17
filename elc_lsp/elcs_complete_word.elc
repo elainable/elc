@@ -22,6 +22,7 @@ static func Complete::list(Buf* out, char* words, int kind)
 static func Complete::words(Eval* eval, Buf* out)
 {
     Dynarr<String> spaces = Dynarr<String> {};
+    Dynarr<String> imports = Dynarr<String> {};
 
     Complete::list(out, "func struct union enum typedef trait impl static const return defer do yield if else while for switch case default break continue inline sizeof ", 14);
     Complete::list(out, "int char long float double void ", 22);
@@ -30,6 +31,18 @@ static func Complete::words(Eval* eval, Buf* out)
     {
         Decl*   decl = &eval.decls.data[i];
         String  name = decl.kind == DeclKind::Func ? decl.path.data[0] : decl.name;
+
+        // an #import NAME is offered once; its names come after NAME::
+        if (decl.ns.len > 0)
+        {
+            if (!Slice::has(Dynarr::slice(&imports), decl.ns))
+            {
+                Dynarr::push(&imports, decl.ns);
+                Complete::item(out, decl.ns, 9);
+            }
+
+            continue;
+        }
 
         // __ names are C library insides, like __locale_t; struct tm is written with its struct
         if (String::starts(name, String::from_c("__")) || String::has(name, ' '))
