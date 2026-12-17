@@ -1,0 +1,1 @@
+10:29: error: a generic call is written `f::<T>(...)`, got `<`

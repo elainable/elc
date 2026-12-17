@@ -36,6 +36,29 @@ static func Parser::binary(Parser* self, int min) -> Expr
     while (self.token.kind == TokenKind::Symbol && precedence(Parser::op(self)) >= min)
     {
         String  text = Parser::op(self);
+
+        // Mem::alloc<int>(1) would be two compares: a generic call takes ::<. Only a path
+        // or a type surely one counts: f(a < b, c > (d)) is two compares
+        int bare = lhs.kind == ExprKind::Path ? Parser::is_bare_generic(*self) : 0;
+
+        if (bare == 2 || (bare == 1 && lhs.path.len > 1))
+        {
+            Diag diag = Diag {
+                .line = self.token.line,
+                .span = self.token.text,
+                .msg = "a generic call is written",
+                .name = String::from_c("f::<T>(...)"),
+                .join = ", got",
+                .other = self.token.text,
+            };
+
+            Dynarr::push(&self.diags, diag);
+            Lexer::stop(&self.lexer);
+            self.token = Lexer::next(&self.lexer);
+
+            return lhs;
+        }
+
         Token   op = Parser::advance(self);
 
         // >> is two tokens
@@ -59,4 +82,38 @@ static func Parser::binary(Parser* self, int min) -> Expr
     }
 
     return lhs;
+}
+
+// at < : types up to a > and a ( right after, as in Mem::alloc<int>(1); 2 when one of them
+// is surely a type, like int or Client*, 1 when they are only names, else 0
+static func Parser::is_bare_generic(Parser self) -> int
+{
+    int sure = 1;
+
+    if (!Parser::eat(&self, "<"))
+    {
+        return 0;
+    }
+
+    for (;;)
+    {
+        int kind = Parser::type_ahead(&self);
+
+        if (kind == 0)
+        {
+            return 0;
+        }
+
+        if (kind == 2)
+        {
+            sure = 2;
+        }
+
+        if (!Parser::eat(&self, ","))
+        {
+            break;
+        }
+    }
+
+    return Parser::eat(&self, ">") && Parser::is(&self, "(") ? sure : 0;
 }

@@ -118,12 +118,6 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
         return;
     }
 
-    // a < b, Dynarr<: < is a trigger only for #include <
-    if (String::ends(before, "<"))
-    {
-        return;
-    }
-
     if (before.len == 0)
     {
         Complete::decls(out);
@@ -182,10 +176,17 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
 func Complete::run(Doc* doc, int line, int column) -> Buf
 {
     Buf     out = Buf {};
-    String  before = Text::drop_word(String::head(Text::line(doc.text, line), column));
+    String  typed = String::head(Text::line(doc.text, line), column);
+    String  before = Text::drop_word(typed);
 
     Buf::add(&out, "[");
-    Complete::items(doc, line, before, &out);
+
+    // a < b, Dynarr<: < is a trigger only for #include <; Dynarr<Cl goes on as a word
+    if (!String::ends(typed, "<") || String::starts(Hover::trim(typed), String::from_c("#")))
+    {
+        Complete::items(doc, line, before, &out);
+    }
+
     Buf::add(&out, "]");
 
     return out;

@@ -896,10 +896,6 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     {
         return;
     }
-    if (String_ends(before, "<"))
-    {
-        return;
-    }
     if (before.len == 0)
     {
         Complete_decls(out);
@@ -948,9 +944,13 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
 Buf Complete_run(Doc* doc, int line, int column)
 {
     Buf out = (Buf){ 0 };
-    String before = Text_drop_word(String_head(Text_line(doc->text, line), column));
+    String typed = String_head(Text_line(doc->text, line), column);
+    String before = Text_drop_word(typed);
     Buf_add(&out, "[");
-    Complete_items(doc, line, before, &out);
+    if (!String_ends(typed, "<") || String_starts(Hover_trim(typed), String_from_c("#")))
+    {
+        Complete_items(doc, line, before, &out);
+    }
     Buf_add(&out, "]");
     return out;
 }

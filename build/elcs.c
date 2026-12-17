@@ -1578,6 +1578,7 @@ static int Parser_is_assign(Parser* self);
 static int precedence(String op);
 static String Parser_op(Parser* self);
 static Expr Parser_binary(Parser* self, int min);
+static int Parser_is_bare_generic(Parser self);
 static int Parser_type_parens(Parser self);
 static int Parser_type_ahead(Parser* self);
 static int Parser_is_type_arg(Parser self);
@@ -3239,6 +3240,15 @@ static Expr Parser_binary(Parser* self, int min)
     while (self->token.kind == TokenKind_Symbol && precedence(Parser_op(self)) >= min)
     {
         String text = Parser_op(self);
+        int bare = lhs.kind == ExprKind_Path ? Parser_is_bare_generic(*self) : 0;
+        if (bare == 2 || (bare == 1 && lhs.path.len > 1))
+        {
+            Diag diag = (Diag){ .line = self->token.line, .span = self->token.text, .msg = "a generic call is written", .name = String_from_c("f::<T>(...)"), .join = ", got", .other = self->token.text, };
+            Dynarr_push_Diag(&self->diags, diag);
+            Lexer_stop(&self->lexer);
+            self->token = Lexer_next(&self->lexer);
+            return lhs;
+        }
         Token op = Parser_advance(self);
         if (text.len > op.text.len)
         {
@@ -3250,6 +3260,32 @@ static Expr Parser_binary(Parser* self, int min)
         lhs.span = Parser_span(self, lhs.lhs->span.data);
     }
     return lhs;
+}
+
+static int Parser_is_bare_generic(Parser self)
+{
+    int sure = 1;
+    if (!Parser_eat(&self, "<"))
+    {
+        return 0;
+    }
+    for (;;)
+    {
+        int kind = Parser_type_ahead(&self);
+        if (kind == 0)
+        {
+            return 0;
+        }
+        if (kind == 2)
+        {
+            sure = 2;
+        }
+        if (!Parser_eat(&self, ","))
+        {
+            break;
+        }
+    }
+    return (Parser_eat(&self, ">") && Parser_is(&self, "(")) ? sure : 0;
 }
 
 static int Parser_type_parens(Parser self)
@@ -12549,10 +12585,6 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     {
         return;
     }
-    if (String_ends(before, "<"))
-    {
-        return;
-    }
     if (before.len == 0)
     {
         Complete_decls(out);
@@ -12601,9 +12633,13 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
 Buf Complete_run(Doc* doc, int line, int column)
 {
     Buf out = (Buf){ 0 };
-    String before = Text_drop_word(String_head(Text_line(doc->text, line), column));
+    String typed = String_head(Text_line(doc->text, line), column);
+    String before = Text_drop_word(typed);
     Buf_add(&out, "[");
-    Complete_items(doc, line, before, &out);
+    if (!String_ends(typed, "<") || String_starts(Hover_trim(typed), String_from_c("#")))
+    {
+        Complete_items(doc, line, before, &out);
+    }
     Buf_add(&out, "]");
     return out;
 }
