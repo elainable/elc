@@ -193,6 +193,8 @@ func main(int argc, c_string* argv) -> int
 
     if (String::ends(String::from_c(files.data[1]), "/"))
     {
+        Unit::name_rest(&unit, header_of(files.data[0]));
+
         return write_units(&unit, files.data[1], lines);
     }
 
@@ -220,6 +222,23 @@ func main(int argc, c_string* argv) -> int
     }
 
     return 0;
+}
+
+// ashwm-default/main.elc -> main.h
+static func header_of(c_string file) -> c_string
+{
+    String  name = String::from_c(Path::base(file));
+    Buf     out = Buf {};
+
+    if (String::ends(name, ".elc"))
+    {
+        name.len -= 4;
+    }
+
+    Buf::add_str(&out, name);
+    Buf::add(&out, ".h");
+
+    return out.data;
 }
 
 // build/ashwm -> build/ashwm.h and build/ashwm.c: the whole program, its public decls in the

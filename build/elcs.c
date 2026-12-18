@@ -1459,6 +1459,7 @@ Dynarr_charp Unit_module_dirs(void);
 char* Unit_module_path(char* lib, String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
+void Unit_name_rest(Unit* self, char* name);
 Dynarr_charp Unit_link_flags(void);
 CReader CReader_header(String name);
 void CReader_add(CReader* self, Decl decl);
@@ -8165,6 +8166,31 @@ Dynarr_charp Unit_deps(Unit* self, char* unit)
         }
     }
     return deps;
+}
+
+void Unit_name_rest(Unit* self, char* name)
+{
+    for (int i = 0; i < self->decls.len; i++)
+    {
+        if (self->decls.data[i].unit == 0 && !self->decls.data[i].is_c)
+        {
+            self->decls.data[i].unit = name;
+        }
+    }
+    for (int i = 0; i < self->units.len; i++)
+    {
+        if (self->units.data[i] == 0 && self->texts.data[i] != 0)
+        {
+            self->units.data[i] = name;
+        }
+    }
+    for (int i = 0; i < self->uses.len; i++)
+    {
+        if (self->uses.data[i].from == 0)
+        {
+            self->uses.data[i].from = name;
+        }
+    }
 }
 
 Dynarr_charp Unit_link_flags(void)

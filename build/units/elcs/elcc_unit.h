@@ -679,6 +679,7 @@ Dynarr_charp Unit_module_dirs(void);
 char* Unit_module_path(char* lib, String name);
 Dynarr_charp Unit_names(Unit* self);
 Dynarr_charp Unit_deps(Unit* self, char* unit);
+void Unit_name_rest(Unit* self, char* name);
 Dynarr_charp Unit_link_flags(void);
 CReader CReader_header(String name);
 void CReader_add(CReader* self, Decl decl);

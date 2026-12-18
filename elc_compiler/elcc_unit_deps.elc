@@ -48,3 +48,33 @@ func Unit::deps(Unit* self, c_string unit) -> Dynarr<c_string>
 
     return deps;
 }
+
+// the decls of the files that are in no #header, like a main.elc, become the unit name, so a
+// build of a .c and .h per #header has them too
+func Unit::name_rest(Unit* self, c_string name)
+{
+    for (int i = 0; i < self.decls.len; i++)
+    {
+        if (self.decls.data[i].unit == 0 && !self.decls.data[i].is_c)
+        {
+            self.decls.data[i].unit = name;
+        }
+    }
+
+    // elc files only: a C header has no text kept
+    for (int i = 0; i < self.units.len; i++)
+    {
+        if (self.units.data[i] == 0 && self.texts.data[i] != 0)
+        {
+            self.units.data[i] = name;
+        }
+    }
+
+    for (int i = 0; i < self.uses.len; i++)
+    {
+        if (self.uses.data[i].from == 0)
+        {
+            self.uses.data[i].from = name;
+        }
+    }
+}
