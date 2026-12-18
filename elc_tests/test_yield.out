@@ -1,0 +1,12 @@
+  (quarter 8 done)
+just 2
+  (quarter 6 done)
+nothing
+-1 0 1
+  inner 1
+just 4
+  next if 2
+just 6
+nothing
+  half of 2 is 1
+nothing

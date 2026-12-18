@@ -100,3 +100,18 @@ func ends_return() -> Maybe<int>
 
     return m;
 }
+
+// outside a do block, <- and yield give from the func: it must give a Maybe or Result for <-
+func plain() -> int
+{
+    int a <- m();
+
+    yield "no";
+}
+
+func plain_result() -> Maybe<int>
+{
+    int a <- r();
+
+    yield a;
+}

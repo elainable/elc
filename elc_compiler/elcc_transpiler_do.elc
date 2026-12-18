@@ -116,7 +116,7 @@ static func Transpiler::do_target(Transpiler* self, Stat* stat) -> Maybe<Type>
 }
 
 // T x <- m;: Maybe_T elc_try0 = m; if (elc_try0.kind == MaybeKind_Nothing) { elc_do0 =
-// Maybe_nothing_U(); break; } T x = elc_try0.value;
+// Maybe_nothing_U(); break; } T x = elc_try0.value; outside a do block, return instead
 static func Transpiler::do_bind(Transpiler* self, Decl* decl)
 {
     Expr*   expr = decl.body;
@@ -124,7 +124,7 @@ static func Transpiler::do_bind(Transpiler* self, Decl* decl)
     Transpiler::tries(self, expr.lhs);
 
     int     kind = Transpiler::try_keep(self, expr);
-    Expr    gives = Transpiler::try_return(expr, kind, self.do_type);
+    Expr    gives = Transpiler::try_return(expr, kind, Transpiler::yield_type(self));
     Decl    var = decl[0];
 
     if (kind == 0)
@@ -158,17 +158,49 @@ static func Transpiler::do_yield(Transpiler* self, Stat* stat)
         .line = stat.line,
     };
 
+    Type type = Transpiler::yield_type(self);
+
+    callee.types = type.args;
     Transpiler::tries(self, stat.expr);
-    Dynarr::push(&callee.path, String::from_c(Eval::try_kind(self.do_type) == 1 ? "Maybe" : "Result"));
-    Dynarr::push(&callee.path, String::from_c(Eval::try_kind(self.do_type) == 1 ? "just" : "success"));
+
+    // a func that gives neither: yield v is return v
+    if (Eval::try_kind(type) == 0)
+    {
+        Transpiler::do_give(self, stat.expr);
+
+        return;
+    }
+
+    Dynarr::push(&callee.path, String::from_c(Eval::try_kind(type) == 1 ? "Maybe" : "Result"));
+    Dynarr::push(&callee.path, String::from_c(Eval::try_kind(type) == 1 ? "just" : "success"));
     Dynarr::push(&call.args, stat.expr[0]);
     call.lhs = Mem::box(callee);
     Transpiler::do_give(self, &call);
 }
 
-// elc_do0 = value; break;: what the do block gives, and out of it
+// the do block's type, or outside one what the func gives
+static func Transpiler::yield_type(Transpiler* self) -> Type
+{
+    return self.do_name.len > 0 ? self.do_type : Eval::expand(&self.eval, Eval::gives(&self.eval));
+}
+
+// elc_do0 = value; break;: what the do block gives, and out of it; outside one, return value;
+// with the func's defers
 static func Transpiler::do_give(Transpiler* self, Expr* value)
 {
+    if (self.do_name.len == 0)
+    {
+        Stat ret = Stat {
+            .kind = StatKind::Return,
+            .line = value.line,
+            .expr = value,
+        };
+
+        Transpiler::ret(self, &ret);
+
+        return;
+    }
+
     Buf::add_str(self.out, self.do_name);
     Buf::add(self.out, " = ");
     Transpiler::value(self, value);

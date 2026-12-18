@@ -28,6 +28,7 @@ static void Transpiler_do_block(Transpiler* self, Stat* stat, Expr* block);
 static Maybe_Type Transpiler_do_target(Transpiler* self, Stat* stat);
 static void Transpiler_do_bind(Transpiler* self, Decl* decl);
 static void Transpiler_do_yield(Transpiler* self, Stat* stat);
+static Type Transpiler_yield_type(Transpiler* self);
 static void Transpiler_do_give(Transpiler* self, Expr* value);
 static void Transpiler_sizeof_arg(Transpiler* self, Expr* expr);
 static void Transpiler_bool_lit(Transpiler* self, Expr* expr);
@@ -1116,7 +1117,7 @@ static void Transpiler_do_bind(Transpiler* self, Decl* decl)
     Expr* expr = decl->body;
     Transpiler_tries(self, expr->lhs);
     int kind = Transpiler_try_keep(self, expr);
-    Expr gives = Transpiler_try_return(expr, kind, self->do_type);
+    Expr gives = Transpiler_try_return(expr, kind, Transpiler_yield_type(self));
     Decl var = decl[0];
     if (kind == 0)
     {
@@ -1138,16 +1139,34 @@ static void Transpiler_do_yield(Transpiler* self, Stat* stat)
 {
     Expr callee = (Expr){ .kind = ExprKind_Path, .line = stat->line, .types = self->do_type.args, };
     Expr call = (Expr){ .kind = ExprKind_Call, .line = stat->line, };
+    Type type = Transpiler_yield_type(self);
+    callee.types = type.args;
     Transpiler_tries(self, stat->expr);
-    Dynarr_push_String(&callee.path, String_from_c(Eval_try_kind(self->do_type) == 1 ? "Maybe" : "Result"));
-    Dynarr_push_String(&callee.path, String_from_c(Eval_try_kind(self->do_type) == 1 ? "just" : "success"));
+    if (Eval_try_kind(type) == 0)
+    {
+        Transpiler_do_give(self, stat->expr);
+        return;
+    }
+    Dynarr_push_String(&callee.path, String_from_c(Eval_try_kind(type) == 1 ? "Maybe" : "Result"));
+    Dynarr_push_String(&callee.path, String_from_c(Eval_try_kind(type) == 1 ? "just" : "success"));
     Dynarr_push_Expr(&call.args, stat->expr[0]);
     call.lhs = Mem_box_Expr(callee);
     Transpiler_do_give(self, &call);
 }
 
+static Type Transpiler_yield_type(Transpiler* self)
+{
+    return self->do_name.len > 0 ? self->do_type : Eval_expand(&self->eval, Eval_gives(&self->eval));
+}
+
 static void Transpiler_do_give(Transpiler* self, Expr* value)
 {
+    if (self->do_name.len == 0)
+    {
+        Stat ret = (Stat){ .kind = StatKind_Return, .line = value->line, .expr = value, };
+        Transpiler_ret(self, &ret);
+        return;
+    }
     Buf_add_str(self->out, self->do_name);
     Buf_add(self->out, " = ");
     Transpiler_value(self, value);

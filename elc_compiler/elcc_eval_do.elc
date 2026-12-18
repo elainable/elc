@@ -75,13 +75,13 @@ func Eval::do_expr(Eval* self, Expr* expr, Type want) -> Maybe<Type>
         type = Maybe::nothing::<Type>();
     }
 
-    // so C never runs past its end with nothing given; a do body returns instead of yield
+    // so C never runs past its end with nothing given; a func's do body may also return
     StatKind last = expr.stats.len > 0 ? expr.stats.data[expr.stats.len - 1].kind : StatKind::Expr;
     int      body = String::is(expr.text, "body");
 
-    if (last != (body ? StatKind::Return : StatKind::Yield))
+    if (last != StatKind::Yield && !(body && last == StatKind::Return))
     {
-        Eval::error(self, expr.line, expr.span, body ? "a do body must end with a" : "a do block must end with a", String::from_c(body ? "return" : "yield"));
+        Eval::error(self, expr.line, expr.span, body ? "a do body must end with a yield or a" : "a do block must end with a", String::from_c(body ? "return" : "yield"));
     }
 
     self.in_do = body ? 2 : 1;
@@ -110,11 +110,12 @@ static func Eval::bind(Eval* self, Stat* stat)
         Eval::type_ok(self, type.value, decl.line);
     }
 
-    if (!self.in_do)
+    // outside a do block <- yields from the func, as a return, so loops do not matter
+    if (!self.in_do && Eval::try_kind(Eval::gives(self)) == 0)
     {
-        Eval::error(self, stat.line, String {}, "only in a do block or an if:", String::from_c("<-"));
+        Eval::error(self, stat.line, String {}, "only in a do block, an if, or a func that gives a Maybe or a Result:", String::from_c("<-"));
     }
-    else if (self.do_jump > 0)
+    else if (self.in_do && self.do_jump > 0)
     {
         Eval::error(self, stat.line, String {}, "cannot leave a do block from a loop or switch with", String::from_c("<-"));
     }
@@ -132,44 +133,49 @@ static func Eval::bind(Eval* self, Stat* stat)
     Eval::push_var(self, type, decl.name, decl.line);
 }
 
-// the Nothing or Fail of m is what the do block gives: a Maybe in a Maybe one, a Result
-// with the same error in a Result one
+// the Nothing or Fail of m is what the do block, or the func, gives: a Maybe in a Maybe one, a
+// Result with the same error in a Result one
 static func Eval::bind_fits(Eval* self, Decl* decl, Type got)
 {
-    if (!self.in_do || self.do_type.kind == MaybeKind::Nothing)
+    if (self.in_do && self.do_type.kind == MaybeKind::Nothing)
     {
         return;
     }
 
-    Type    block = self.do_type.value;
+    Type    block = self.in_do ? self.do_type.value : Eval::gives(self);
+
+    if (Eval::try_kind(block) == 0)
+    {
+        return;
+    }
+
     int     kind = Eval::try_kind(got);
 
     if (kind == 1 && Eval::try_kind(block) == 2)
     {
-        Eval::error(self, decl.line, decl.body.span, "a Maybe has no error for a Result do block: use", String::from_c("Maybe::or_fail(m, error)"));
+        Eval::error(self, decl.line, decl.body.span, self.in_do ? "a Maybe has no error for a Result do block: use" : "a Maybe has no error for a func that gives a Result: use", String::from_c("Maybe::or_fail(m, error)"));
     }
     else if (kind == 2 && Eval::try_kind(block) == 1)
     {
-        Eval::expected(self, decl.line, decl.body.span, "<- in a Maybe do block expected a Maybe", String {}, Type::text(got));
+        Eval::expected(self, decl.line, decl.body.span, self.in_do ? "<- in a Maybe do block expected a Maybe" : "<- in a func that gives a Maybe expected a Maybe", String {}, Type::text(got));
     }
     else if (kind == 2 && !Type::same(block.args.data[1], got.args.data[1]))
     {
-        Eval::expected(self, decl.line, decl.body.span, "<- expected the error of the do block", Type::text(block.args.data[1]), Type::text(got.args.data[1]));
+        Eval::expected(self, decl.line, decl.body.span, self.in_do ? "<- expected the error of the do block" : "<- expected the error of the func", Type::text(block.args.data[1]), Type::text(got.args.data[1]));
     }
 }
 
-// yield v; gives Maybe::just(v) or Result::success(v) and leaves the do block
+// yield v; gives Maybe::just(v) or Result::success(v) and leaves the do block; outside one it
+// returns from the func, v wrapped the same way when the func gives a Maybe or a Result
 static func Eval::yield(Eval* self, Stat* stat)
 {
     Maybe<Type> want = Maybe::nothing::<Type>();
 
     if (!self.in_do)
     {
-        Eval::error(self, stat.line, String {}, "only in a do block:", String::from_c("yield"));
-    }
-    else if (self.in_do == 2)
-    {
-        Eval::error(self, stat.line, String {}, "a do body returns, it cannot have a", String::from_c("yield"));
+        Type ret = Eval::gives(self);
+
+        want = Maybe::just(Eval::try_kind(ret) == 0 ? ret : ret.args.data[0]);
     }
     else if (self.do_jump > 0)
     {
@@ -181,4 +187,17 @@ static func Eval::yield(Eval* self, Stat* stat)
     }
 
     Eval::check(self, stat.line, stat.expr.span, want, Eval::expr_to(self, stat.expr, want.kind == MaybeKind::Just ? want.value : Type {}));
+}
+
+// what the func being checked gives, void when nothing
+func Eval::gives(Eval* self) -> Type
+{
+    if (self.current == 0 || self.current.type == 0)
+    {
+        return Type::named("void");
+    }
+
+    Maybe<Type> type = Eval::unalias_maybe(self, Eval::resolve(self, self.current.type[0]));
+
+    return type.kind == MaybeKind::Just ? type.value : Type::named("void");
 }

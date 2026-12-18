@@ -2758,9 +2758,9 @@ Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want)
     }
     StatKind last = expr->stats.len > 0 ? expr->stats.data[expr->stats.len - 1].kind : StatKind_Expr;
     int body = String_is(expr->text, "body");
-    if (last != (body ? StatKind_Return : StatKind_Yield))
+    if (last != StatKind_Yield && !(body && last == StatKind_Return))
     {
-        Eval_error(self, expr->line, expr->span, body ? "a do body must end with a" : "a do block must end with a", String_from_c(body ? "return" : "yield"));
+        Eval_error(self, expr->line, expr->span, body ? "a do body must end with a yield or a" : "a do block must end with a", String_from_c(body ? "return" : "yield"));
     }
     self->in_do = body ? 2 : 1;
     self->do_type = type;
@@ -2783,11 +2783,11 @@ static void Eval_bind(Eval* self, Stat* stat)
     {
         Eval_type_ok(self, type.value, decl->line);
     }
-    if (!self->in_do)
+    if (!self->in_do && Eval_try_kind(Eval_gives(self)) == 0)
     {
-        Eval_error(self, stat->line, (String){ 0 }, "only in a do block or an if:", String_from_c("<-"));
+        Eval_error(self, stat->line, (String){ 0 }, "only in a do block, an if, or a func that gives a Maybe or a Result:", String_from_c("<-"));
     }
-    else if (self->do_jump > 0)
+    else if (self->in_do && self->do_jump > 0)
     {
         Eval_error(self, stat->line, (String){ 0 }, "cannot leave a do block from a loop or switch with", String_from_c("<-"));
     }
@@ -2805,23 +2805,27 @@ static void Eval_bind(Eval* self, Stat* stat)
 
 static void Eval_bind_fits(Eval* self, Decl* decl, Type got)
 {
-    if (!self->in_do || self->do_type.kind == MaybeKind_Nothing)
+    if (self->in_do && self->do_type.kind == MaybeKind_Nothing)
     {
         return;
     }
-    Type block = self->do_type.value;
+    Type block = self->in_do ? self->do_type.value : Eval_gives(self);
+    if (Eval_try_kind(block) == 0)
+    {
+        return;
+    }
     int kind = Eval_try_kind(got);
     if (kind == 1 && Eval_try_kind(block) == 2)
     {
-        Eval_error(self, decl->line, decl->body->span, "a Maybe has no error for a Result do block: use", String_from_c("Maybe::or_fail(m, error)"));
+        Eval_error(self, decl->line, decl->body->span, self->in_do ? "a Maybe has no error for a Result do block: use" : "a Maybe has no error for a func that gives a Result: use", String_from_c("Maybe::or_fail(m, error)"));
     }
     else if (kind == 2 && Eval_try_kind(block) == 1)
     {
-        Eval_expected(self, decl->line, decl->body->span, "<- in a Maybe do block expected a Maybe", (String){ 0 }, Type_text(got));
+        Eval_expected(self, decl->line, decl->body->span, self->in_do ? "<- in a Maybe do block expected a Maybe" : "<- in a func that gives a Maybe expected a Maybe", (String){ 0 }, Type_text(got));
     }
     else if (kind == 2 && !Type_same(block.args.data[1], got.args.data[1]))
     {
-        Eval_expected(self, decl->line, decl->body->span, "<- expected the error of the do block", Type_text(block.args.data[1]), Type_text(got.args.data[1]));
+        Eval_expected(self, decl->line, decl->body->span, self->in_do ? "<- expected the error of the do block" : "<- expected the error of the func", Type_text(block.args.data[1]), Type_text(got.args.data[1]));
     }
 }
 
@@ -2830,11 +2834,8 @@ static void Eval_yield(Eval* self, Stat* stat)
     Maybe_Type want = Maybe_nothing_Type();
     if (!self->in_do)
     {
-        Eval_error(self, stat->line, (String){ 0 }, "only in a do block:", String_from_c("yield"));
-    }
-    else if (self->in_do == 2)
-    {
-        Eval_error(self, stat->line, (String){ 0 }, "a do body returns, it cannot have a", String_from_c("yield"));
+        Type ret = Eval_gives(self);
+        want = Maybe_just_Type(Eval_try_kind(ret) == 0 ? ret : ret.args.data[0]);
     }
     else if (self->do_jump > 0)
     {
@@ -2845,6 +2846,16 @@ static void Eval_yield(Eval* self, Stat* stat)
         want = Maybe_just_Type(self->do_type.value.args.data[0]);
     }
     Eval_check(self, stat->line, stat->expr->span, want, Eval_expr_to(self, stat->expr, want.kind == MaybeKind_Just ? want.value : (Type){ 0 }));
+}
+
+Type Eval_gives(Eval* self)
+{
+    if (self->current == 0 || self->current->type == 0)
+    {
+        return Type_named("void");
+    }
+    Maybe_Type type = Eval_unalias_maybe(self, Eval_resolve(self, self->current->type[0]));
+    return type.kind == MaybeKind_Just ? type.value : Type_named("void");
 }
 
 void Eval_struct_decl(Eval* self, Decl* decl)

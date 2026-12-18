@@ -1,0 +1,88 @@
+// yield and <- leave the nearest of: an if's bind, a do block, the func; -> v is yield v
+#include <stdio.h>
+
+func half(int n) -> Maybe<int>
+{
+    if (n % 2 != 0)
+    {
+        return Maybe::nothing();
+    }
+
+    -> n / 2;
+}
+
+// <- and yield in a plain func body
+func quarter(int n) -> Maybe<int>
+{
+    defer printf("  (quarter %d done)\n", n);
+
+    int a <- half(n);
+    int b <- half(a);
+
+    yield b;
+}
+
+func sign(int n) -> int
+{
+    if (n < 0)
+    {
+        -> -1;
+    }
+
+    -> n > 0;
+}
+
+// a func do body ends with yield now
+func twice_half(int n) -> Maybe<int>
+do {
+    int a <- half(n);
+
+    if (int b <- half(a))
+    {
+        printf("  inner %d\n", b);
+    }
+    else if (int c <- half(a + 1))
+    {
+        printf("  next if %d\n", c);
+    }
+
+    -> a * 2;
+}
+
+// in a loop, <- in the func body returns
+func first_odd_half(int n) -> Maybe<int>
+{
+    for (int i = n; i < n + 4; i++)
+    {
+        int h <- half(i);
+
+        printf("  half of %d is %d\n", i, h);
+    }
+
+    yield 0;
+}
+
+func show(Maybe<int> m)
+{
+    if (int v <- m)
+    {
+        printf("just %d\n", v);
+    }
+    else
+    {
+        printf("nothing\n");
+    }
+}
+
+func main() -> int
+{
+    show(quarter(8));
+    show(quarter(6));
+    printf("%d %d %d\n", sign(-5), sign(0), sign(7));
+    show(twice_half(4));
+    show(twice_half(6));
+    show(twice_half(3));
+    show(first_odd_half(2));
+
+    return 0;
+}

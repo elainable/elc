@@ -378,6 +378,7 @@ Maybe_Type Eval_try_expr(Eval* self, Expr* expr);
 Maybe_Type Eval_stat(Eval* self, Stat* stat);
 Expr* Eval_do_place(Eval* self, Stat* stat);
 Maybe_Type Eval_do_expr(Eval* self, Expr* expr, Type want);
+Type Eval_gives(Eval* self);
 void Eval_struct_decl(Eval* self, Decl* decl);
 void Eval_func(Eval* self, Decl* decl);
 

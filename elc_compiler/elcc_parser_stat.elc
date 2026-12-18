@@ -90,7 +90,8 @@ func Parser::stat(Parser* self) -> Stat
     {
         stat.kind = StatKind::Continue;
     }
-    else if (Parser::eat(self, "yield"))
+    // -> v; is yield v; written short
+    else if (Parser::eat(self, "yield") || Parser::eat(self, "->"))
     {
         stat.kind = StatKind::Yield;
         stat.expr = Mem::box(Parser::expr(self));

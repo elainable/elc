@@ -1080,7 +1080,7 @@ Stat Parser_stat(Parser* self)
     {
         stat.kind = StatKind_Continue;
     }
-    else if (Parser_eat(self, "yield"))
+    else if (Parser_eat(self, "yield") || Parser_eat(self, "->"))
     {
         stat.kind = StatKind_Yield;
         stat.expr = Mem_box_Expr(Parser_expr(self));
