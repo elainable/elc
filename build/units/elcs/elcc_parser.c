@@ -1678,6 +1678,16 @@ static Decl Parser_include(Parser* self, Decl decl)
 static Decl Parser_import(Parser* self, Decl decl)
 {
     String name = Parser_ident(self);
+    Dynarr_String uses = (Dynarr_String){ 0 };
+    if (Parser_eat(self, "::"))
+    {
+        Parser_expect(self, "{");
+        while (Parser_until(self, "}"))
+        {
+            Dynarr_push_String(&uses, Parser_ident(self));
+            Parser_eat(self, ",");
+        }
+    }
     if (self->token.kind != TokenKind_StringLit && !Parser_is(self, "<"))
     {
         decl.kind = DeclKind_Inline;
@@ -1686,6 +1696,7 @@ static Decl Parser_import(Parser* self, Decl decl)
     }
     decl = Parser_include(self, decl);
     decl.import = name;
+    decl.names = uses;
     return decl;
 }
 

@@ -82,9 +82,17 @@ typedef struct Dynarr_CToken Dynarr_CToken;
 typedef struct CToken CToken;
 typedef struct NsNames NsNames;
 typedef struct NsPass NsPass;
+#ifndef ELC_TYPEDEF_HashMap_String_String
+#define ELC_TYPEDEF_HashMap_String_String
+typedef struct HashMap_String_String HashMap_String_String;
+#endif
 #ifndef ELC_TYPEDEF_Dynarr_NsNames
 #define ELC_TYPEDEF_Dynarr_NsNames
 typedef struct Dynarr_NsNames Dynarr_NsNames;
+#endif
+#ifndef ELC_TYPEDEF_Maybe_String
+#define ELC_TYPEDEF_Maybe_String
+typedef struct Maybe_String Maybe_String;
 #endif
 #ifndef ELC_TYPEDEF_Dynarr_Type
 #define ELC_TYPEDEF_Dynarr_Type
@@ -311,6 +319,7 @@ struct Unit
     char* unit;
     Dynarr_String spaces;
     String ns;
+    String from_ns;
     Dynarr_NsAlias aliases;
     Dynarr_Use uses;
     char* lib;
@@ -383,6 +392,18 @@ struct NsNames
     int is_c;
 };
 
+#ifndef ELC_STRUCT_HashMap_String_String
+#define ELC_STRUCT_HashMap_String_String
+struct HashMap_String_String
+{
+    Dynarr_String keys;
+    Dynarr_String values;
+    Dynarr_int next;
+    Dynarr_int heads;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Dynarr_NsNames
 #define ELC_STRUCT_Dynarr_NsNames
 struct Dynarr_NsNames
@@ -397,6 +418,7 @@ struct Dynarr_NsNames
 struct NsPass
 {
     HashSet_String imports;
+    HashMap_String_String uses;
     Dynarr_NsAlias aliases;
     Dynarr_NsNames spaces;
     HashSet_String c_types;
@@ -404,6 +426,15 @@ struct NsPass
     NsNames* own;
     HashSet_String locals;
 };
+
+#ifndef ELC_STRUCT_Maybe_String
+#define ELC_STRUCT_Maybe_String
+struct Maybe_String
+{
+    MaybeKind kind;
+    String value;
+};
+#endif
 
 #ifndef ELC_STRUCT_Dynarr_Type
 #define ELC_STRUCT_Dynarr_Type

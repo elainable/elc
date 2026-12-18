@@ -1,0 +1,10 @@
+#import lib "./import/scope/lib.elc"
+
+// what lib includes is lib's, and its own imports are not seen here
+func main() -> int
+{
+    int a = Inner::twice(1);
+    int* p = clib::malloc(4);
+
+    return 0;
+}

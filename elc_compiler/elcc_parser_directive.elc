@@ -117,7 +117,20 @@ static func Parser::include(Parser* self, Decl decl) -> Decl
 // #import raylib <raylib.h> or #import search "./search.elc": an include whose names are NAME::X
 static func Parser::import(Parser* self, Decl decl) -> Decl
 {
-    String name = Parser::ident(self);
+    String          name = Parser::ident(self);
+    Dynarr<String>  uses = Dynarr<String> {};
+
+    // #import ns::{A, B} <x.h>: A and B are also seen without ns::
+    if (Parser::eat(self, "::"))
+    {
+        Parser::expect(self, "{");
+
+        while (Parser::until(self, "}"))
+        {
+            Dynarr::push(&uses, Parser::ident(self));
+            Parser::eat(self, ",");
+        }
+    }
 
     if (self.token.kind != TokenKind::StringLit && !Parser::is(self, "<"))
     {
@@ -130,6 +143,7 @@ static func Parser::import(Parser* self, Decl decl) -> Decl
 
     decl = Parser::include(self, decl);
     decl.import = name;
+    decl.names = uses;
 
     return decl;
 }

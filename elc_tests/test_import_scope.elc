@@ -1,0 +1,13 @@
+#import lib::{Thing} "./import/scope/lib.elc"
+#include <stdio.h>
+
+// a picked name is seen without lib::, the rest of lib with it
+func main() -> int
+{
+    Thing       t = Thing::make(5);
+    lib::Thing  u = lib::Thing::make(1);
+
+    printf("%d %d %d\n", t.n, u.n, lib::Inner::twice(3));
+
+    return 0;
+}

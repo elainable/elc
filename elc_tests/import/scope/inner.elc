@@ -1,0 +1,10 @@
+// included by lib.elc, so it is lib::Inner
+struct Inner
+{
+    int v;
+}
+
+func Inner::twice(int n) -> int
+{
+    return n * 2;
+}

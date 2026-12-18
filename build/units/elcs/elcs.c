@@ -911,7 +911,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     else if (String_ends(before, "::"))
     {
         before.len = before.len - 2;
-        String path = Complete_path_before(before);
+        String path = Complete_seen_path(&eval, doc->path, Complete_path_before(before));
         if (Complete_is_ns(&eval, path))
         {
             Complete_in_ns(&eval, path, out);
@@ -934,6 +934,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
     else
     {
         Complete_words(&eval, out);
+        Complete_picks(&eval, doc->path, out);
     }
 }
 
@@ -1316,6 +1317,68 @@ static int Complete_in_file(Eval* eval, Decl* decl, Decl* alias)
     return 0;
 }
 
+String Complete_picked(Eval* eval, char* file, String name)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->kind != DeclKind_Include || decl->import.len == 0 || decl->file == 0 || !Path_same(Path_real(decl->file), Path_real(file)))
+        {
+            continue;
+        }
+        for (int k = 0; k < decl->names.len; k++)
+        {
+            if (String_eq(decl->names.data[k], name))
+            {
+                return Complete_full_name(eval, decl->import, name);
+            }
+        }
+    }
+    return (String){ 0 };
+}
+
+String Complete_seen_path(Eval* eval, char* file, String path)
+{
+    int at = String_find(path, String_from_c("::"));
+    String head = at < 0 ? path : String_head(path, at);
+    String full = Complete_picked(eval, file, head);
+    if (full.len == 0)
+    {
+        return path;
+    }
+    return at < 0 ? full : String_format("%.*s%.*s", full.len, full.data, path.len - at, path.data + at);
+}
+
+void Complete_picks(Eval* eval, char* file, Buf* out)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->kind != DeclKind_Include || decl->import.len == 0 || decl->file == 0 || !Path_same(Path_real(decl->file), Path_real(file)))
+        {
+            continue;
+        }
+        for (int k = 0; k < decl->names.len; k++)
+        {
+            String full = Complete_full_name(eval, decl->import, decl->names.data[k]);
+            int kind = 9;
+            if (Eval_find(eval, DeclKind_Struct, full) >= 0 || Eval_find(eval, DeclKind_Alias, full) >= 0)
+            {
+                kind = 22;
+            }
+            else if (Eval_find(eval, DeclKind_Enum, full) >= 0)
+            {
+                kind = 13;
+            }
+            else if (Eval_find(eval, DeclKind_Var, full) >= 0)
+            {
+                kind = 6;
+            }
+            Complete_item(out, decl->names.data[k], kind);
+        }
+    }
+}
+
 static void Complete_c_headers(Doc* doc, String sub, Buf* out)
 {
     if (String_is(sub, "elcl/"))
@@ -1536,7 +1599,7 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
     {
         before.len = before.len - 2;
         String after = String_sub(text, Text_word_end(text, column), text.len);
-        String path = Complete_path_before(before);
+        String path = Complete_seen_path(&eval, doc->path, Complete_path_before(before));
         if (Complete_is_ns(&eval, path))
         {
             return Define_word(&eval, doc, Complete_full_name(&eval, path, name), spot);
@@ -1550,7 +1613,7 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         }
         return Define_scoped(&eval, Text_chain(before), name, after, spot);
     }
-    String word = name;
+    String word = Complete_seen_path(&eval, doc->path, name);
     if (String_ends(before, "struct ") || String_ends(before, "union "))
     {
         word = Define_tagged(before, name);

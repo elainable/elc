@@ -80,12 +80,37 @@ static func Unit::include(Unit* self, c_string from, Decl* decl)
     }
 
     // the name keeps its quotes
-    String name = String {
+    String      name = String {
         .data = decl.name.data + 1,
         .len = decl.name.len - 2,
     };
+    c_string    path = Path::join(Path::dir(from), name);
 
-    Unit::open_in(self, from, decl, Path::join(Path::dir(from), name));
+    // a file of a namespace: what it includes is part of it, like the files of one module
+    if (decl.import.len == 0 && self.from_ns.len > 0)
+    {
+        Unit::open_part(self, from, decl, path);
+
+        return;
+    }
+
+    Unit::open_in(self, from, decl, path);
+}
+
+// load path into the namespace of the file that includes it; a file loaded already stays
+// where it is
+static func Unit::open_part(Unit* self, c_string from, Decl* decl, c_string path)
+{
+    if (Unit::seen_at(self, path) >= 0)
+    {
+        return;
+    }
+
+    String outer = self.ns;
+
+    self.ns = self.from_ns;
+    Unit::open_or_tell(self, from, decl, path);
+    self.ns = outer;
 }
 
 // #module "./elcc_parser.elc": load that #header file and give its unit, or 0

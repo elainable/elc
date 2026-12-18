@@ -105,7 +105,7 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         before.len = before.len - 2;
 
         String after = String::sub(text, Text::word_end(text, column), text.len);
-        String path = Complete::path_before(before);
+        String path = Complete::seen_path(&eval, doc.path, Complete::path_before(before));
 
         // x::XOpenDisplay: the decl is named x::XOpenDisplay after the #import x
         if (Complete::is_ns(&eval, path))
@@ -129,7 +129,8 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         return Define::scoped(&eval, Text::chain(before), name, after, spot);
     }
 
-    String word = name;
+    // Thing of an #import lib::{Thing}: lib::Thing
+    String word = Complete::seen_path(&eval, doc.path, name);
 
     // struct tm: the C struct is called `struct tm`
     if (String::ends(before, "struct ") || String::ends(before, "union "))

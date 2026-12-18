@@ -50,6 +50,9 @@ struct Unit
     Dynarr<String>      spaces;
     String              ns;
 
+    // the namespace of the file whose includes are being loaded: its "./" files are in it too
+    String              from_ns;
+
     // the #import NAMEs that stand for a file loaded under another name
     Dynarr<NsAlias>     aliases;
 

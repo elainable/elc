@@ -20,6 +20,9 @@ struct NsPass
 {
     HashSet<String>     imports;
 
+    // #import ns::{A}: "where|A" -> ns::A, where being the namespace of the file that imports
+    HashMap<String, String> uses;
+
     // arr::Dynarr is Dynarr when arr stands for a file loaded as global
     Dynarr<NsAlias>     aliases;
     Dynarr<NsNames>     spaces;
@@ -48,6 +51,11 @@ func Unit::name_spaces(Unit* self)
         {
             HashSet::add(&pass.imports, decl.import);
             Unit::mark_alias(self, decl);
+
+            for (int k = 0; k < decl.names.len; k++)
+            {
+                HashMap::set(&pass.uses, NsPass::use_key(decl.ns, decl.names.data[k]), Ns::name(decl.import, decl.names.data[k]));
+            }
         }
     }
 
@@ -154,6 +162,52 @@ static func NsPass::unalias(NsPass* self, String name) -> String
     return name;
 }
 
+static func NsPass::use_key(String ns, String name) -> String
+{
+    return String::format("%.*s|%.*s", ns.len, ns.data, name.len, name.data);
+}
+
+// a name as the decl being written sees it: A of an #import ns::{A} is ns::A, and in a
+// namespace an #import of it, clib, is lib::clib; else name
+static func NsPass::seen(NsPass* self, String name) -> String
+{
+    String          ns = self.decl != 0 ? self.decl.ns : String {};
+    Maybe<String>   used = HashMap::get(&self.uses, NsPass::use_key(ns, name));
+
+    if (used.kind == MaybeKind::Just)
+    {
+        return used.value;
+    }
+
+    if (ns.len > 0 && HashSet::has(&self.imports, Ns::name(ns, name)))
+    {
+        return Ns::name(ns, name);
+    }
+
+    return name;
+}
+
+// clib::size_t in lib: lib::clib::size_t; WM in a file that has #import ashwm::{WM}: ashwm::WM
+static func NsPass::seen_type(NsPass* self, String name) -> String
+{
+    int at = String::find(name, String::from_c("::"));
+
+    if (at < 0)
+    {
+        return NsPass::own_type(self, name) ? name : NsPass::seen(self, name);
+    }
+
+    String head = String::head(name, at);
+    String full = NsPass::seen(self, head);
+
+    if (String::eq(full, head))
+    {
+        return name;
+    }
+
+    return Ns::name(full, String::sub(name, at + 2, name.len));
+}
+
 static func NsPass::space(NsPass* self, String ns) -> NsNames*
 {
     for (int i = 0; i < self.spaces.len; i++)
@@ -253,7 +307,7 @@ static func NsPass::type(NsPass* self, Type type) -> Type
 {
     Dynarr<Type> args = Dynarr<Type> {};
 
-    type.name = NsPass::unalias(self, type.name);
+    type.name = NsPass::unalias(self, NsPass::seen_type(self, type.name));
 
     if (NsPass::own_type(self, type.name))
     {
@@ -281,6 +335,28 @@ static func NsPass::path(NsPass* self, Dynarr<String> path) -> Dynarr<String>
     Dynarr<String>  out = Dynarr<String> {};
     String          head = path.data[0];
     int             from = 1;
+
+    // a local hides an #import ns::{A}; a type or value of its own namespace does too
+    if ((path.len >= 2 || !HashSet::has(&self.locals, head)) && !NsPass::own_type(self, head)
+        && !(self.own != 0 && HashSet::has(&self.own.values, head)))
+    {
+        String seen = NsPass::seen(self, head);
+
+        // A::f with A from ns: ns::A, f; clib::f in lib: lib::clib, f, then as any import
+        if (!String::eq(seen, head) && !HashSet::has(&self.imports, seen))
+        {
+            Dynarr::push(&out, seen);
+
+            for (int i = 1; i < path.len; i++)
+            {
+                Dynarr::push(&out, path.data[i]);
+            }
+
+            return out;
+        }
+
+        head = seen;
+    }
 
     // arr::Dynarr::push, arr standing for the global Dynarr: Dynarr::push
     if (path.len >= 2 && HashSet::has(&self.imports, head)

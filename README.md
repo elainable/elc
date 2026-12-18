@@ -77,7 +77,7 @@ func main() -> int
 | | |
 |---|---|
 | Files | `#header "x.h"`, `#module "./x.elc"`, `#include "./a.elc"`, `#include <elcl/string.elc>`, `#include <stdio.h>`, `#import x <x/x.elc>` |
-| Namespaces | `#import rl <raylib.h>`, `#import search "./search.elc"`: their names only as `rl::InitWindow`, `search::Point::add`, `search::Bout::KO`; in C `search_Point_add`, a C name stays as it is. A file is in one namespace |
+| Namespaces | `#import rl <raylib.h>`, `#import search "./search.elc"`: their names only as `rl::InitWindow`, `search::Point::add`, `search::Bout::KO`; in C `search_Point_add`, a C name stays as it is. `#import search::{Point, Bout} "./search.elc"` also lets `Point` and `Bout` be used without `search::`. The `"./"` files an imported file includes are in its namespace too, as one module; its own `#import`s are seen only in it. A file is in one namespace |
 | Macros | `#macro CODE(c) Utf8::peek(String::from_c(#c))`, `#macro Maybe::early_yield(m) (m)?`: elc text, elc expands it to an expression where it is used (`#x`, `a ## b`, `...` and `__VA_ARGS__`); C never sees it. `#define` text is C: an elc path like `Utf8::peek` in it is an error |
 | C | `#define SQ(x) ((x) * (x))`, `#inline { C }`, `inline { C }` as a body or value, `va_arg(args, char*)` |
 | In a block | `#ifdef X` / `#if` / `#elif` / `#else` / `#endif`, `#define`, `#undef`: to C as they are, C picks the branch; `#inline { C }` |

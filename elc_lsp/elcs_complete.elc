@@ -142,7 +142,8 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
     {
         before.len = before.len - 2;
 
-        String path = Complete::path_before(before);
+        // Thing:: with #import lib::{Thing}: as lib::Thing::
+        String path = Complete::seen_path(&eval, doc.path, Complete::path_before(before));
 
         if (Complete::is_ns(&eval, path))
         {
@@ -170,6 +171,7 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
     else
     {
         Complete::words(&eval, out);
+        Complete::picks(&eval, doc.path, out);
     }
 }
 

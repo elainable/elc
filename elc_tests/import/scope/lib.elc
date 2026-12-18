@@ -1,0 +1,17 @@
+// imported by test_import_scope.elc as lib: inner.elc is part of lib, clib is seen only here
+#include "./inner.elc"
+#import clib <stdlib.h>
+
+struct Thing
+{
+    int n;
+}
+
+func Thing::make(int n) -> Thing
+{
+    int* scratch = clib::malloc(sizeof(int));
+
+    clib::free(scratch);
+
+    return Thing { .n = Inner::twice(n) };
+}

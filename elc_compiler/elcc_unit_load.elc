@@ -48,6 +48,13 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
         decls.data[i].file = path;
         decls.data[i].unit = self.unit;
         decls.data[i].ns = ns;
+
+        // an #import in a namespace is seen only there: clib in lib is lib::clib
+        if (decls.data[i].kind == DeclKind::Include && decls.data[i].import.len > 0 && ns.len > 0)
+        {
+            decls.data[i].import = Ns::name(ns, decls.data[i].import);
+        }
+
         i++;
     }
 
@@ -106,6 +113,7 @@ func Unit::load(Unit* self, c_string path, c_string text, int is_main)
     {
         if (decls.data[i].kind == DeclKind::Include)
         {
+            self.from_ns = ns;
             Unit::include(self, path, &decls.data[i]);
         }
 

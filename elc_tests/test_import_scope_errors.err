@@ -1,0 +1,2 @@
+6:13: error: unknown namespace or type `Inner`
+7:14: error: unknown namespace or type `clib`

@@ -160,3 +160,79 @@ static func Complete::in_file(Eval* eval, Decl* decl, Decl* alias) -> int
 
     return 0;
 }
+
+// Thing of an #import lib::{Thing} in file: lib::Thing; else empty
+func Complete::picked(Eval* eval, c_string file, String name) -> String
+{
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind != DeclKind::Include || decl.import.len == 0 || decl.file == 0
+            || !Path::same(Path::real(decl.file), Path::real(file)))
+        {
+            continue;
+        }
+
+        for (int k = 0; k < decl.names.len; k++)
+        {
+            if (String::eq(decl.names.data[k], name))
+            {
+                return Complete::full_name(eval, decl.import, name);
+            }
+        }
+    }
+
+    return String {};
+}
+
+// Thing::make in a file with #import lib::{Thing}: lib::Thing::make; else path
+func Complete::seen_path(Eval* eval, c_string file, String path) -> String
+{
+    int     at = String::find(path, String::from_c("::"));
+    String  head = at < 0 ? path : String::head(path, at);
+    String  full = Complete::picked(eval, file, head);
+
+    if (full.len == 0)
+    {
+        return path;
+    }
+
+    return at < 0 ? full : String::format("%.*s%.*s", full.len, full.data, path.len - at, path.data + at);
+}
+
+// the names picked by the #imports of file, each as the kind of what it names
+func Complete::picks(Eval* eval, c_string file, Buf* out)
+{
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind != DeclKind::Include || decl.import.len == 0 || decl.file == 0
+            || !Path::same(Path::real(decl.file), Path::real(file)))
+        {
+            continue;
+        }
+
+        for (int k = 0; k < decl.names.len; k++)
+        {
+            String  full = Complete::full_name(eval, decl.import, decl.names.data[k]);
+            int     kind = 9;
+
+            if (Eval::find(eval, DeclKind::Struct, full) >= 0 || Eval::find(eval, DeclKind::Alias, full) >= 0)
+            {
+                kind = 22;
+            }
+            else if (Eval::find(eval, DeclKind::Enum, full) >= 0)
+            {
+                kind = 13;
+            }
+            else if (Eval::find(eval, DeclKind::Var, full) >= 0)
+            {
+                kind = 6;
+            }
+
+            Complete::item(out, decl.names.data[k], kind);
+        }
+    }
+}
