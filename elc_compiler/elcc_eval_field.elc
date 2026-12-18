@@ -3,7 +3,15 @@
 // type of a struct field, with generics filled in from the owner type
 func Eval::field_type(Eval* self, Type owner, String name, int line) -> Maybe<Type>
 {
+    Type kept = Eval::expand(self, owner);
+
     owner = Eval::unalias(self, owner);
+
+    // the type args with their C typedefs kept: data of a Dynarr<Window> is a Window*
+    if (String::eq(kept.name, owner.name))
+    {
+        owner.args = kept.args;
+    }
 
     int index = Eval::find(self, DeclKind::Struct, owner.name);
 

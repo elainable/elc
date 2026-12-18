@@ -1474,6 +1474,7 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_run_defers(Transpiler* self, int from);
 void Transpiler_tries(Transpiler* self, Expr* expr);
 void Transpiler_try_value(Transpiler* self, Expr* expr);
+Maybe_Type Transpiler_kept(Transpiler* self, Maybe_Type type);
 int Transpiler_do_stat(Transpiler* self, Stat* stat);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_value(Transpiler* self, Expr* expr);
@@ -6810,7 +6811,12 @@ void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Mayb
 
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line)
 {
+    Type kept = Eval_expand(self, owner);
     owner = Eval_unalias(self, owner);
+    if (String_eq(kept.name, owner.name))
+    {
+        owner.args = kept.args;
+    }
     int index = Eval_find(self, DeclKind_Struct, owner.name);
     if (index < 0 && self->has_c && !Type_is_number(owner) && owner.is_ptr <= 1)
     {
@@ -6919,6 +6925,11 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr)
     if (type.value.is_ptr == 0)
     {
         return Eval_index_at(self, expr, type.value);
+    }
+    Type kept = Eval_expand(self, Eval_expr(self, expr->lhs).value);
+    if (kept.is_ptr > 0)
+    {
+        type.value = kept;
     }
     type.value.is_ptr--;
     return type;
@@ -7432,8 +7443,8 @@ Type Eval_gives(Eval* self)
     {
         return Type_named("void");
     }
-    Maybe_Type type = Eval_unalias_maybe(self, Eval_resolve(self, self->current->type[0]));
-    return type.kind == MaybeKind_Just ? type.value : Type_named("void");
+    Maybe_Type type = Eval_resolve(self, self->current->type[0]);
+    return type.kind == MaybeKind_Just ? Eval_expand(self, type.value) : Type_named("void");
 }
 
 void Eval_struct_decl(Eval* self, Decl* decl)
@@ -11285,7 +11296,7 @@ static void Transpiler_if_var(Transpiler* self, Stat* stat)
 {
     Decl* decl = stat->init->decl;
     Expr* expr = decl->body;
-    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Maybe_Type type = Transpiler_kept(self, Eval_expr(&self->eval, expr->lhs));
     int vars_len = self->eval.vars.len;
     Buf name = (Buf){ 0 };
     if (type.kind == MaybeKind_Nothing)
@@ -11420,7 +11431,7 @@ static void Transpiler_try_check(Transpiler* self, Expr* expr)
     {
         return;
     }
-    Type ret = Eval_unalias(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
+    Type ret = Eval_expand(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
     Stat stat = (Stat){ .kind = StatKind_Return, .line = expr->line, .expr = Mem_box_Expr(Transpiler_try_return(expr, kind, ret)), };
     if (self->defers.len > 0)
     {
@@ -11440,7 +11451,7 @@ static void Transpiler_try_check(Transpiler* self, Expr* expr)
 
 static int Transpiler_try_keep(Transpiler* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Maybe_Type type = Transpiler_kept(self, Eval_expr(&self->eval, expr->lhs));
     Buf name = (Buf){ 0 };
     if (type.kind == MaybeKind_Nothing)
     {
@@ -11486,6 +11497,15 @@ void Transpiler_try_value(Transpiler* self, Expr* expr)
 {
     Expr value = Transpiler_try_field(expr, "value");
     Transpiler_member(self, &value);
+}
+
+Maybe_Type Transpiler_kept(Transpiler* self, Maybe_Type type)
+{
+    if (type.kind == MaybeKind_Just)
+    {
+        type.value = Eval_expand(&self->eval, type.value);
+    }
+    return type;
 }
 
 int Transpiler_do_stat(Transpiler* self, Stat* stat)
@@ -11909,9 +11929,10 @@ static void Transpiler_index(Transpiler* self, Expr* expr)
     }
     Decl* decl = &self->eval.decls.data[at];
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    for (int i = 0; i < type.value.args.len; i++)
+    Type kept = Eval_expand(&self->eval, Eval_expr(&self->eval, expr->lhs).value);
+    for (int i = 0; i < kept.args.len; i++)
     {
-        Dynarr_push_Type(&args, Eval_expand(&self->eval, type.value.args.data[i]));
+        Dynarr_push_Type(&args, kept.args.data[i]);
     }
     if (decl->generics.len > 0 || (self->unit != 0 && decl->is_static && decl->unit != self->unit))
     {

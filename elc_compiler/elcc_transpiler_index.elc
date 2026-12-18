@@ -24,9 +24,13 @@ static func Transpiler::index(Transpiler* self, Expr* expr)
     Decl*           decl = &self.eval.decls.data[at];
     Dynarr<Type>    args = Dynarr<Type> {};
 
-    for (int i = 0; i < type.value.args.len; i++)
+    // the type args with their C typedefs kept, as the struct was made with them:
+    // Dynarr<Window> is Dynarr_at_xlib_Window, not Dynarr_at_unsigned_long
+    Type kept = Eval::expand(&self.eval, Eval::expr(&self.eval, expr.lhs).value);
+
+    for (int i = 0; i < kept.args.len; i++)
     {
-        Dynarr::push(&args, Eval::expand(&self.eval, type.value.args.data[i]));
+        Dynarr::push(&args, kept.args.data[i]);
     }
 
     if (decl.generics.len > 0 || (self.unit != 0 && decl.is_static && decl.unit != self.unit))

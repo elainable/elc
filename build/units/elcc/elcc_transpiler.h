@@ -274,6 +274,7 @@ void Transpiler_sizes(Transpiler* self, Dynarr_Expr sizes);
 void Transpiler_run_defers(Transpiler* self, int from);
 void Transpiler_tries(Transpiler* self, Expr* expr);
 void Transpiler_try_value(Transpiler* self, Expr* expr);
+Maybe_Type Transpiler_kept(Transpiler* self, Maybe_Type type);
 int Transpiler_do_stat(Transpiler* self, Stat* stat);
 void Transpiler_expr(Transpiler* self, Expr* expr);
 void Transpiler_value(Transpiler* self, Expr* expr);

@@ -21,6 +21,14 @@ static func Eval::index(Eval* self, Expr* expr) -> Maybe<Type>
         return Eval::index_at(self, expr, type.value);
     }
 
+    // p[i] of a Window* is a Window: its C typedef kept, so Maybe::just(p[i]) is a Maybe<Window>
+    Type kept = Eval::expand(self, Eval::expr(self, expr.lhs).value);
+
+    if (kept.is_ptr > 0)
+    {
+        type.value = kept;
+    }
+
     type.value.is_ptr--;
 
     return type;

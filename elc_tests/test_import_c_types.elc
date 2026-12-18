@@ -3,12 +3,30 @@
 #import std <stddef.h>
 #include <elcl/dynarr.elc>
 
-// FILE of two imports of one header is one C type; a Dynarr of a C typedef is one C struct
+// FILE of two imports of one header is one C type; a Dynarr or Maybe of a C typedef is one
+// C struct, however it is reached: push, [i], <-, ->, pop
 typedef std::size_t Size;
 
 func say(err::FILE* to, char* text)
 {
     out::fprintf(to, "%s\n", text);
+}
+
+func first(Dynarr<Size>* list) -> Maybe<Size>
+{
+    if (list.len == 0)
+    {
+        return Maybe::nothing();
+    }
+
+    -> list.data[0];
+}
+
+func twice(Dynarr<Size>* list) -> Maybe<Size>
+{
+    Size s <- first(list);
+
+    -> s * 2;
 }
 
 func main() -> int
@@ -17,8 +35,16 @@ func main() -> int
 
     Dynarr::push(&sizes, 3);
     Dynarr::push(&sizes, 4);
+    sizes[1] = sizes[1] + 1;
     say(out::stdout, "one FILE");
-    out::printf("%d %d\n", sizes.len, (int)(sizes.data[0] + sizes.data[1]));
+    out::printf("%d %d\n", sizes.len, (int)(sizes[0] + sizes[1]));
+
+    if (Size s <- twice(&sizes))
+    {
+        out::printf("%d\n", (int)s);
+    }
+
+    out::printf("%d\n", Maybe::has(Dynarr::pop(&sizes)));
 
     return 0;
 }

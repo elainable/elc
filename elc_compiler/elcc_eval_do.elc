@@ -197,7 +197,8 @@ func Eval::gives(Eval* self) -> Type
         return Type::named("void");
     }
 
-    Maybe<Type> type = Eval::unalias_maybe(self, Eval::resolve(self, self.current.type[0]));
+    // C typedefs kept: a Maybe<Window> func gives Maybe_xlib_Window, as its type is written
+    Maybe<Type> type = Eval::resolve(self, self.current.type[0]);
 
-    return type.kind == MaybeKind::Just ? type.value : Type::named("void");
+    return type.kind == MaybeKind::Just ? Eval::expand(self, type.value) : Type::named("void");
 }

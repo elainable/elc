@@ -819,7 +819,7 @@ static void Transpiler_if_var(Transpiler* self, Stat* stat)
 {
     Decl* decl = stat->init->decl;
     Expr* expr = decl->body;
-    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Maybe_Type type = Transpiler_kept(self, Eval_expr(&self->eval, expr->lhs));
     int vars_len = self->eval.vars.len;
     Buf name = (Buf){ 0 };
     if (type.kind == MaybeKind_Nothing)
@@ -954,7 +954,7 @@ static void Transpiler_try_check(Transpiler* self, Expr* expr)
     {
         return;
     }
-    Type ret = Eval_unalias(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
+    Type ret = Eval_expand(&self->eval, Eval_resolve(&self->eval, self->eval.current->type[0]).value);
     Stat stat = (Stat){ .kind = StatKind_Return, .line = expr->line, .expr = Mem_box_Expr(Transpiler_try_return(expr, kind, ret)), };
     if (self->defers.len > 0)
     {
@@ -974,7 +974,7 @@ static void Transpiler_try_check(Transpiler* self, Expr* expr)
 
 static int Transpiler_try_keep(Transpiler* self, Expr* expr)
 {
-    Maybe_Type type = Eval_unalias_maybe(&self->eval, Eval_expr(&self->eval, expr->lhs));
+    Maybe_Type type = Transpiler_kept(self, Eval_expr(&self->eval, expr->lhs));
     Buf name = (Buf){ 0 };
     if (type.kind == MaybeKind_Nothing)
     {
@@ -1020,6 +1020,15 @@ void Transpiler_try_value(Transpiler* self, Expr* expr)
 {
     Expr value = Transpiler_try_field(expr, "value");
     Transpiler_member(self, &value);
+}
+
+Maybe_Type Transpiler_kept(Transpiler* self, Maybe_Type type)
+{
+    if (type.kind == MaybeKind_Just)
+    {
+        type.value = Eval_expand(&self->eval, type.value);
+    }
+    return type;
 }
 
 int Transpiler_do_stat(Transpiler* self, Stat* stat)
@@ -1443,9 +1452,10 @@ static void Transpiler_index(Transpiler* self, Expr* expr)
     }
     Decl* decl = &self->eval.decls.data[at];
     Dynarr_Type args = (Dynarr_Type){ 0 };
-    for (int i = 0; i < type.value.args.len; i++)
+    Type kept = Eval_expand(&self->eval, Eval_expr(&self->eval, expr->lhs).value);
+    for (int i = 0; i < kept.args.len; i++)
     {
-        Dynarr_push_Type(&args, Eval_expand(&self->eval, type.value.args.data[i]));
+        Dynarr_push_Type(&args, kept.args.data[i]);
     }
     if (decl->generics.len > 0 || (self->unit != 0 && decl->is_static && decl->unit != self->unit))
     {

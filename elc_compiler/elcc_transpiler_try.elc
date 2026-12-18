@@ -40,7 +40,7 @@ static func Transpiler::try_check(Transpiler* self, Expr* expr)
         return;
     }
 
-    Type ret = Eval::unalias(&self.eval, Eval::resolve(&self.eval, self.eval.current.type[0]).value);
+    Type ret = Eval::expand(&self.eval, Eval::resolve(&self.eval, self.eval.current.type[0]).value);
     Stat stat = Stat {
         .kind = StatKind::Return,
         .line = expr.line,
@@ -70,7 +70,7 @@ static func Transpiler::try_check(Transpiler* self, Expr* expr)
 // follow; 1 for a Maybe, 2 for a Result, 0 when its type is not known and nothing is written
 static func Transpiler::try_keep(Transpiler* self, Expr* expr) -> int
 {
-    Maybe<Type> type = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs));
+    Maybe<Type> type = Transpiler::kept(self, Eval::expr(&self.eval, expr.lhs));
     Buf         name = Buf {};
 
     if (type.kind == MaybeKind::Nothing)
@@ -146,4 +146,16 @@ func Transpiler::try_value(Transpiler* self, Expr* expr)
     Expr value = Transpiler::try_field(expr, "value");
 
     Transpiler::member(self, &value);
+}
+
+// type with its elc typedefs opened and its C ones kept, as C was written with them:
+// Maybe<Window> is Maybe_xlib_Window, never Maybe_unsigned_long
+func Transpiler::kept(Transpiler* self, Maybe<Type> type) -> Maybe<Type>
+{
+    if (type.kind == MaybeKind::Just)
+    {
+        type.value = Eval::expand(&self.eval, type.value);
+    }
+
+    return type;
 }

@@ -76,7 +76,8 @@ static func Transpiler::if_var(Transpiler* self, Stat* stat)
 {
     Decl*       decl = stat.init.decl;
     Expr*       expr = decl.body;
-    Maybe<Type> type = Eval::unalias_maybe(&self.eval, Eval::expr(&self.eval, expr.lhs));
+    // C typedefs kept: Maybe<Window> is Maybe_xlib_Window as m was made
+    Maybe<Type> type = Transpiler::kept(self, Eval::expr(&self.eval, expr.lhs));
     int         vars_len = self.eval.vars.len;
     Buf         name = Buf {};
 

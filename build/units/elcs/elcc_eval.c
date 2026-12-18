@@ -2238,7 +2238,12 @@ void Eval_format_ok(Eval* self, Expr* expr, Decl* func, String name, Dynarr_Mayb
 
 Maybe_Type Eval_field_type(Eval* self, Type owner, String name, int line)
 {
+    Type kept = Eval_expand(self, owner);
     owner = Eval_unalias(self, owner);
+    if (String_eq(kept.name, owner.name))
+    {
+        owner.args = kept.args;
+    }
     int index = Eval_find(self, DeclKind_Struct, owner.name);
     if (index < 0 && self->has_c && !Type_is_number(owner) && owner.is_ptr <= 1)
     {
@@ -2347,6 +2352,11 @@ static Maybe_Type Eval_index(Eval* self, Expr* expr)
     if (type.value.is_ptr == 0)
     {
         return Eval_index_at(self, expr, type.value);
+    }
+    Type kept = Eval_expand(self, Eval_expr(self, expr->lhs).value);
+    if (kept.is_ptr > 0)
+    {
+        type.value = kept;
     }
     type.value.is_ptr--;
     return type;
@@ -2860,8 +2870,8 @@ Type Eval_gives(Eval* self)
     {
         return Type_named("void");
     }
-    Maybe_Type type = Eval_unalias_maybe(self, Eval_resolve(self, self->current->type[0]));
-    return type.kind == MaybeKind_Just ? type.value : Type_named("void");
+    Maybe_Type type = Eval_resolve(self, self->current->type[0]);
+    return type.kind == MaybeKind_Just ? Eval_expand(self, type.value) : Type_named("void");
 }
 
 void Eval_struct_decl(Eval* self, Decl* decl)
