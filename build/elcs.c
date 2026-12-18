@@ -1529,8 +1529,8 @@ void Transpiler_value(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);
 void Transpiler_member(Transpiler* self, Expr* expr);
 void Transpiler_struct_lit(Transpiler* self, Expr* expr);
-String Transpiler_header(Transpiler* self);
-String Transpiler_source(Transpiler* self);
+String Transpiler_header(Transpiler* self, char* name);
+String Transpiler_source(Transpiler* self, char* name);
 void Transpiler_made(Transpiler* self, String c_name, String name);
 void Transpiler_made_func(Transpiler* self, String c_name, Decl* decl, Dynarr_Type args);
 void Transpiler_at(Transpiler* self, char* file, int line);
@@ -11823,13 +11823,13 @@ static void Transpiler_guard(Buf* out, char* unit)
     Buf_add(out, Transpiler_guard_name(unit));
 }
 
-String Transpiler_header(Transpiler* self)
+String Transpiler_header(Transpiler* self, char* name)
 {
     Buf h = (Buf){ 0 };
     Buf_add(&h, "#ifndef ");
-    Transpiler_guard(&h, self->unit);
+    Transpiler_guard(&h, name);
     Buf_add(&h, "\n#define ");
-    Transpiler_guard(&h, self->unit);
+    Transpiler_guard(&h, name);
     Buf_add(&h, "\n\n");
     Buf_add_str(&h, Buf_text(self->includes));
     for (int i = 0; i < self->deps.len; i++)
@@ -11847,11 +11847,11 @@ String Transpiler_header(Transpiler* self)
     return Buf_text(h);
 }
 
-String Transpiler_source(Transpiler* self)
+String Transpiler_source(Transpiler* self, char* name)
 {
     Buf c = (Buf){ 0 };
     Buf_add(&c, "#include \"");
-    Buf_add(&c, self->unit);
+    Buf_add(&c, name);
     Buf_add(&c, "\"\n\n");
     Buf_add_str(&c, Buf_text(self->locals));
     Buf_add(&c, "\n");

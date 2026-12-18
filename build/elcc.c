@@ -1451,8 +1451,8 @@ void Transpiler_value(Transpiler* self, Expr* expr);
 void Transpiler_path(Transpiler* self, Expr* expr);
 void Transpiler_member(Transpiler* self, Expr* expr);
 void Transpiler_struct_lit(Transpiler* self, Expr* expr);
-String Transpiler_header(Transpiler* self);
-String Transpiler_source(Transpiler* self);
+String Transpiler_header(Transpiler* self, char* name);
+String Transpiler_source(Transpiler* self, char* name);
 void Transpiler_made(Transpiler* self, String c_name, String name);
 void Transpiler_made_func(Transpiler* self, String c_name, Decl* decl, Dynarr_Type args);
 void Transpiler_at(Transpiler* self, char* file, int line);
@@ -1460,6 +1460,7 @@ int Run_main(int argc, char** argv);
 static void print_diag(Unit* unit, Diag diag);
 static int print_width(char* s, char* end);
 static void print_pad(char* s, char* end);
+static int write_pair(Unit* unit, char* out, int lines);
 static int print_diags(Unit* unit, Dynarr_Diag diags);
 static String source_name(char* unit);
 static int write_units(Unit* unit, char* dir, int lines);
@@ -2032,6 +2033,10 @@ int main(int argc, char** argv)
     {
         return write_units(&unit, files.data[1], lines);
     }
+    if (!String_has(String_from_c(Path_base(files.data[1])), '.'))
+    {
+        return write_pair(&unit, files.data[1], lines);
+    }
     Transpiler transpiler = Transpiler_new(&unit);
     transpiler.lines = lines;
     String c = Transpiler_run(&transpiler);
@@ -2040,6 +2045,33 @@ int main(int argc, char** argv)
         return 1;
     }
     if (!File_write(files.data[1], c))
+    {
+        print_usage();
+        return 1;
+    }
+    return 0;
+}
+
+static int write_pair(Unit* unit, char* out, int lines)
+{
+    Transpiler transpiler = Transpiler_new(unit);
+    Buf h = (Buf){ 0 };
+    Buf c = (Buf){ 0 };
+    char* name = Path_base(out);
+    transpiler.lines = lines;
+    Transpiler_write(&transpiler);
+    if (print_diags(unit, transpiler.diags))
+    {
+        return 1;
+    }
+    Buf_add(&h, out);
+    Buf_add(&h, ".h");
+    Buf_add(&c, out);
+    Buf_add(&c, ".c");
+    Buf header = (Buf){ 0 };
+    Buf_add(&header, name);
+    Buf_add(&header, ".h");
+    if (!File_write(h.data, Transpiler_header(&transpiler, header.data)) || !File_write(c.data, Transpiler_source(&transpiler, header.data)))
     {
         print_usage();
         return 1;
@@ -2087,7 +2119,7 @@ static int write_units(Unit* unit, char* dir, int lines)
         {
             return 1;
         }
-        if (!File_write(Path_join(dir, String_from_c(name)), Transpiler_header(&transpiler)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler)))
+        if (!File_write(Path_join(dir, String_from_c(name)), Transpiler_header(&transpiler, name)) || !File_write(Path_join(dir, source_name(name)), Transpiler_source(&transpiler, name)))
         {
             print_usage();
             return 1;
@@ -2098,7 +2130,8 @@ static int write_units(Unit* unit, char* dir, int lines)
 
 static void print_usage(void)
 {
-    fprintf(stderr, "usage: elcc [-g] [-I dir] [-D name[=value]] file.elc out.c, or out/ for a .c and .h per #header\n"
+    fprintf(stderr, "usage: elcc [-g] [-I dir] [-D name[=value]] file.elc out.c, out for out.h and out.c,\n"
+        "       or out/ for a .c and .h per #header\n"
         "       -g adds #line, -I dir is looked in first for C headers, -D defines a macro for them\n"
         "       elcc run [-I dir] [-D x] [cc flags] file.elc [args]: build with $CC (else tcc, else cc) and run\n"
         "       elcc --version\n");
@@ -11842,13 +11875,13 @@ static void Transpiler_guard(Buf* out, char* unit)
     Buf_add(out, Transpiler_guard_name(unit));
 }
 
-String Transpiler_header(Transpiler* self)
+String Transpiler_header(Transpiler* self, char* name)
 {
     Buf h = (Buf){ 0 };
     Buf_add(&h, "#ifndef ");
-    Transpiler_guard(&h, self->unit);
+    Transpiler_guard(&h, name);
     Buf_add(&h, "\n#define ");
-    Transpiler_guard(&h, self->unit);
+    Transpiler_guard(&h, name);
     Buf_add(&h, "\n\n");
     Buf_add_str(&h, Buf_text(self->includes));
     for (int i = 0; i < self->deps.len; i++)
@@ -11866,11 +11899,11 @@ String Transpiler_header(Transpiler* self)
     return Buf_text(h);
 }
 
-String Transpiler_source(Transpiler* self)
+String Transpiler_source(Transpiler* self, char* name)
 {
     Buf c = (Buf){ 0 };
     Buf_add(&c, "#include \"");
-    Buf_add(&c, self->unit);
+    Buf_add(&c, name);
     Buf_add(&c, "\"\n\n");
     Buf_add_str(&c, Buf_text(self->locals));
     Buf_add(&c, "\n");

@@ -22,15 +22,15 @@ static func Transpiler::guard(Buf* out, c_string unit)
     Buf::add(out, Transpiler::guard_name(unit));
 }
 
-// the .h of the unit: its types and the funcs other units can call; run write first
-func Transpiler::header(Transpiler* self) -> String
+// the .h named name: the types and the funcs other units or C files can call; run write first
+func Transpiler::header(Transpiler* self, c_string name) -> String
 {
     Buf h = Buf {};
 
     Buf::add(&h, "#ifndef ");
-    Transpiler::guard(&h, self.unit);
+    Transpiler::guard(&h, name);
     Buf::add(&h, "\n#define ");
-    Transpiler::guard(&h, self.unit);
+    Transpiler::guard(&h, name);
     Buf::add(&h, "\n\n");
     Buf::add_str(&h, Buf::text(self.includes));
 
@@ -51,13 +51,13 @@ func Transpiler::header(Transpiler* self) -> String
     return Buf::text(h);
 }
 
-// the .c of the unit: its func bodies; run write first
-func Transpiler::source(Transpiler* self) -> String
+// the .c that goes with the .h named name: the func bodies; run write first
+func Transpiler::source(Transpiler* self, c_string name) -> String
 {
     Buf c = Buf {};
 
     Buf::add(&c, "#include \"");
-    Buf::add(&c, self.unit);
+    Buf::add(&c, name);
     Buf::add(&c, "\"\n\n");
     Buf::add_str(&c, Buf::text(self.locals));
     Buf::add(&c, "\n");

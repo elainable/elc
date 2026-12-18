@@ -20,6 +20,7 @@ Needs make and tcc, else cc (`make CC=gcc` to choose). `make install` needs only
 
 ```
 elcc file.elc out.c           # one C file
+elcc file.elc out             # out.h and out.c: C files can #include "out.h" and link out.c
 elcc file.elc out/            # a .c and .h per #header
 elcc -g file.elc out.c        # with #line: gdb and C errors show .elc lines
 elcc -I dir file.elc out.c    # C headers in dir too: $(pkg-config --cflags-only-I x)

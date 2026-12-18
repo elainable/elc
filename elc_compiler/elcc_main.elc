@@ -132,7 +132,7 @@ inline {
 
 #define ELC_VERSION "0.1.0"
 
-// elcc [-g] [-I dir] [-D x] file.elc out.c, or out/; elcc run file.elc
+// elcc [-g] [-I dir] [-D x] file.elc out.c, out (out.h and out.c), or out/; elcc run file.elc
 func main(int argc, c_string* argv) -> int
 {
     if (argc == 2 && String::is(String::from_c(argv[1]), "--version"))
@@ -196,6 +196,11 @@ func main(int argc, c_string* argv) -> int
         return write_units(&unit, files.data[1], lines);
     }
 
+    if (!String::has(String::from_c(Path::base(files.data[1])), '.'))
+    {
+        return write_pair(&unit, files.data[1], lines);
+    }
+
     Transpiler transpiler = Transpiler::new(&unit);
 
     transpiler.lines = lines;
@@ -208,6 +213,44 @@ func main(int argc, c_string* argv) -> int
     }
 
     if (!File::write(files.data[1], c))
+    {
+        print_usage();
+
+        return 1;
+    }
+
+    return 0;
+}
+
+// build/ashwm -> build/ashwm.h and build/ashwm.c: the whole program, its public decls in the
+// .h, so C files can include it and link with the .c
+static func write_pair(Unit* unit, c_string out, int lines) -> int
+{
+    Transpiler  transpiler = Transpiler::new(unit);
+    Buf         h = Buf {};
+    Buf         c = Buf {};
+    c_string    name = Path::base(out);
+
+    transpiler.lines = lines;
+    Transpiler::write(&transpiler);
+
+    if (print_diags(unit, transpiler.diags))
+    {
+        return 1;
+    }
+
+    Buf::add(&h, out);
+    Buf::add(&h, ".h");
+    Buf::add(&c, out);
+    Buf::add(&c, ".c");
+
+    Buf header = Buf {};
+
+    Buf::add(&header, name);
+    Buf::add(&header, ".h");
+
+    if (!File::write(h.data, Transpiler::header(&transpiler, header.data))
+        || !File::write(c.data, Transpiler::source(&transpiler, header.data)))
     {
         print_usage();
 
@@ -269,8 +312,8 @@ static func write_units(Unit* unit, c_string dir, int lines) -> int
             return 1;
         }
 
-        if (!File::write(Path::join(dir, String::from_c(name)), Transpiler::header(&transpiler))
-            || !File::write(Path::join(dir, source_name(name)), Transpiler::source(&transpiler)))
+        if (!File::write(Path::join(dir, String::from_c(name)), Transpiler::header(&transpiler, name))
+            || !File::write(Path::join(dir, source_name(name)), Transpiler::source(&transpiler, name)))
         {
             print_usage();
 
@@ -283,7 +326,8 @@ static func write_units(Unit* unit, c_string dir, int lines) -> int
 
 static func print_usage()
 inline {
-    fprintf(stderr, "usage: elcc [-g] [-I dir] [-D name[=value]] file.elc out.c, or out/ for a .c and .h per #header\n"
+    fprintf(stderr, "usage: elcc [-g] [-I dir] [-D name[=value]] file.elc out.c, out for out.h and out.c,\n"
+        "       or out/ for a .c and .h per #header\n"
         "       -g adds #line, -I dir is looked in first for C headers, -D defines a macro for them\n"
         "       elcc run [-I dir] [-D x] [cc flags] file.elc [args]: build with $CC (else tcc, else cc) and run\n"
         "       elcc --version\n");
