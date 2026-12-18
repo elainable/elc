@@ -104,7 +104,22 @@ static func CReader::var(CReader* self, int start, int end)
         return;
     }
 
-    if (name <= start || CReader::find_at(self, start, end, ",") >= 0)
+    Dynarr<int> commas = CReader::commas(self, start, end);
+
+    // extern int a, *b;
+    if (commas.len > 0)
+    {
+        Dynarr<CDeclarator> names = CReader::names(self, start, end, commas);
+
+        for (int i = 0; i < names.len; i++)
+        {
+            CReader::global(self, names.data[i].at, names.data[i].type);
+        }
+
+        return;
+    }
+
+    if (name <= start)
     {
         return;
     }

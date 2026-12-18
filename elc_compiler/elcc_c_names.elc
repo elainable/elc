@@ -1,0 +1,85 @@
+#module "./elcc_unit.elc"
+
+// one name of `int a, *b, c[2];` and its own type
+struct CDeclarator
+{
+    int     at;
+    Type    type;
+}
+
+// the , that part the names of a declaration: at the top, not in ( ) [ ] { }
+func CReader::commas(CReader* self, int start, int end) -> Dynarr<int>
+{
+    Dynarr<int> out = Dynarr<int> {};
+
+    for (int i = start; i < end; i++)
+    {
+        if (CReader::is_open(self, i))
+        {
+            i = CReader::closing(self, i);
+        }
+        else if (CReader::is(self, i, ","))
+        {
+            Dynarr::push(&out, i);
+        }
+    }
+
+    return out;
+}
+
+// int a, *b, c[2]: the base type is read once and each name adds its own * and [ ]
+func CReader::names(CReader* self, int start, int end, Dynarr<int> commas) -> Dynarr<CDeclarator>
+{
+    Dynarr<CDeclarator> out = Dynarr<CDeclarator> {};
+    int                 base = CReader::name_at(self, start, commas.data[0]);
+
+    // the base ends at the first name, or before its * or (: int *a or int (*f)(int)
+    for (int i = start; i < commas.data[0]; i++)
+    {
+        if (CReader::is(self, i, "*") || CReader::is(self, i, "("))
+        {
+            base = i;
+            break;
+        }
+    }
+
+    if (base <= start)
+    {
+        return out;
+    }
+
+    for (int k = 0; k <= commas.len; k++)
+    {
+        int from = k == 0 ? base : commas.data[k - 1] + 1;
+        int to = k < commas.len ? commas.data[k] : end;
+        int name = CReader::name_at(self, from, to);
+
+        // a func pointer among the names: rare, skipped
+        if (name < from || CReader::find_at(self, from, to, "(") >= 0)
+        {
+            continue;
+        }
+
+        Type type = CReader::type(self, start, base);
+
+        for (int i = from; i < name; i++)
+        {
+            if (CReader::is(self, i, "*"))
+            {
+                type.is_ptr++;
+            }
+        }
+
+        if (CReader::find_at(self, name, to, "[") >= 0)
+        {
+            type.is_ptr++;
+        }
+
+        Dynarr::push(&out, CDeclarator {
+            .at = name,
+            .type = type,
+        });
+    }
+
+    return out;
+}

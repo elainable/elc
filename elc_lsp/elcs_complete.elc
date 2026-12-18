@@ -131,7 +131,7 @@ static func Complete::items(Doc* doc, int line, String before, Buf* out)
         // Point { .x = 1, . : a field of the literal
         if (receiver.len == 0)
         {
-            Complete::members(&eval, Look::literal(&eval, doc.text, before.data + before.len - 1), out);
+            Complete::members(&eval, Look::literal(&eval, doc, before.data + before.len - 1), out);
         }
         else
         {

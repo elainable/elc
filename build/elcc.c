@@ -332,6 +332,11 @@ typedef struct Maybe_int Maybe_int;
 #define ELC_TYPEDEF_Dynarr_Dynarr_PTok
 typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_CDeclarator
+#define ELC_TYPEDEF_Dynarr_CDeclarator
+typedef struct Dynarr_CDeclarator Dynarr_CDeclarator;
+#endif
+typedef struct CDeclarator CDeclarator;
 typedef struct RunFlags RunFlags;
 #ifndef ELC_TYPEDEF_Slice_String
 #define ELC_TYPEDEF_Slice_String
@@ -1170,6 +1175,23 @@ struct Dynarr_Dynarr_PTok
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_CDeclarator
+#define ELC_STRUCT_Dynarr_CDeclarator
+struct Dynarr_CDeclarator
+{
+    CDeclarator* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+struct CDeclarator
+{
+    int at;
+    Type type;
+};
+
 struct Inst
 {
     Decl* decl;
@@ -1419,6 +1441,8 @@ int CReader_body(CReader* self, int start, int end);
 void CReader_members(CReader* self, int open, int close);
 void CReader_global(CReader* self, int name, Type type);
 void CReader_fields(CReader* self, int start, int end, int index);
+Dynarr_int CReader_commas(CReader* self, int start, int end);
+Dynarr_CDeclarator CReader_names(CReader* self, int start, int end, Dynarr_int commas);
 void CReader_func(CReader* self, int start, int paren);
 Type CReader_param_type(CReader* self, int start, int end, int* name);
 Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name);
@@ -1841,6 +1865,7 @@ static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 static Maybe_PTok Dynarr_pop_PTok(Dynarr_PTok* self);
 static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values);
 static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self);
+static void Dynarr_push_CDeclarator(Dynarr_CDeclarator* self, CDeclarator value);
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value);
 static void Dynarr_extend_charp(Dynarr_charp* self, Slice_charp values);
 static Slice_charp Dynarr_slice_charp(Dynarr_charp* self);
@@ -9961,7 +9986,17 @@ static void CReader_var(CReader* self, int start, int end)
         CReader_type(self, start, end);
         return;
     }
-    if (name <= start || CReader_find_at(self, start, end, ",") >= 0)
+    Dynarr_int commas = CReader_commas(self, start, end);
+    if (commas.len > 0)
+    {
+        Dynarr_CDeclarator names = CReader_names(self, start, end, commas);
+        for (int i = 0; i < names.len; i++)
+        {
+            CReader_global(self, names.data[i].at, names.data[i].type);
+        }
+        return;
+    }
+    if (name <= start)
     {
         return;
     }
@@ -10050,6 +10085,17 @@ static void CReader_nested(CReader* self, int start, int end, int index)
 
 static void CReader_field(CReader* self, int start, int end, int index)
 {
+    Dynarr_int commas = CReader_commas(self, start, end);
+    if (commas.len > 0 && CReader_find_at(self, start, end, ":") < 0)
+    {
+        Dynarr_CDeclarator names = CReader_names(self, start, end, commas);
+        for (int i = 0; i < names.len; i++)
+        {
+            Field field = (Field){ .type = names.data[i].type, .name = CReader_text(self, names.data[i].at), .line = self->tokens.data[names.data[i].at].line, };
+            Dynarr_push_Field(&self->decls.data[index].fields, field);
+        }
+        return;
+    }
     int name = -1;
     Maybe_Type func = CReader_func_ptr(self, start, end, &name);
     if (func.kind == MaybeKind_Just && name >= 0)
@@ -10069,6 +10115,65 @@ static void CReader_field(CReader* self, int start, int end, int index)
         field.type.is_ptr++;
     }
     Dynarr_push_Field(&self->decls.data[index].fields, field);
+}
+
+Dynarr_int CReader_commas(CReader* self, int start, int end)
+{
+    Dynarr_int out = (Dynarr_int){ 0 };
+    for (int i = start; i < end; i++)
+    {
+        if (CReader_is_open(self, i))
+        {
+            i = CReader_closing(self, i);
+        }
+        else if (CReader_is(self, i, ","))
+        {
+            Dynarr_push_int(&out, i);
+        }
+    }
+    return out;
+}
+
+Dynarr_CDeclarator CReader_names(CReader* self, int start, int end, Dynarr_int commas)
+{
+    Dynarr_CDeclarator out = (Dynarr_CDeclarator){ 0 };
+    int base = CReader_name_at(self, start, commas.data[0]);
+    for (int i = start; i < commas.data[0]; i++)
+    {
+        if (CReader_is(self, i, "*") || CReader_is(self, i, "("))
+        {
+            base = i;
+            break;
+        }
+    }
+    if (base <= start)
+    {
+        return out;
+    }
+    for (int k = 0; k <= commas.len; k++)
+    {
+        int from = k == 0 ? base : commas.data[k - 1] + 1;
+        int to = k < commas.len ? commas.data[k] : end;
+        int name = CReader_name_at(self, from, to);
+        if (name < from || CReader_find_at(self, from, to, "(") >= 0)
+        {
+            continue;
+        }
+        Type type = CReader_type(self, start, base);
+        for (int i = from; i < name; i++)
+        {
+            if (CReader_is(self, i, "*"))
+            {
+                type.is_ptr++;
+            }
+        }
+        if (CReader_find_at(self, name, to, "[") >= 0)
+        {
+            type.is_ptr++;
+        }
+        Dynarr_push_CDeclarator(&out, (CDeclarator){ .at = name, .type = type, });
+    }
+    return out;
 }
 
 void CReader_func(CReader* self, int start, int paren)
@@ -13058,6 +13163,19 @@ static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values)
 static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self)
 {
     return Slice_of_PTok(self->data, self->len);
+}
+
+static void Dynarr_push_CDeclarator(Dynarr_CDeclarator* self, CDeclarator value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CDeclarator) * self->cap, sizeof(CDeclarator) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value)

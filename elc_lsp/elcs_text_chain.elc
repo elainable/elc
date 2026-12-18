@@ -165,7 +165,8 @@ func Text::literal_type(c_string text, c_string at) -> String
 
     c_string end = c;
 
-    while (c > text && Text::is_word(c[-1]))
+    // ashwm::Border {: the whole path
+    while (c > text && (Text::is_word(c[-1]) || c[-1] == ':'))
     {
         c = c - 1;
     }

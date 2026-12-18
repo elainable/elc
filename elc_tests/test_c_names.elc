@@ -1,0 +1,19 @@
+#include <stdio.h>
+#include <c/multi.h>
+
+// int a, *b, c[2] in a C header: every name, each with its own type
+func main() -> int
+{
+    struct pair p;
+
+    p.x = 1;
+    p.y = 2;
+    p.name = "pair";
+    p.n = 4;
+    pair_count = 5;
+    pair_last = &pair_count;
+    pair_seen[0] = 7;
+    printf("%d %s %d %d %d\n", p.x + p.y, p.name, p.n, *pair_last, pair_seen[0]);
+
+    return 0;
+}

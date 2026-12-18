@@ -45,9 +45,45 @@ static func Semantic::kind(Eval* eval, Token before, Token prev, Token tok, Toke
 
     if (String::is(prev.text, "::"))
     {
-        return Eval::is_enum_member(eval, before.text, name) ? 2 : 3;
+        if (Semantic::is_member(eval, before.text, name))
+        {
+            return 2;
+        }
+
+        // xlib::Window, ashwm::WM: what the name is, by its full name; only Type:: has funcs
+        if (Complete::is_ns(eval, before.text))
+        {
+            return Semantic::of(eval, Complete::full_name(eval, before.text, name), next);
+        }
+
+        return 3;
     }
 
+    return Semantic::of(eval, name, next);
+}
+
+// X of ns::Kind::X too, where the enum is named ns::Kind
+static func Semantic::is_member(Eval* eval, String owner, String name) -> int
+{
+    for (int i = 0; i < eval.decls.len; i++)
+    {
+        Decl* decl = &eval.decls.data[i];
+
+        if (decl.kind == DeclKind::Enum && Slice::has(Dynarr::slice(&decl.names), name)
+            && (String::eq(decl.name, owner) || (String::ends(decl.name, "::") == 0
+            && decl.name.len > owner.len + 2 && String::eq(String::sub(decl.name, decl.name.len - owner.len, decl.name.len), owner)
+            && decl.name.data[decl.name.len - owner.len - 1] == ':')))
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+// a name not after ::, or the full name of one after ns::
+static func Semantic::of(Eval* eval, String name, Token next) -> int
+{
     int var = Eval::find(eval, DeclKind::Var, name);
 
     // EOF is a value elc types, but C has it as a macro

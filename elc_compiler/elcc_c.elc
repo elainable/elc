@@ -11,6 +11,7 @@
 #include "./elcc_c_type.elc"
 #include "./elcc_c_decl.elc"
 #include "./elcc_c_field.elc"
+#include "./elcc_c_names.elc"
 #include "./elcc_c_func.elc"
 #include "./elcc_c_typedef.elc"
 #include "./elcc_c_macro.elc"

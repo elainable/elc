@@ -7,9 +7,9 @@ func Define::member(Eval* eval, String receiver, String name, Spot* spot) -> int
 }
 
 // Point { .x = 1 }: the field x of the struct the literal around at makes
-func Define::literal(Eval* eval, c_string text, c_string at, String name, Spot* spot) -> int
+func Define::literal(Eval* eval, Doc* doc, c_string at, String name, Spot* spot) -> int
 {
-    return Define::field(eval, Look::literal(eval, text, at), name, spot);
+    return Define::field(eval, Look::literal(eval, doc, at), name, spot);
 }
 
 // the field name of the struct decl, or of a nameless union in it

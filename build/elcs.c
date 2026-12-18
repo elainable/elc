@@ -327,6 +327,11 @@ typedef struct Maybe_int Maybe_int;
 #define ELC_TYPEDEF_Dynarr_Dynarr_PTok
 typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_CDeclarator
+#define ELC_TYPEDEF_Dynarr_CDeclarator
+typedef struct Dynarr_CDeclarator Dynarr_CDeclarator;
+#endif
+typedef struct CDeclarator CDeclarator;
 typedef struct Inst Inst;
 typedef struct Transpiler Transpiler;
 #ifndef ELC_TYPEDEF_Dynarr_Inst
@@ -1155,6 +1160,23 @@ struct Dynarr_Dynarr_PTok
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_CDeclarator
+#define ELC_STRUCT_Dynarr_CDeclarator
+struct Dynarr_CDeclarator
+{
+    CDeclarator* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
+struct CDeclarator
+{
+    int at;
+    Type type;
+};
+
 struct Inst
 {
     Decl* decl;
@@ -1497,6 +1519,8 @@ int CReader_body(CReader* self, int start, int end);
 void CReader_members(CReader* self, int open, int close);
 void CReader_global(CReader* self, int name, Type type);
 void CReader_fields(CReader* self, int start, int end, int index);
+Dynarr_int CReader_commas(CReader* self, int start, int end);
+Dynarr_CDeclarator CReader_names(CReader* self, int start, int end, Dynarr_int commas);
 void CReader_func(CReader* self, int start, int paren);
 Type CReader_param_type(CReader* self, int start, int end, int* name);
 Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name);
@@ -1561,7 +1585,7 @@ Doc Server_file(Server* self, char* path);
 Eval Look_eval(Doc* doc, int line);
 int Look_var(Eval* eval, String name);
 Decl* Look_struct_of(Eval* eval, String text);
-Decl* Look_literal(Eval* eval, char* text, char* at);
+Decl* Look_literal(Eval* eval, Doc* doc, char* at);
 int Look_impl_of(Eval* eval, int index, String after);
 Buf Complete_run(Doc* doc, int line, int column);
 void Complete_files(Doc* doc, char* prefix, Buf* out);
@@ -1578,7 +1602,7 @@ String Define_name(Doc* doc, int line, int column);
 int Define_spot(Doc* doc, int line, int column, Spot* spot);
 Buf Define_run(Doc* doc, int line, int column);
 int Define_member(Eval* eval, String receiver, String name, Spot* spot);
-int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot);
+int Define_literal(Eval* eval, Doc* doc, char* at, String name, Spot* spot);
 int Define_scoped(Eval* eval, String scope, String name, String after, Spot* spot);
 int Define_declared(Eval* eval, Doc* doc, int line, String name, Spot* spot);
 int Define_word(Eval* eval, Doc* doc, String name, Spot* spot);
@@ -1957,6 +1981,8 @@ static void Rename_range(Buf* out, int line, int start, int end);
 static void Rename_file(Buf* out, Dynarr_Place places, char* path, String name);
 static int Semantic_is_keyword(String name);
 static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next);
+static int Semantic_is_member(Eval* eval, String owner, String name);
+static int Semantic_of(Eval* eval, String name, Token next);
 static int Semantic_column(char* text, char* at);
 static void Server_respond(String id, char* result);
 static void Server_roots(Server* self, char* body);
@@ -2030,6 +2056,7 @@ static void Dynarr_push_Dynarr_PTok(Dynarr_Dynarr_PTok* self, Dynarr_PTok value)
 static Maybe_PTok Dynarr_pop_PTok(Dynarr_PTok* self);
 static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values);
 static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self);
+static void Dynarr_push_CDeclarator(Dynarr_CDeclarator* self, CDeclarator value);
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value);
 static Maybe_String Maybe_nothing_String(void);
 static Maybe_String Maybe_just_String(String value);
@@ -9897,7 +9924,17 @@ static void CReader_var(CReader* self, int start, int end)
         CReader_type(self, start, end);
         return;
     }
-    if (name <= start || CReader_find_at(self, start, end, ",") >= 0)
+    Dynarr_int commas = CReader_commas(self, start, end);
+    if (commas.len > 0)
+    {
+        Dynarr_CDeclarator names = CReader_names(self, start, end, commas);
+        for (int i = 0; i < names.len; i++)
+        {
+            CReader_global(self, names.data[i].at, names.data[i].type);
+        }
+        return;
+    }
+    if (name <= start)
     {
         return;
     }
@@ -9986,6 +10023,17 @@ static void CReader_nested(CReader* self, int start, int end, int index)
 
 static void CReader_field(CReader* self, int start, int end, int index)
 {
+    Dynarr_int commas = CReader_commas(self, start, end);
+    if (commas.len > 0 && CReader_find_at(self, start, end, ":") < 0)
+    {
+        Dynarr_CDeclarator names = CReader_names(self, start, end, commas);
+        for (int i = 0; i < names.len; i++)
+        {
+            Field field = (Field){ .type = names.data[i].type, .name = CReader_text(self, names.data[i].at), .line = self->tokens.data[names.data[i].at].line, };
+            Dynarr_push_Field(&self->decls.data[index].fields, field);
+        }
+        return;
+    }
     int name = -1;
     Maybe_Type func = CReader_func_ptr(self, start, end, &name);
     if (func.kind == MaybeKind_Just && name >= 0)
@@ -10005,6 +10053,65 @@ static void CReader_field(CReader* self, int start, int end, int index)
         field.type.is_ptr++;
     }
     Dynarr_push_Field(&self->decls.data[index].fields, field);
+}
+
+Dynarr_int CReader_commas(CReader* self, int start, int end)
+{
+    Dynarr_int out = (Dynarr_int){ 0 };
+    for (int i = start; i < end; i++)
+    {
+        if (CReader_is_open(self, i))
+        {
+            i = CReader_closing(self, i);
+        }
+        else if (CReader_is(self, i, ","))
+        {
+            Dynarr_push_int(&out, i);
+        }
+    }
+    return out;
+}
+
+Dynarr_CDeclarator CReader_names(CReader* self, int start, int end, Dynarr_int commas)
+{
+    Dynarr_CDeclarator out = (Dynarr_CDeclarator){ 0 };
+    int base = CReader_name_at(self, start, commas.data[0]);
+    for (int i = start; i < commas.data[0]; i++)
+    {
+        if (CReader_is(self, i, "*") || CReader_is(self, i, "("))
+        {
+            base = i;
+            break;
+        }
+    }
+    if (base <= start)
+    {
+        return out;
+    }
+    for (int k = 0; k <= commas.len; k++)
+    {
+        int from = k == 0 ? base : commas.data[k - 1] + 1;
+        int to = k < commas.len ? commas.data[k] : end;
+        int name = CReader_name_at(self, from, to);
+        if (name < from || CReader_find_at(self, from, to, "(") >= 0)
+        {
+            continue;
+        }
+        Type type = CReader_type(self, start, base);
+        for (int i = from; i < name; i++)
+        {
+            if (CReader_is(self, i, "*"))
+            {
+                type.is_ptr++;
+            }
+        }
+        if (CReader_find_at(self, name, to, "[") >= 0)
+        {
+            type.is_ptr++;
+        }
+        Dynarr_push_CDeclarator(&out, (CDeclarator){ .at = name, .type = type, });
+    }
+    return out;
 }
 
 void CReader_func(CReader* self, int start, int paren)
@@ -12586,7 +12693,7 @@ String Text_literal_type(char* text, char* at)
         }
     }
     char* end = c;
-    while (c > text && Text_is_word(c[-1]))
+    while (c > text && (Text_is_word(c[-1]) || c[-1] == ':'))
     {
         c = c - 1;
     }
@@ -12715,9 +12822,9 @@ Decl* Look_struct_of(Eval* eval, String text)
     return &eval->decls.data[index];
 }
 
-Decl* Look_literal(Eval* eval, char* text, char* at)
+Decl* Look_literal(Eval* eval, Doc* doc, char* at)
 {
-    String type = Text_literal_type(text, at);
+    String type = Complete_seen_path(eval, doc->path, Text_literal_type(doc->text, at));
     if (type.len == 0)
     {
         return 0;
@@ -12874,7 +12981,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
         String receiver = Text_receiver(String_head(before, before.len - 1));
         if (receiver.len == 0)
         {
-            Complete_members(&eval, Look_literal(&eval, doc->text, before.data + before.len - 1), out);
+            Complete_members(&eval, Look_literal(&eval, doc, before.data + before.len - 1), out);
         }
         else
         {
@@ -13564,7 +13671,7 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         String receiver = Text_receiver(before);
         if (receiver.len == 0)
         {
-            return Define_literal(&eval, doc->text, before.data + before.len, name, spot);
+            return Define_literal(&eval, doc, before.data + before.len, name, spot);
         }
         return Define_member(&eval, receiver, name, spot);
     }
@@ -13697,9 +13804,9 @@ int Define_member(Eval* eval, String receiver, String name, Spot* spot)
     return Define_field(eval, Look_struct_of(eval, receiver), name, spot);
 }
 
-int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot)
+int Define_literal(Eval* eval, Doc* doc, char* at, String name, Spot* spot)
 {
-    return Define_field(eval, Look_literal(eval, text, at), name, spot);
+    return Define_field(eval, Look_literal(eval, doc, at), name, spot);
 }
 
 static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot)
@@ -14596,8 +14703,34 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
     }
     if (String_is(prev.text, "::"))
     {
-        return Eval_is_enum_member(eval, before.text, name) ? 2 : 3;
+        if (Semantic_is_member(eval, before.text, name))
+        {
+            return 2;
+        }
+        if (Complete_is_ns(eval, before.text))
+        {
+            return Semantic_of(eval, Complete_full_name(eval, before.text, name), next);
+        }
+        return 3;
     }
+    return Semantic_of(eval, name, next);
+}
+
+static int Semantic_is_member(Eval* eval, String owner, String name)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->kind == DeclKind_Enum && Slice_has_String(Dynarr_slice_String(&decl->names), name) && (String_eq(decl->name, owner) || (String_ends(decl->name, "::") == 0 && decl->name.len > owner.len + 2 && String_eq(String_sub(decl->name, decl->name.len - owner.len, decl->name.len), owner) && decl->name.data[decl->name.len - owner.len - 1] == ':')))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int Semantic_of(Eval* eval, String name, Token next)
+{
     int var = Eval_find(eval, DeclKind_Var, name);
     if (Eval_find(eval, DeclKind_Macro, name) >= 0 || (var >= 0 && eval->decls.data[var].is_macro))
     {
@@ -15597,6 +15730,19 @@ static void Dynarr_extend_PTok(Dynarr_PTok* self, Slice_PTok values)
 static Slice_PTok Dynarr_slice_PTok(Dynarr_PTok* self)
 {
     return Slice_of_PTok(self->data, self->len);
+}
+
+static void Dynarr_push_CDeclarator(Dynarr_CDeclarator* self, CDeclarator value)
+{
+    if (self->len == self->cap)
+    {
+        int cap = self->cap > 0 ? self->cap * 2 : 4;
+
+        self->data = Alloc_resize(self->alloc, self->data, sizeof(CDeclarator) * self->cap, sizeof(CDeclarator) * cap);
+        self->cap = cap;
+    }
+
+    self->data[self->len++] = value;
 }
 
 static void Dynarr_push_Inst(Dynarr_Inst* self, Inst value)

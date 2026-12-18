@@ -60,6 +60,8 @@ static void Rename_range(Buf* out, int line, int start, int end);
 static void Rename_file(Buf* out, Dynarr_Place places, char* path, String name);
 static int Semantic_is_keyword(String name);
 static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token next);
+static int Semantic_is_member(Eval* eval, String owner, String name);
+static int Semantic_of(Eval* eval, String name, Token next);
 static int Semantic_column(char* text, char* at);
 static void Server_respond(String id, char* result);
 static void Server_roots(Server* self, char* body);
@@ -613,7 +615,7 @@ String Text_literal_type(char* text, char* at)
         }
     }
     char* end = c;
-    while (c > text && Text_is_word(c[-1]))
+    while (c > text && (Text_is_word(c[-1]) || c[-1] == ':'))
     {
         c = c - 1;
     }
@@ -742,9 +744,9 @@ Decl* Look_struct_of(Eval* eval, String text)
     return &eval->decls.data[index];
 }
 
-Decl* Look_literal(Eval* eval, char* text, char* at)
+Decl* Look_literal(Eval* eval, Doc* doc, char* at)
 {
-    String type = Text_literal_type(text, at);
+    String type = Complete_seen_path(eval, doc->path, Text_literal_type(doc->text, at));
     if (type.len == 0)
     {
         return 0;
@@ -901,7 +903,7 @@ static void Complete_items(Doc* doc, int line, String before, Buf* out)
         String receiver = Text_receiver(String_head(before, before.len - 1));
         if (receiver.len == 0)
         {
-            Complete_members(&eval, Look_literal(&eval, doc->text, before.data + before.len - 1), out);
+            Complete_members(&eval, Look_literal(&eval, doc, before.data + before.len - 1), out);
         }
         else
         {
@@ -1591,7 +1593,7 @@ int Define_spot(Doc* doc, int line, int column, Spot* spot)
         String receiver = Text_receiver(before);
         if (receiver.len == 0)
         {
-            return Define_literal(&eval, doc->text, before.data + before.len, name, spot);
+            return Define_literal(&eval, doc, before.data + before.len, name, spot);
         }
         return Define_member(&eval, receiver, name, spot);
     }
@@ -1724,9 +1726,9 @@ int Define_member(Eval* eval, String receiver, String name, Spot* spot)
     return Define_field(eval, Look_struct_of(eval, receiver), name, spot);
 }
 
-int Define_literal(Eval* eval, char* text, char* at, String name, Spot* spot)
+int Define_literal(Eval* eval, Doc* doc, char* at, String name, Spot* spot)
 {
-    return Define_field(eval, Look_literal(eval, text, at), name, spot);
+    return Define_field(eval, Look_literal(eval, doc, at), name, spot);
 }
 
 static int Define_field(Eval* eval, Decl* decl, String name, Spot* spot)
@@ -2623,8 +2625,34 @@ static int Semantic_kind(Eval* eval, Token before, Token prev, Token tok, Token 
     }
     if (String_is(prev.text, "::"))
     {
-        return Eval_is_enum_member(eval, before.text, name) ? 2 : 3;
+        if (Semantic_is_member(eval, before.text, name))
+        {
+            return 2;
+        }
+        if (Complete_is_ns(eval, before.text))
+        {
+            return Semantic_of(eval, Complete_full_name(eval, before.text, name), next);
+        }
+        return 3;
     }
+    return Semantic_of(eval, name, next);
+}
+
+static int Semantic_is_member(Eval* eval, String owner, String name)
+{
+    for (int i = 0; i < eval->decls.len; i++)
+    {
+        Decl* decl = &eval->decls.data[i];
+        if (decl->kind == DeclKind_Enum && Slice_has_String(Dynarr_slice_String(&decl->names), name) && (String_eq(decl->name, owner) || (String_ends(decl->name, "::") == 0 && decl->name.len > owner.len + 2 && String_eq(String_sub(decl->name, decl->name.len - owner.len, decl->name.len), owner) && decl->name.data[decl->name.len - owner.len - 1] == ':')))
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int Semantic_of(Eval* eval, String name, Token next)
+{
     int var = Eval_find(eval, DeclKind_Var, name);
     if (Eval_find(eval, DeclKind_Macro, name) >= 0 || (var >= 0 && eval->decls.data[var].is_macro))
     {

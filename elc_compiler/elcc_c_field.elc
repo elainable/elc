@@ -106,9 +106,29 @@ static func CReader::nested(CReader* self, int start, int end, int index)
     Dynarr::push(&self.decls.data[index].fields, field);
 }
 
-// `int x;` and `int (*f)(int);`; bitfields and `int a, b;` are skipped
+// `int x;`, `int a, *b;` and `int (*f)(int);`; bitfields are skipped
 static func CReader::field(CReader* self, int start, int end, int index)
 {
+    Dynarr<int> commas = CReader::commas(self, start, end);
+
+    if (commas.len > 0 && CReader::find_at(self, start, end, ":") < 0)
+    {
+        Dynarr<CDeclarator> names = CReader::names(self, start, end, commas);
+
+        for (int i = 0; i < names.len; i++)
+        {
+            Field field = Field {
+                .type = names.data[i].type,
+                .name = CReader::text(self, names.data[i].at),
+                .line = self.tokens.data[names.data[i].at].line,
+            };
+
+            Dynarr::push(&self.decls.data[index].fields, field);
+        }
+
+        return;
+    }
+
     int         name = -1;
     Maybe<Type> func = CReader::func_ptr(self, start, end, &name);
 

@@ -180,6 +180,11 @@ typedef struct Maybe_int Maybe_int;
 #define ELC_TYPEDEF_Dynarr_Dynarr_PTok
 typedef struct Dynarr_Dynarr_PTok Dynarr_Dynarr_PTok;
 #endif
+#ifndef ELC_TYPEDEF_Dynarr_CDeclarator
+#define ELC_TYPEDEF_Dynarr_CDeclarator
+typedef struct Dynarr_CDeclarator Dynarr_CDeclarator;
+#endif
+typedef struct CDeclarator CDeclarator;
 #ifndef ELC_TYPEDEF_Maybe_Type
 #define ELC_TYPEDEF_Maybe_Type
 typedef struct Maybe_Type Maybe_Type;
@@ -655,6 +660,17 @@ struct Dynarr_Dynarr_PTok
 };
 #endif
 
+#ifndef ELC_STRUCT_Dynarr_CDeclarator
+#define ELC_STRUCT_Dynarr_CDeclarator
+struct Dynarr_CDeclarator
+{
+    CDeclarator* data;
+    int len;
+    int cap;
+    Alloc alloc;
+};
+#endif
+
 #ifndef ELC_STRUCT_Maybe_Type
 #define ELC_STRUCT_Maybe_Type
 struct Maybe_Type
@@ -663,6 +679,12 @@ struct Maybe_Type
     Type value;
 };
 #endif
+
+struct CDeclarator
+{
+    int at;
+    Type type;
+};
 
 #ifndef ELC_STRUCT_Slice_String
 #define ELC_STRUCT_Slice_String
@@ -745,6 +767,8 @@ int CReader_body(CReader* self, int start, int end);
 void CReader_members(CReader* self, int open, int close);
 void CReader_global(CReader* self, int name, Type type);
 void CReader_fields(CReader* self, int start, int end, int index);
+Dynarr_int CReader_commas(CReader* self, int start, int end);
+Dynarr_CDeclarator CReader_names(CReader* self, int start, int end, Dynarr_int commas);
 void CReader_func(CReader* self, int start, int paren);
 Type CReader_param_type(CReader* self, int start, int end, int* name);
 Maybe_Type CReader_func_ptr(CReader* self, int start, int end, int* name);

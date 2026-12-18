@@ -94,7 +94,7 @@ func Define::spot(Doc* doc, int line, int column, Spot* spot) -> int
         // .x = 1 in Point { ... }
         if (receiver.len == 0)
         {
-            return Define::literal(&eval, doc.text, before.data + before.len, name, spot);
+            return Define::literal(&eval, doc, before.data + before.len, name, spot);
         }
 
         return Define::member(&eval, receiver, name, spot);
