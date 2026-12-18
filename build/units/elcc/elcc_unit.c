@@ -23,6 +23,7 @@ static String NsPass_unalias(NsPass* self, String name);
 static String NsPass_use_key(String ns, String name);
 static String NsPass_seen(NsPass* self, String name);
 static String NsPass_seen_type(NsPass* self, String name);
+static String NsPass_c_first_name(NsPass* self, String name);
 static NsNames* NsPass_space(NsPass* self, String ns);
 static int NsPass_is_type(Decl* decl);
 static void NsPass_add(NsPass* self, Decl* decl);
@@ -117,6 +118,7 @@ static void HashMap_set_String_String(HashMap_String_String* self, String key, S
 static int HashSet_has_String(HashSet_String* self, String key);
 static Maybe_String HashMap_get_String_String(HashMap_String_String* self, String key);
 static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value);
+static int HashMap_has_String_String(HashMap_String_String* self, String key);
 static int Slice_has_String(Slice_String self, String value);
 static Slice_String Dynarr_slice_String(Dynarr_String* self);
 static void Dynarr_push_Type(Dynarr_Type* self, Type value);
@@ -738,6 +740,30 @@ static String NsPass_seen_type(NsPass* self, String name)
     return Ns_name(full, String_sub(name, at + 2, name.len));
 }
 
+static String NsPass_c_first_name(NsPass* self, String name)
+{
+    int at = -1;
+    for (int i = 0; i + 1 < name.len; i++)
+    {
+        if (name.data[i] == ':' && name.data[i + 1] == ':')
+        {
+            at = i;
+        }
+    }
+    if (at < 0)
+    {
+        return name;
+    }
+    String ns = String_head(name, at);
+    String rest = String_sub(name, at + 2, name.len);
+    Maybe_String first = HashMap_get_String_String(&self->c_first, rest);
+    if (first.kind == MaybeKind_Nothing || String_eq(first.value, ns) || !NsPass_space(self, ns)->is_c)
+    {
+        return name;
+    }
+    return Ns_name(first.value, rest);
+}
+
 static NsNames* NsPass_space(NsPass* self, String ns)
 {
     for (int i = 0; i < self->spaces.len; i++)
@@ -768,6 +794,10 @@ static void NsPass_add(NsPass* self, Decl* decl)
     }
     NsNames* own = NsPass_space(self, decl->ns);
     own->is_c = own->is_c || decl->is_c;
+    if (decl->is_c && NsPass_is_type(decl) && decl->kind != DeclKind_Trait && !HashMap_has_String_String(&self->c_first, decl->name))
+    {
+        HashMap_set_String_String(&self->c_first, decl->name, decl->ns);
+    }
     if (NsPass_is_type(decl))
     {
         HashSet_add_String(&own->types, decl->name);
@@ -828,6 +858,7 @@ static Type NsPass_type(NsPass* self, Type type)
     {
         type.name = NsPass_c_type(self, type.name);
     }
+    type.name = NsPass_c_first_name(self, type.name);
     for (int i = 0; i < type.args.len; i++)
     {
         Dynarr_push_Type(&args, NsPass_type(self, type.args.data[i]));
@@ -3431,6 +3462,11 @@ static void Dynarr_push_NsNames(Dynarr_NsNames* self, NsNames value)
     }
 
     self->data[self->len++] = value;
+}
+
+static int HashMap_has_String_String(HashMap_String_String* self, String key)
+{
+    return HashMap_find_String_String(self, key) >= 0;
 }
 
 static int Slice_has_String(Slice_String self, String value)

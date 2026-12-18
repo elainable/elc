@@ -41,7 +41,13 @@ static func Transpiler::arg_types(Transpiler* self, Expr* call) -> Dynarr<Maybe<
     {
         Maybe<Type> type = Eval::expr(&self.eval, &call.args.data[i]);
 
-        Dynarr::push(&types, Eval::unalias_maybe(&self.eval, type));
+        // C typedefs kept, as in Eval::args, so the copy's name is the struct's: Dynarr_xlib_Window
+        if (type.kind == MaybeKind::Just)
+        {
+            type.value = Eval::expand(&self.eval, type.value);
+        }
+
+        Dynarr::push(&types, type);
     }
 
     return types;

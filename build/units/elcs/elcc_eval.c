@@ -1547,6 +1547,8 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     }
     if (String_is(expr->text, "&"))
     {
+        type = Eval_expr(self, expr->lhs);
+        type.value = Eval_expand(self, type.value);
         type.value.is_ptr++;
     }
     else if (String_is(expr->text, "*"))
@@ -1938,7 +1940,11 @@ static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
             want = Type_erase(func->fields.data[i].type, func->generics);
         }
         Maybe_Type got = Eval_expr_to(self, &expr->args.data[i], want.kind == MaybeKind_Just ? want.value : (Type){ 0 });
-        Dynarr_push_Maybe_Type(&types, Eval_unalias_maybe(self, got));
+        if (got.kind == MaybeKind_Just)
+        {
+            got.value = Eval_expand(self, got.value);
+        }
+        Dynarr_push_Maybe_Type(&types, got);
         if (func != 0 && i < func->fields.len)
         {
             Eval_check(self, expr->args.data[i].line, expr->args.data[i].span, want, got);

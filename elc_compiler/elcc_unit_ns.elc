@@ -31,6 +31,10 @@ struct NsPass
     // as C has one FILE; std::div_t is div_t then
     HashSet<String>     c_types;
 
+    // a C type to the first namespace that has it: Display of #import xlib <X11/Xlib.h> and
+    // #import xutil <X11/Xutil.h> is xlib::Display in both, as C has one Display
+    HashMap<String, String> c_first;
+
     // the decl being written, its namespace (0 when global), the locals seen in it so far
     Decl*               decl;
     NsNames*            own;
@@ -208,6 +212,36 @@ static func NsPass::seen_type(NsPass* self, String name) -> String
     return Ns::name(full, String::sub(name, at + 2, name.len));
 }
 
+// xutil::Display -> xlib::Display when xlib had Display first; a C namespace's types only
+static func NsPass::c_first_name(NsPass* self, String name) -> String
+{
+    int at = -1;
+
+    for (int i = 0; i + 1 < name.len; i++)
+    {
+        if (name.data[i] == ':' && name.data[i + 1] == ':')
+        {
+            at = i;
+        }
+    }
+
+    if (at < 0)
+    {
+        return name;
+    }
+
+    String          ns = String::head(name, at);
+    String          rest = String::sub(name, at + 2, name.len);
+    Maybe<String>   first = HashMap::get(&self.c_first, rest);
+
+    if (first.kind == MaybeKind::Nothing || String::eq(first.value, ns) || !NsPass::space(self, ns).is_c)
+    {
+        return name;
+    }
+
+    return Ns::name(first.value, rest);
+}
+
 static func NsPass::space(NsPass* self, String ns) -> NsNames*
 {
     for (int i = 0; i < self.spaces.len; i++)
@@ -246,6 +280,11 @@ static func NsPass::add(NsPass* self, Decl* decl)
     NsNames* own = NsPass::space(self, decl.ns);
 
     own.is_c = own.is_c || decl.is_c;
+
+    if (decl.is_c && NsPass::is_type(decl) && decl.kind != DeclKind::Trait && !HashMap::has(&self.c_first, decl.name))
+    {
+        HashMap::set(&self.c_first, decl.name, decl.ns);
+    }
 
     if (NsPass::is_type(decl))
     {
@@ -317,6 +356,8 @@ static func NsPass::type(NsPass* self, Type type) -> Type
     {
         type.name = NsPass::c_type(self, type.name);
     }
+
+    type.name = NsPass::c_first_name(self, type.name);
 
     for (int i = 0; i < type.args.len; i++)
     {

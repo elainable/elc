@@ -17,7 +17,13 @@ static func Eval::args(Eval* self, Expr* expr, Decl* func) -> Dynarr<Maybe<Type>
 
         Maybe<Type> got = Eval::expr_to(self, &expr.args.data[i], want.kind == MaybeKind::Just ? want.value : Type {});
 
-        Dynarr::push(&types, Eval::unalias_maybe(self, got));
+        // C typedefs kept, as a struct's type args keep them: Dynarr<Window> is one C type
+        if (got.kind == MaybeKind::Just)
+        {
+            got.value = Eval::expand(self, got.value);
+        }
+
+        Dynarr::push(&types, got);
 
         if (func != 0 && i < func.fields.len)
         {

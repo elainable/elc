@@ -1,0 +1,24 @@
+#import out <stdio.h>
+#import err <stdio.h>
+#import std <stddef.h>
+#include <elcl/dynarr.elc>
+
+// FILE of two imports of one header is one C type; a Dynarr of a C typedef is one C struct
+typedef std::size_t Size;
+
+func say(err::FILE* to, char* text)
+{
+    out::fprintf(to, "%s\n", text);
+}
+
+func main() -> int
+{
+    Dynarr<Size> sizes = Dynarr<Size> {};
+
+    Dynarr::push(&sizes, 3);
+    Dynarr::push(&sizes, 4);
+    say(out::stdout, "one FILE");
+    out::printf("%d %d\n", sizes.len, (int)(sizes.data[0] + sizes.data[1]));
+
+    return 0;
+}

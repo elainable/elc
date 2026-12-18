@@ -427,6 +427,7 @@ struct NsPass
     Dynarr_NsAlias aliases;
     Dynarr_NsNames spaces;
     HashSet_String c_types;
+    HashMap_String_String c_first;
     Decl* decl;
     NsNames* own;
     HashSet_String locals;

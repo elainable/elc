@@ -26,8 +26,11 @@ static func Eval::unary(Eval* self, Expr* expr) -> Maybe<Type>
         Eval::writable(self, expr.lhs, type);
     }
 
+    // &x keeps the C typedefs of x: &windows is Dynarr<Window>*, the type windows was made as
     if (String::is(expr.text, "&"))
     {
+        type = Eval::expr(self, expr.lhs);
+        type.value = Eval::expand(self, type.value);
         type.value.is_ptr++;
     }
     else if (String::is(expr.text, "*"))

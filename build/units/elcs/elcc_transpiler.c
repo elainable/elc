@@ -1494,7 +1494,11 @@ static Dynarr_Maybe_Type Transpiler_arg_types(Transpiler* self, Expr* call)
     for (int i = 0; i < call->args.len; i++)
     {
         Maybe_Type type = Eval_expr(&self->eval, &call->args.data[i]);
-        Dynarr_push_Maybe_Type(&types, Eval_unalias_maybe(&self->eval, type));
+        if (type.kind == MaybeKind_Just)
+        {
+            type.value = Eval_expand(&self->eval, type.value);
+        }
+        Dynarr_push_Maybe_Type(&types, type);
     }
     return types;
 }

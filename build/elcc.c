@@ -998,6 +998,7 @@ struct NsPass
     Dynarr_NsAlias aliases;
     Dynarr_NsNames spaces;
     HashSet_String c_types;
+    HashMap_String_String c_first;
     Decl* decl;
     NsNames* own;
     HashSet_String locals;
@@ -1660,6 +1661,7 @@ static String NsPass_unalias(NsPass* self, String name);
 static String NsPass_use_key(String ns, String name);
 static String NsPass_seen(NsPass* self, String name);
 static String NsPass_seen_type(NsPass* self, String name);
+static String NsPass_c_first_name(NsPass* self, String name);
 static NsNames* NsPass_space(NsPass* self, String ns);
 static int NsPass_is_type(Decl* decl);
 static void NsPass_add(NsPass* self, Decl* decl);
@@ -6117,6 +6119,8 @@ static Maybe_Type Eval_unary(Eval* self, Expr* expr)
     }
     if (String_is(expr->text, "&"))
     {
+        type = Eval_expr(self, expr->lhs);
+        type.value = Eval_expand(self, type.value);
         type.value.is_ptr++;
     }
     else if (String_is(expr->text, "*"))
@@ -6508,7 +6512,11 @@ static Dynarr_Maybe_Type Eval_args(Eval* self, Expr* expr, Decl* func)
             want = Type_erase(func->fields.data[i].type, func->generics);
         }
         Maybe_Type got = Eval_expr_to(self, &expr->args.data[i], want.kind == MaybeKind_Just ? want.value : (Type){ 0 });
-        Dynarr_push_Maybe_Type(&types, Eval_unalias_maybe(self, got));
+        if (got.kind == MaybeKind_Just)
+        {
+            got.value = Eval_expand(self, got.value);
+        }
+        Dynarr_push_Maybe_Type(&types, got);
         if (func != 0 && i < func->fields.len)
         {
             Eval_check(self, expr->args.data[i].line, expr->args.data[i].span, want, got);
@@ -7948,6 +7956,30 @@ static String NsPass_seen_type(NsPass* self, String name)
     return Ns_name(full, String_sub(name, at + 2, name.len));
 }
 
+static String NsPass_c_first_name(NsPass* self, String name)
+{
+    int at = -1;
+    for (int i = 0; i + 1 < name.len; i++)
+    {
+        if (name.data[i] == ':' && name.data[i + 1] == ':')
+        {
+            at = i;
+        }
+    }
+    if (at < 0)
+    {
+        return name;
+    }
+    String ns = String_head(name, at);
+    String rest = String_sub(name, at + 2, name.len);
+    Maybe_String first = HashMap_get_String_String(&self->c_first, rest);
+    if (first.kind == MaybeKind_Nothing || String_eq(first.value, ns) || !NsPass_space(self, ns)->is_c)
+    {
+        return name;
+    }
+    return Ns_name(first.value, rest);
+}
+
 static NsNames* NsPass_space(NsPass* self, String ns)
 {
     for (int i = 0; i < self->spaces.len; i++)
@@ -7978,6 +8010,10 @@ static void NsPass_add(NsPass* self, Decl* decl)
     }
     NsNames* own = NsPass_space(self, decl->ns);
     own->is_c = own->is_c || decl->is_c;
+    if (decl->is_c && NsPass_is_type(decl) && decl->kind != DeclKind_Trait && !HashMap_has_String_String(&self->c_first, decl->name))
+    {
+        HashMap_set_String_String(&self->c_first, decl->name, decl->ns);
+    }
     if (NsPass_is_type(decl))
     {
         HashSet_add_String(&own->types, decl->name);
@@ -8038,6 +8074,7 @@ static Type NsPass_type(NsPass* self, Type type)
     {
         type.name = NsPass_c_type(self, type.name);
     }
+    type.name = NsPass_c_first_name(self, type.name);
     for (int i = 0; i < type.args.len; i++)
     {
         Dynarr_push_Type(&args, NsPass_type(self, type.args.data[i]));
@@ -11923,7 +11960,11 @@ static Dynarr_Maybe_Type Transpiler_arg_types(Transpiler* self, Expr* call)
     for (int i = 0; i < call->args.len; i++)
     {
         Maybe_Type type = Eval_expr(&self->eval, &call->args.data[i]);
-        Dynarr_push_Maybe_Type(&types, Eval_unalias_maybe(&self->eval, type));
+        if (type.kind == MaybeKind_Just)
+        {
+            type.value = Eval_expand(&self->eval, type.value);
+        }
+        Dynarr_push_Maybe_Type(&types, type);
     }
     return types;
 }
